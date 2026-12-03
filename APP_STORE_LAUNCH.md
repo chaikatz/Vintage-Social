@@ -172,7 +172,9 @@ or anywhere in the repository, and must never be.
   surface and are by design. **Leaked-password protection is off** (step 7).
 - The review account `appreview@vintagesocial.app`: approved, email
   confirmed, not banned, 5 invitations left, invitation link
-  `applereview`. It follows 53 accounts (read 8 November), **all of them
+  `applereview` (replaced on 3 December by a random code, because this
+  file is public; `node scripts/reviewer-password.mjs verify` prints the
+  current one). It follows 53 accounts (read 8 November), **all of them
   house accounts**, and every house account there is: 4 of the 12 it was
   made with (the other 8 had no photographs left, and were removed with
   the rest on 8 November), and the 49 house accounts with photographs
@@ -188,7 +190,7 @@ or anywhere in the repository, and must never be.
 | `https://vintagesocial.app/` | 200, the landing page. `http://` redirects (308) to `https://` |
 | `/privacy`, `/terms` | 200, **but the 22 October text** ("Last updated October 22, 2026", and it still says "Darkroom"). The repository's text is dated 8 November. Fixed by redeploying the web (step 3) |
 | `/support.html` | 200, **but it is not a support page yet**: any address the web does not know is answered with the app's web shell (title "Vintage", no contact details). It becomes the support page only after step 1 (the file is committed) and step 3 (the web is redeployed). Do not enter the Support URL in App Store Connect (step 9) before then |
-| `/i/applereview` | 200, the invitation page |
+| `/i/applereview` | 200, the invitation page (since 3 December: "no longer open"; the review invitation has a new, random code) |
 | `/.well-known/apple-app-site-association` | 404, by design: universal links are not part of 1.0 |
 
 The live web build has no `EXPO_PUBLIC_SUPPORT_EMAIL`. Whether the EAS
@@ -288,7 +290,7 @@ and do not submit until it has.
   out (search the file for `deleteMyAccount`). Step 4 of section 6 tries it
   on the phone.
 - **The invitation says what is agreed to (Guideline 1.2).** The review
-  notes ask Apple to join with the `applereview` invitation. Check:
+  notes ask Apple to join with the review account's invitation code. Check:
   `app/(gate)/invite.tsx` contains "By accepting you agree to the". Step 5
   of section 6 looks for it on the phone.
 
@@ -644,7 +646,7 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
      0018); the history stays, without the name. Never do this for the
      club's only admin: the club would have no one to let anyone in.
   4. Reply when it is done.
-- Apple's reviewer may join with the `applereview` invitation. Each join
+- Apple's reviewer may join with the review account's invitation code. Each join
   spends one of the review account's 5 invitations and gives the new
   account a real membership number, which is never reissued. Top the
   invitations up in **Admin → Members** if they run low.
@@ -746,7 +748,11 @@ mention age). Where App Store Connect offers to set a higher rating than
 the one it calculated, choose **18+**, so the store and the policy say the
 same age. Never set it lower than Apple calculates.
 
-**App Review notes (paste):** (the sentences about Delete my account and
+**App Review notes (paste):** REVIEW-CODE stands for the review account's invitation code: never
+write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
+prints it). App Store Connect takes 4,000 characters for the notes; the text below is
+longer, so the version sent with build 62 on 3 December was shortened to 3,963 without
+leaving anything out that the reviewer needs. (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
 that has `r13-door` merged in; "Before you build" in section 2 says how
 to check)
@@ -808,7 +814,7 @@ to check)
 > confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
-> the invitation applereview, a name, a new username, any new email and a
+> the invitation REVIEW-CODE, a name, a new username, any new email and a
 > password → "Accept the invitation" (the line beneath it says that
 > accepting agrees to the Terms of Use and Privacy Policy, both links).
 > That account is approved at once. "Apply for membership" shows the other
