@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -158,16 +156,17 @@ export default function Invite() {
   return (
     <View style={styles.root}>
       <StatusBar style="auto" />
-      <KeyboardAvoidingView
-        style={styles.root}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      {/* The keyboard is met by the scrolling page itself, as at the rest of
+          the door (GateLayout): it adds room under the page rather than
+          shrinking it, and lifts a field it would cover just above it. */}
+      <View style={styles.root}>
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
             { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl },
           ]}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}
         >
           {/* The name, small, in the corner — back to the door is one tap left of it. */}
@@ -251,7 +250,7 @@ export default function Invite() {
 
           <Text style={styles.foot}>Members only · Est. 2026</Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 }
