@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeSlugProblem,
+  inviteShareContent,
   inviteUrl,
   inviteUrlLabel,
   slugFromInput,
@@ -89,5 +90,30 @@ describe("the invitation domain", () => {
     expect(inviteBaseFor("https://vintage-social.vercel.app/")).toBe("https://vintagesocial.app");
     expect(inviteBaseFor("https://staging.example.com")).toBe("https://staging.example.com");
     expect(inviteBaseFor("")).toBeUndefined();
+  });
+});
+
+/**
+ * The owner asked that an invitation be sent as the link and nothing
+ * else: no words around it. The page the link opens shows the code.
+ */
+describe("what Send invitation hands the share sheet", () => {
+  const url = "https://vintagesocial.app/i/chai-katz";
+
+  it("is the link alone on the iPhone and the web", () => {
+    expect(inviteShareContent(url, "ios")).toEqual({ url });
+    expect(inviteShareContent(url, "web")).toEqual({ url });
+  });
+
+  it("is the link as the whole text on Android, whose sheet takes text only", () => {
+    expect(inviteShareContent(url, "android")).toEqual({ message: url });
+  });
+
+  it("carries no words, title or code beside the link", () => {
+    for (const os of ["ios", "android", "web"]) {
+      const content = inviteShareContent(url, os) as Record<string, unknown>;
+      expect(Object.keys(content)).toHaveLength(1);
+      expect(Object.values(content)).toEqual([url]);
+    }
   });
 });
