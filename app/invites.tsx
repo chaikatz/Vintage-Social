@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -27,6 +28,7 @@ import {
   SLUG_MIN,
   describeSlugProblem,
   inviteLinkIsWeb,
+  inviteShareContent,
   inviteUrl,
   inviteUrlLabel,
 } from "@/utils/inviteLink";
@@ -123,17 +125,11 @@ export default function Invitations() {
     setTimeout(() => setCodeCopied(false), 2000);
   };
 
-  // The share sheet is the invitation. The words carry the code as well as
-  // the link, because a link does not survive installing an app: the
-  // recipient taps it, is sent to install, and arrives with nothing — the
-  // code is what they type then. The link goes last so a preview card,
-  // where the recipient's phone draws one, sits under the words.
+  // The share sheet sends the link alone, as the owner asked: no words.
+  // The page it opens shows the code too, which is what the recipient
+  // types after installing the app (inviteShareContent).
   const send = () =>
-    Share.share({
-      message:
-        `You're invited to VINTAGE — a members' club for photographs.\n\n` +
-        `Your invitation code is ${slug}. Install VINTAGE, choose "I have an invitation" and enter it — or open:\n${url}`,
-    }).catch(() =>
+    Share.share(inviteShareContent(url, Platform.OS)).catch(() =>
       // A share sheet that could not open used to end in silence.
       showAlert("Couldn’t open sharing", "Copy the link or the code and send it yourself."),
     );

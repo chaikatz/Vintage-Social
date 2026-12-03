@@ -54,6 +54,12 @@ export function GateLayout({
       <KeyboardAvoidingView
         style={styles.root}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // Only the fixed page is lifted by the avoider. The scrolling page
+        // meets the keyboard itself (below): shrunk by the avoider, a page
+        // built to fill the screen exactly (Sign in's flexible gap) reflowed
+        // mid-keyboard, became scrollable for the first time, and was left
+        // at its bottom with the fields gone off the top.
+        enabled={!scroll}
       >
         {scroll ? (
           <ScrollView
@@ -64,6 +70,10 @@ export function GateLayout({
             // and bounces, whenever its words are taller than the screen.
             alwaysBounceVertical={false}
             keyboardShouldPersistTaps="handled"
+            // The keyboard adds room under the page instead of shrinking it,
+            // so nothing reflows. A field it would cover is lifted just
+            // above it; one already in view stays where it is.
+            automaticallyAdjustKeyboardInsets
             showsVerticalScrollIndicator={false}
           >
             {body}

@@ -76,6 +76,7 @@ describe("Send invitation", () => {
 
   it("says so when the share sheet cannot open, rather than ending in silence", () => {
     const send = invites.slice(invites.indexOf("const send = () =>"), invites.indexOf("const confirmRotate"));
-    expect(send).toMatch(/Share\.share\(\{[\s\S]*?\}\)\.catch\(\(\) =>\s*showAlert\("Couldn’t open sharing", "[^"]+"\),?\s*\);/);
+    // The link alone (inviteShareContent; tests/inviteLink.test.ts), and an alert if the sheet will not open.
+    expect(send).toMatch(/Share\.share\(inviteShareContent\(url, Platform\.OS\)\)\.catch\(\(\) =>\s*showAlert\("Couldn’t open sharing", "[^"]+"\),?\s*\);/);
   });
 });
