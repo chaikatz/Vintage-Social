@@ -5,7 +5,10 @@
 -- them — a guest of the club, not a member of the founding run (no
 -- membership number is issued) — following the twelve most-published house
 -- accounts so the feed has something in it, and holding an invitation code
--- (`applereview`) they can hand to a second account to test the door.
+-- they can hand to a second account to test the door. The code is drawn at
+-- random, never written here: this file is public, and the first one
+-- (`applereview`) was replaced on 3 December for that reason.
+-- `node scripts/reviewer-password.mjs verify` prints the current code.
 --
 -- Nothing about membership security changes for anyone else. There is no
 -- special role, flag, or bypass: the reviewer is an ordinary approved
@@ -51,8 +54,10 @@ begin
     perform public.recount_follows(v_id, v_house);
   end loop;
 
-  insert into public.invite_links (owner_id, slug) values (v_id, 'applereview')
-    on conflict (owner_id) do update set slug = 'applereview';
+  -- A random code, and the one the account already has is kept: run again,
+  -- this never puts a published code back.
+  insert into public.invite_links (owner_id, slug) values (v_id, public.random_invite_slug())
+    on conflict (owner_id) do nothing;
 end $$;
 
 -- ---------------------------------------------------------------------------

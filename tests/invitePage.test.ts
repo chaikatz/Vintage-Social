@@ -100,6 +100,21 @@ describe("the invitation page", () => {
     expect(body).toContain("vintage://invite/chai");
   });
 
+  it("still shows the code once there is an install link, since the invitation is sent as the link alone", async () => {
+    // The link does not survive installing the app; the code is what the
+    // newcomer types then, and the message that carried it is gone.
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("chai");
+    expect(body).toContain('<span class="code">chai</span>');
+    expect(body).toContain("I have an invitation");
+  });
+
+  it("shows no code for a spent invitation, with or without an install link", async () => {
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("spent-invite");
+    expect(body).not.toContain('class="code"');
+  });
+
   it("falls back to the app's own scheme when there is no install link", async () => {
     const { body } = await get("chai");
     expect(body).toContain('class="cta" href="vintage://invite/chai"');

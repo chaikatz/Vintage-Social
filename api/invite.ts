@@ -207,7 +207,11 @@ ${THREE_IMPORT_MAP}
     ${
       open && install
         ? `<a class="cta" href="${escapeHtml(install)}">Get started</a>
-           <a class="have" href="${escapeHtml(appLink)}">I already have VINTAGE</a>`
+           <a class="have" href="${escapeHtml(appLink)}">I already have VINTAGE</a>
+           <p class="note">
+             Once VINTAGE is installed, choose “I have an invitation” and enter
+             <span class="code">${escapeHtml(slug)}</span>
+           </p>`
         : open
           ? `<a class="cta" href="${escapeHtml(appLink)}">Open VINTAGE</a>
              <p class="note">
