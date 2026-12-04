@@ -331,8 +331,11 @@ export default function Home() {
         contentContainerStyle={styles.list}
         refreshing={pulled}
         onRefresh={onPull}
+        // A second call before Home has drawn again joins the read already
+        // out. By default it called that read off and sent the same one
+        // again, and the first answer was thrown away.
         onEndReached={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage();
+          if (feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage({ cancelRefetch: false });
         }}
         // The next page is asked for two screens before the end, so it is
         // usually there before the reader is.
