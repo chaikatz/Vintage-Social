@@ -3,7 +3,7 @@ import path from "node:path";
 import { InfiniteQueryObserver, QueryClient, focusManager, onlineManager, type InfiniteData } from "@tanstack/query-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryRead } from "@/utils/retry";
-import { LATE_WAIT_MS, NEAR_TOP, firstPageOnly, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
+import { LATE_WAIT_MS, NEAR_TOP, firstPageOnly, nextPageOut, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
 import { placeConfirmedPost } from "@/uploads/feedCache";
 
 /**
@@ -108,6 +108,70 @@ describe("a refresh of the feed", () => {
   });
 });
 
+/**
+ * The reader's next page, asked for as Home asks for it (onEndReached):
+ * joining a next page already out, and calling off any other read.
+ */
+describe("the reader's next page", () => {
+  type Observer = ReturnType<typeof feedQuery>["observer"];
+  const asHome = (client: QueryClient, observer: Observer) =>
+    observer.fetchNextPage({ cancelRefetch: !nextPageOut(client.getQueryState(["feed", "me"])) });
+
+  it("calls off a refresh that is out, and adds its page", async () => {
+    const { client, observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    // Every page read again, as after a block or a follow (invalidateQueries).
+    void observer.refetch();
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(false);
+    await asHome(client, observer);
+    expect(calls.filter((p) => p === 3)).toHaveLength(1);
+    const ids = observer.getCurrentResult().data?.pages.flat() ?? [];
+    expect(ids).toHaveLength(48);
+    expect(ids[47]).toBe("post-47");
+    unsubscribe();
+  });
+
+  it("was never asked for when it joined whatever read was out", async () => {
+    const { observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    void observer.refetch();
+    await observer.fetchNextPage({ cancelRefetch: false });
+    expect(calls).not.toContain(3);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(3);
+    unsubscribe();
+  });
+
+  it("joins a next page already out, asked for twice before Home draws again", async () => {
+    const { client, observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    const first = asHome(client, observer);
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(true);
+    const second = asHome(client, observer);
+    await Promise.all([first, second]);
+    expect(calls).toEqual([3]);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(4);
+    // By default the second called the first off and sent the same page again.
+    calls.length = 0;
+    void observer.fetchNextPage();
+    await observer.fetchNextPage();
+    expect(calls).toEqual([4, 4]);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(5);
+    unsubscribe();
+  });
+
+  it("says no read is out once the last one is over, whatever it was", async () => {
+    const { client, observer, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 2);
+    expect(client.getQueryState(["feed", "me"])?.fetchMeta?.fetchMore).toBeTruthy();
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(false);
+    expect(nextPageOut(undefined)).toBe(false);
+    unsubscribe();
+  });
+});
+
 describe("coming back to the app", () => {
   const base = { updatedAt: 1_000_000, staleMs: 30_000 };
 
@@ -153,9 +217,36 @@ describe("Home", () => {
     expect(code("src/media/feedPages.ts")).toMatch(
       /const trimmed = firstPageOnly\(before\);\s*const query = [^\n]*;\s*if \(trimmed === before\) \{\s*if \(query\) clearLateWaits\(client, query\);\s*return refetch\(\);\s*\}\s*client\.setQueryData\(key, trimmed\);/,
     );
-    expect(home).toMatch(/onRefresh=\{\(\) => void refreshFromTop\(\)\}/);
+    expect(home).toMatch(/onRefresh=\{onPull\}/);
+    expect(home).toMatch(/void refreshFromTop\(\)\.finally\(\(\) => \{\s*pullingRef\.current = false;\s*setPulled\(false\);\s*\}\);/);
     expect(home).toMatch(/refetchRef\.current = refreshFromTop;/);
     expect(home).not.toMatch(/onRefresh=\{\(\) => feed\.refetch\(\)\}/);
+  });
+
+  it("shows the spinner only for a pull, so a refresh it starts itself never moves the list", () => {
+    // Turned on from code, iOS moves the list down by the spinner's height
+    // (React Native's RCTPullToRefreshViewComponentView, beginRefreshingProgrammatically).
+    expect(home).toMatch(/refreshing=\{pulled\}/);
+    expect(home).not.toMatch(/refreshing=\{feed\./);
+    expect(home).not.toMatch(/isRefetching/);
+    // Set inside the pull, and a second pull while one is out asks for nothing.
+    expect(home).toMatch(
+      /const onPull = useCallback\(\(\) => \{\s*if \(pullingRef\.current\) return;\s*pullingRef\.current = true;\s*setPulled\(true\);/,
+    );
+    // Home tapped again and the return to the app refresh without it.
+    const quiet = home.slice(home.indexOf("const refetchRef = useRef(refreshFromTop);"), home.indexOf("const seenPending"));
+    expect(quiet).not.toMatch(/setPulled|onPull/);
+  });
+
+  it("lets the spinner go when the pulled read waits for the signal, and does not bring it back", () => {
+    // A feed of one page (after launch, and after every pull) reads again
+    // without letting anything go, and such a read is over only when the
+    // signal returns (below).
+    expect(home).toMatch(/useEffect\(\(\) => \{\s*if \(feed\.isPaused\) setPulled\(false\);\s*\}, \[feed\.isPaused\]\);/);
+    // Never turned on again from code when the read goes on, and the
+    // pull's guard is let go only when its read is over.
+    expect(home).not.toMatch(/refreshing=\{[^}]*isPaused/);
+    expect(home.match(/pullingRef\.current = false;/g)).toHaveLength(1);
   });
 
   it("does not let the query read every page again on return or reconnection, and decides itself", () => {
@@ -484,6 +575,35 @@ describe("a refresh of the feed with no signal", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(client.getQueryCache().find({ queryKey: ["feed", "me"], exact: true })?.promise).toBeUndefined();
       expect(observer.getCurrentResult().fetchStatus).toBe("idle");
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("leaves a pull of a feed of one page out, and saying it waits, while its read waits for the signal", async () => {
+    // Nothing is let go, so nothing is called off: the read goes on when
+    // the signal returns. Home lets its spinner go on that word (isPaused),
+    // as the old spinner, which followed isRefetching, went away here.
+    const net = { down: false };
+    const { client, observer, calls, unsubscribe } = offlineFeed(net);
+    try {
+      await scrollDown(observer, 1);
+      net.down = true;
+      calls.length = 0;
+      const refresh = refreshFromFirstPage(client, ["feed", "me"], () => observer.refetch());
+      await vi.advanceTimersByTimeAsync(10);
+      onlineManager.setOnline(false);
+      expect((await settled(refresh, 10_000)).done).toBe(false);
+      expect(calls).toEqual([0]);
+      expect(observer.getCurrentResult().isPaused).toBe(true);
+      expect(observer.getCurrentResult().isRefetching).toBe(false);
+      net.down = false;
+      onlineManager.setOnline(true);
+      const out = await settled(refresh, 10_000);
+      expect(out.done).toBe(true);
+      expect(out.value?.isError).toBe(false);
+      expect(calls).toEqual([0, 0]);
+      expect(observer.getCurrentResult().isPaused).toBe(false);
     } finally {
       unsubscribe();
     }

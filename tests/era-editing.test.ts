@@ -464,7 +464,7 @@ describe("Add to an era…, from a photograph's options", () => {
       /\.\.\.\(erasReady\s*\? \[\{ text: "Add to an era…", onPress: \(\) => router\.push\(\{ pathname: "\/era-move", params: \{ postId: post\.id \} \}\) \}\]\s*: \[\]\)/,
     );
     expect(actions.match(/Add to an era…/g)).toHaveLength(1);
-    expect(actions).toMatch(/\[userId, router, queryClient, seed, deletePost, erasReady\]/);
+    expect(actions).toMatch(/\[userId, router, queryClient, seed, deletePost, erasReady, refreshProfile\]/);
   });
 
   it("opens over the screen it came from, as a sheet with its own head", () => {

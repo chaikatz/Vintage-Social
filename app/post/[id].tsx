@@ -127,7 +127,12 @@ export default function PostDetail() {
   const hidden = post.comment_count - preview.length;
   const sameNight = night.data?.length ?? 0;
   const openProfile = () => openMember(post.author.username);
-  const shownTags = withMembers(tagsQ.data ?? []).filter((t) => t.status === "accepted" || t.user_id === userId);
+  // Accepted tags, and your own while it still waits on you. The database
+  // lets you read your own tag whatever its state, so one you declined was
+  // shown here as "with <you>", as if you had accepted it.
+  const shownTags = withMembers(tagsQ.data ?? []).filter(
+    (t) => t.status === "accepted" || (t.user_id === userId && t.status === "pending"),
+  );
   const myTag = shownTags.find((t) => t.user_id === userId);
 
   return (

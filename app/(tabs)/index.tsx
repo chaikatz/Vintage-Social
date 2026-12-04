@@ -19,7 +19,7 @@ import { notePostsInFeed, setOutboxProfileRefresher, usePendingPosts, type Pendi
 import { pendingNeedsTop } from "@/uploads/store";
 import { idsAround } from "@/media/cardWindow";
 import { commentsOrNone, likeCounted } from "@/media/stableCards";
-import { refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
+import { nextPageOut, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
 import { listAtTop } from "@/media/newPosts";
 import { prefetchAhead } from "@/media/prefetch";
 import type { PostWithAuthor } from "@/types/db";
@@ -130,6 +130,35 @@ export default function Home() {
     void rereadActions();
     return refreshFromFirstPage(queryClient, ["feed", userId], feedRefetch);
   }, [queryClient, userId, feedRefetch, rereadActions]);
+
+  // The spinner is shown only for a pull. Turned on from code, iOS moves
+  // the list down by the spinner's height at once, wherever the reader
+  // is, so every refresh Home starts itself (back in the app, Home tapped
+  // again, a change made on another screen) moved the photographs on its
+  // own. It is set inside the pull itself, so the list never sees it go
+  // off and come on again while the query catches up. A second pull while
+  // one is out asks for nothing more.
+  const [pulled, setPulled] = useState(false);
+  const pullingRef = useRef(false);
+  const onPull = useCallback(() => {
+    if (pullingRef.current) return;
+    pullingRef.current = true;
+    setPulled(true);
+    void refreshFromTop().finally(() => {
+      pullingRef.current = false;
+      setPulled(false);
+    });
+  }, [refreshFromTop]);
+  // A pulled read that waits for the signal lets the spinner go, as it did
+  // when the spinner followed the query. Such a read (its first try
+  // failed, and the phone had no signal when the next came due) lands only
+  // once the signal is back, so the spinner stayed up until then. The pull
+  // is over only when its read is, so a second pull meanwhile still asks
+  // for nothing more, and the signal's return does not bring the spinner
+  // back.
+  useEffect(() => {
+    if (feed.isPaused) setPulled(false);
+  }, [feed.isPaused]);
 
   // Leaving the feed — another tab, a profile, a single post — pauses it.
   // The tab stays mounted underneath, and a clip you can no longer see
@@ -310,10 +339,16 @@ export default function Home() {
         data={posts}
         keyExtractor={(p) => p.id}
         contentContainerStyle={styles.list}
-        refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-        onRefresh={() => void refreshFromTop()}
+        refreshing={pulled}
+        onRefresh={onPull}
+        // A second call before Home has drawn again joins the next page
+        // already out. By default it called that read off and sent the same
+        // one again, and the first answer was thrown away. Any other read
+        // out is still called off, so the next page is always asked for
+        // (src/media/feedPages.ts, nextPageOut).
         onEndReached={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage();
+          if (feed.hasNextPage && !feed.isFetchingNextPage)
+            feed.fetchNextPage({ cancelRefetch: !nextPageOut(queryClient.getQueryState(["feed", userId])) });
         }}
         // The next page is asked for two screens before the end, so it is
         // usually there before the reader is.
