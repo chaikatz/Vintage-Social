@@ -131,6 +131,25 @@ export default function Home() {
     return refreshFromFirstPage(queryClient, ["feed", userId], feedRefetch);
   }, [queryClient, userId, feedRefetch, rereadActions]);
 
+  // The spinner is shown only for a pull. Turned on from code, iOS moves
+  // the list down by the spinner's height at once, wherever the reader
+  // is, so every refresh Home starts itself (back in the app, Home tapped
+  // again, a change made on another screen) moved the photographs on its
+  // own. It is set inside the pull itself, so the list never sees it go
+  // off and come on again while the query catches up. A second pull while
+  // one is out asks for nothing more.
+  const [pulled, setPulled] = useState(false);
+  const pullingRef = useRef(false);
+  const onPull = useCallback(() => {
+    if (pullingRef.current) return;
+    pullingRef.current = true;
+    setPulled(true);
+    void refreshFromTop().finally(() => {
+      pullingRef.current = false;
+      setPulled(false);
+    });
+  }, [refreshFromTop]);
+
   // Leaving the feed — another tab, a profile, a single post — pauses it.
   // The tab stays mounted underneath, and a clip you can no longer see
   // should not go on talking.
@@ -310,8 +329,8 @@ export default function Home() {
         data={posts}
         keyExtractor={(p) => p.id}
         contentContainerStyle={styles.list}
-        refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-        onRefresh={() => void refreshFromTop()}
+        refreshing={pulled}
+        onRefresh={onPull}
         onEndReached={() => {
           if (feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage();
         }}

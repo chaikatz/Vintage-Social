@@ -153,9 +153,25 @@ describe("Home", () => {
     expect(code("src/media/feedPages.ts")).toMatch(
       /const trimmed = firstPageOnly\(before\);\s*const query = [^\n]*;\s*if \(trimmed === before\) \{\s*if \(query\) clearLateWaits\(client, query\);\s*return refetch\(\);\s*\}\s*client\.setQueryData\(key, trimmed\);/,
     );
-    expect(home).toMatch(/onRefresh=\{\(\) => void refreshFromTop\(\)\}/);
+    expect(home).toMatch(/onRefresh=\{onPull\}/);
+    expect(home).toMatch(/void refreshFromTop\(\)\.finally\(\(\) => \{\s*pullingRef\.current = false;\s*setPulled\(false\);\s*\}\);/);
     expect(home).toMatch(/refetchRef\.current = refreshFromTop;/);
     expect(home).not.toMatch(/onRefresh=\{\(\) => feed\.refetch\(\)\}/);
+  });
+
+  it("shows the spinner only for a pull, so a refresh it starts itself never moves the list", () => {
+    // Turned on from code, iOS moves the list down by the spinner's height
+    // (React Native's RCTPullToRefreshViewComponentView, beginRefreshingProgrammatically).
+    expect(home).toMatch(/refreshing=\{pulled\}/);
+    expect(home).not.toMatch(/refreshing=\{feed\./);
+    expect(home).not.toMatch(/isRefetching/);
+    // Set inside the pull, and a second pull while one is out asks for nothing.
+    expect(home).toMatch(
+      /const onPull = useCallback\(\(\) => \{\s*if \(pullingRef\.current\) return;\s*pullingRef\.current = true;\s*setPulled\(true\);/,
+    );
+    // Home tapped again and the return to the app refresh without it.
+    const quiet = home.slice(home.indexOf("const refetchRef = useRef(refreshFromTop);"), home.indexOf("const seenPending"));
+    expect(quiet).not.toMatch(/setPulled|onPull/);
   });
 
   it("does not let the query read every page again on return or reconnection, and decides itself", () => {
