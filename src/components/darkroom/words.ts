@@ -452,7 +452,7 @@ export function firstVisitPage(access: "undetermined" | "granted"): PageWords {
     eyebrow: "The Memory Room",
     title: "One photograph at a time.",
     body: "This day in other years, a year at a time, or one from the back of the drawer.",
-    foot: "VINTAGE looks through your library on this iPhone. Nothing leaves it unless you post it.",
+    foot: "VINTAGE looks through your library on this iPhone. No photograph leaves it unless you post it.",
     words:
       access === "undetermined"
         ? [{ label: "Continue", act: "continue", hint: "Asks to see your photo library." }]

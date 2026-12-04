@@ -45,7 +45,7 @@ describe("what each panel says", () => {
       kind: "ask",
       eyebrow: "Your camera roll",
       headline: "Your photographs, right here.",
-      body: "VINTAGE shows them on this iPhone only. Nothing leaves it until you post one.",
+      body: "VINTAGE shows them on this iPhone only. No photograph leaves it until you post it.",
       bar: { label: "Continue", hint: "Asks to see your photo library.", act: "ask" },
       path: null,
       quiet: null,
@@ -77,7 +77,7 @@ describe("what each panel says", () => {
     expect(panelWords("empty-full", 18)).toMatchObject({ headline: "Nothing here yet.", body: "Take one, and it will be the first.", bar: null });
     expect(panelWords("empty-limited", 18)).toMatchObject({
       headline: "Nothing shared with VINTAGE yet.",
-      body: "Choose the photographs it may see. Nothing leaves this iPhone until you post one.",
+      body: "Choose the photographs it may see. No photograph leaves this iPhone until you post it.",
       bar: { label: "Share more", hint: "Opens iOS’s list of the photographs VINTAGE may see.", act: "shareMore" },
     });
   });

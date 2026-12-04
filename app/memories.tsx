@@ -392,7 +392,7 @@ export default function Memories() {
                 <Text style={styles.askTitle}>Look in your photo library</Text>
                 <Text style={styles.askBody}>
                   The Memory Room can find photographs from this day in earlier years. It looks through
-                  your library on your phone, and nothing leaves it unless you post it.
+                  your library on your phone, and no photograph leaves it unless you post it.
                 </Text>
               </View>
             </Pressable>
