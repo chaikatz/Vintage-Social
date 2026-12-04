@@ -422,6 +422,10 @@ private final class Brander {
     export.outputURL = outputURL
     export.outputFileType = .mp4
     export.shouldOptimizeForNetworkUse = true
+    // The print carries none of the film's own metadata: a film posted
+    // from a browser goes up as recorded, and its place may be among it.
+    // An empty list, not nil, which would copy it.
+    export.metadata = []
 
     export.exportAsynchronously {
       switch export.status {

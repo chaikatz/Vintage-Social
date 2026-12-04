@@ -37,7 +37,9 @@ import { MentionSuggestions } from "@/components/MentionSuggestions";
 import { useMentionField } from "@/hooks/useMentionField";
 import { Avatar } from "@/components/Avatar";
 import { PlacePicker, type PlaceChoice } from "@/components/PlacePicker";
-import { placeFields } from "@/api/places";
+import { canSearchNearby, photoPointFor, placeFields } from "@/api/places";
+import { forgetPhotoPoint, photoPointHandedOver } from "@/utils/photoPoint";
+import type { Point } from "@/utils/geocode";
 import { isDemoMode } from "@/lib/env";
 import { enqueuePost } from "@/uploads";
 import { useSession } from "@/providers/SessionProvider";
@@ -120,6 +122,12 @@ export default function Compose() {
     takenAt: string;
     /** Set when the Darkroom opened the editor: the library identifier of the photograph. */
     assetId?: string;
+    /**
+     * The library identifier of a photograph opened from On this day or That
+     * night: read only for where it was taken, and never marks it posted
+     * (unlike assetId).
+     */
+    libraryId?: string;
     from?: string;
     /** "on" when the photograph was shown stamped (the Post tab's frame): the stamp starts on. */
     stamp?: string;
@@ -141,6 +149,25 @@ export default function Compose() {
   const [place, setPlace] = useState<PlaceChoice>(null);
   const [placing, setPlacing] = useState(false);
   const location = place?.kind === "place" ? place.place.name : place?.kind === "text" ? place.text : "";
+  // Where the photograph records it was taken, when it does and this phone
+  // can suggest the places near it: from the picker's hand-over, or read by
+  // its library identifier. Only the Where sheet sees it, and only for
+  // suggestions; the post keeps the place chosen, never this point.
+  const nearbyOn = canSearchNearby();
+  const [photoPoint, setPhotoPoint] = useState<Point | null>(() => (nearbyOn ? photoPointHandedOver(uri) : null));
+  const libraryPhoto = params.assetId || params.libraryId || null;
+  useEffect(() => {
+    if (!nearbyOn || photoPoint || !libraryPhoto) return;
+    let live = true;
+    void photoPointFor(libraryPhoto).then((point) => {
+      if (live && point) setPhotoPoint(point);
+    });
+    return () => {
+      live = false;
+    };
+  }, [nearbyOn, photoPoint, libraryPhoto]);
+  // Held only while this screen is: the hand-over is let go of with it.
+  useEffect(() => () => forgetPhotoPoint(uri), [uri]);
   // Who was there. Sent with the post; each of them decides.
   const [tags, setTags] = useState<Taggable[]>([]);
   const [picking, setPicking] = useState(false);
@@ -618,6 +645,10 @@ export default function Compose() {
                     : "Just the words — no point on the map"}
                 </Text>
               </>
+            ) : photoPoint ? (
+              <Text style={styles.stampHint}>
+                Optional — this photograph records where it was taken. Tap to choose a place there.
+              </Text>
             ) : (
               <Text style={styles.stampHint}>Optional — a restaurant, a beach, a town. It pins the photograph on your map.</Text>
             )}
@@ -630,7 +661,13 @@ export default function Compose() {
             <Feather name="chevron-right" size={16} color={colors.inkFaint} />
           )}
         </Pressable>
-        <PlacePicker visible={placing} value={place} onChange={setPlace} onClose={() => setPlacing(false)} />
+        <PlacePicker
+          visible={placing}
+          value={place}
+          photoPoint={photoPoint}
+          onChange={setPlace}
+          onClose={() => setPlacing(false)}
+        />
 
         <SectionLabel>The note</SectionLabel>
         <View style={styles.fields}>

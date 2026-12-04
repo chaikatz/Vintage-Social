@@ -9,7 +9,8 @@ import type { DarkroomMode, DayReach } from "./types";
  * Every caption is a true fact about the photograph. Seasons are not
  * used: summer in Lisbon is winter in Melbourne, and the library does not
  * say which side of the world a photograph was taken on without reading
- * its location — which VINTAGE does not do. The month always is true.
+ * where it was taken — which the Memory Room does not do. The month
+ * always is true.
  */
 
 const MONTHS = [

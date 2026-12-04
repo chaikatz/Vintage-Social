@@ -304,7 +304,7 @@ describe("the ordinary picker", () => {
     }
   });
 
-  it("asks for EXIF for a photograph, and never lets its location reach anything else", async () => {
+  it("asks for EXIF for a photograph, and lets its location reach nothing but the Where sheet's hand-over", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
     ios.picked = { uri: "file:///picked.heic", width: 4032, height: 3024, assetId: "A1", exif: { ...SHOT_EXIF } };
     const params = await pickFromLibrary("photo");
@@ -348,6 +348,50 @@ describe("the ordinary picker", () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
     expect(await pickFromLibrary("photo")).toBeNull();
     expect(ios.dated).toHaveLength(0);
+  });
+
+  it("hands the photograph's point to the Where sheet, in memory, under the file the editor opens", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    const { photoPointHandedOver } = await import("@/utils/photoPoint");
+    ios.picked = { uri: "file:///picked.heic", width: 4032, height: 3024, assetId: "A1", exif: { ...SHOT_EXIF } };
+    const params = await pickFromLibrary("photo");
+    expect(photoPointHandedOver(params!.uri)).toEqual({ lat: 51.5007, lng: -0.1246 });
+    expect(photoPointHandedOver("file:///picked.heic")).toBeNull();
+    // And still nowhere else: not the parameters, not the date's input.
+    expect(hasPlace(params)).toBe(false);
+    expect(hasPlace(ios.dated[0])).toBe(false);
+  });
+
+  it("hands over nothing for a clip, a camera photograph, a photograph with no point, or off the iPhone", async () => {
+    const { pickFromLibrary, takeForCompose } = await import("@/utils/pickForCompose");
+    const { photoPointHandedOver } = await import("@/utils/photoPoint");
+    ios.picked = { uri: "file:///clip.mov", width: 1920, height: 1080, duration: 12_000, assetId: "V1", exif: { ...SHOT_EXIF } };
+    const clip = await pickFromLibrary("video");
+    expect(photoPointHandedOver(clip!.uri)).toBeNull();
+    ios.picked = { uri: "file:///shot.jpg", width: 3024, height: 4032, exif: { ...SHOT_EXIF } };
+    const shot = await takeForCompose();
+    expect(photoPointHandedOver(shot!.uri)).toBeNull();
+    ios.picked = { uri: "file:///screenshot.png", width: 1170, height: 2532, exif: { DateTime: "2024:01:01 10:00:00" } };
+    const screenshot = await pickFromLibrary("photo");
+    expect(photoPointHandedOver(screenshot!.uri)).toBeNull();
+    ios.os = "android";
+    ios.picked = { uri: "file:///android.jpg", width: 4000, height: 3000, exif: { ...SHOT_EXIF } };
+    const android = await pickFromLibrary("photo");
+    expect(photoPointHandedOver(android!.uri)).toBeNull();
+  });
+
+  it("reads the point before the metadata is cut, and keeps the picker free of the map module", () => {
+    const picker = source("src/utils/pickForCompose.ts");
+    const read = picker.indexOf("pointFromExif(picked.exif)");
+    const cut = picker.indexOf("const asset = withDatesOnly(picked);");
+    expect(read).toBeGreaterThan(-1);
+    expect(cut).toBeGreaterThan(read);
+    expect(picker).toMatch(/const point = !isVideo && Platform\.OS === "ios" \? pointFromExif\(picked\.exif\) : null;/);
+    expect(picker).toMatch(/if \(params && point\) handOverPhotoPoint\(params\.uri, point\);/);
+    // The map module loads expo-modules-core, which the screens' tests do not have: the picker stays clear of it.
+    expect(picker).not.toMatch(/@\/api\/places|expo-modules-core/);
+    // No asset identifier is used to look the place up: what the picker handed over is all there is.
+    expect(picker).not.toMatch(/photoPoint\(|photoPointFor/);
   });
 
   it("never asks for the photo library", () => {
@@ -574,7 +618,7 @@ describe("the routes", () => {
 // ---------------------------------------------------------------------------
 
 const PURPOSE =
-  "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. They are read on this iPhone; nothing is uploaded unless you post it.";
+  "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. Photographs are read on this iPhone, and none is uploaded unless you post it.";
 
 describe("the purpose string", () => {
   it("is one sentence, the same in all three places, and location stays off", () => {
@@ -621,13 +665,33 @@ describe("the privacy policy", () => {
     expect(text).not.toMatch(/'/);
   });
 
-  it("keeps the location sentence and the photo-library promise word for word", async () => {
+  it("keeps the places paragraph and the photo-library promise word for word", async () => {
     const { PRIVACY_POLICY } = await import("@/legal/documents");
     expect(PRIVACY_POLICY).toContain(
-      "VINTAGE does not read your location from your photographs and does not track where you are. A place on a post is the one you typed or picked by name.",
+      "Capture dates. With your permission, VINTAGE reads the date a photograph or film was taken from the file you choose, so the date stamp says when the shutter fired.",
     );
+    const places = PRIVACY_POLICY.split(/\n\n+/).find((p) => p.startsWith("Places. "));
+    expect(places).toBeDefined();
+    for (const sentence of [
+      "A place on a post is always one you choose: you type it, or you pick it from the places VINTAGE suggests.",
+      "If the photograph you are posting records where it was taken, VINTAGE reads that point on your phone and, when you open Where, suggests the places near it.",
+      "If you tap “Use my current location”, iOS asks first, if you have not already answered, whether VINTAGE may use your location; if you allow it, VINTAGE reads where your phone is at that moment, once, and suggests the places near it.",
+      "In both cases, your phone sends that point to Apple’s map service to find them.",
+      "Nothing is added to a post until you choose a place, and only the place you choose is kept, with its point on the map.",
+      "VINTAGE does not track where you are and never uses your location in the background.",
+      // Only the iPhone app develops every film with no metadata; a film posted from the browser goes up as recorded.
+      "In the iPhone app, VINTAGE keeps nothing of where your phone or your photograph was but the place you choose.",
+      "A film posted from anywhere but the iPhone app, such as a web browser, is uploaded as it was recorded: whatever its file records, which can include where it was made, stays with it.",
+      "You can turn location off for VINTAGE in your iPhone’s Settings at any time; typing a place works without it.",
+    ]) {
+      expect(places).toContain(sentence);
+    }
+    // The old promise is gone: VINTAGE now reads where a photograph was taken, to suggest places.
+    expect(PRIVACY_POLICY).not.toContain("VINTAGE does not read your location from your photographs");
+    // Nor is the unqualified one, which a film posted from the browser would make untrue.
+    expect(PRIVACY_POLICY).not.toMatch(/background, and keeps nothing of where/);
     expect(PRIVACY_POLICY).toContain(
-      "We do not read your contacts. We do not upload anything from your photo library except the photographs you post.",
+      "We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one.",
     );
   });
 

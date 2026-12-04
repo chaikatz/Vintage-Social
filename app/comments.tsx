@@ -36,6 +36,7 @@ import { useMinute } from "@/utils/useMinute";
 import { rereadCommentPreviewsOf, rewritePostEverywhere } from "@/utils/postCache";
 import { MAX_COMMENT_LENGTH } from "@/utils/validation";
 import { insertAtCaret, mentionedUsernames } from "@/utils/mentions";
+import { unsentDraft } from "@/utils/sentDraft";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { QUICK_REACTIONS } from "@/utils/commentReactions";
 import type { CommentWithAuthor, PostWithAuthor } from "@/types/db";
@@ -264,11 +265,20 @@ function Composer({ postId, userId, onPosted }: { postId: string; userId: string
   const [draft, setDraft] = useState("");
   const field = useMentionField(draft, setDraft, MAX_COMMENT_LENGTH);
 
+  // The words as last drawn, for what is done to them outside a keystroke:
+  // a reaction put in, a comment sent.
+  const latest = useRef(draft);
+  latest.current = draft;
+
   const send = useMutation({
     mutationFn: (body: string) => addComment(userId, postId, body),
-    onSuccess: () => {
-      field.setCaret(0);
-      setDraft("");
+    // Only the words that were sent leave the field. It stays open while
+    // they are on their way, and what was typed meanwhile used to be wiped
+    // when they landed; it now stays, with the caret after it.
+    onSuccess: (_done, sent) => {
+      const rest = unsentDraft(latest.current, sent);
+      field.setCaret(rest.length);
+      setDraft(rest);
       onPosted();
     },
     // In our words: the server's are an object, which read "[object Object]".
@@ -279,8 +289,6 @@ function Composer({ postId, userId, onPosted }: { postId: string; userId: string
   // A reaction goes in where the caret is, and the field is ready for more.
   // The same function for the whole of the bar's life, so the row of
   // reactions is not drawn again with every letter.
-  const latest = useRef(draft);
-  latest.current = draft;
   const { caretAt, setCaret, pick } = field;
   const react = useCallback(
     (emoji: string) => {

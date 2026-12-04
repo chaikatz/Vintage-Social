@@ -292,7 +292,8 @@ describe("the comment field", () => {
     expect(composer).toMatch(/disabled=\{!ready\}\s*onPress=\{\(\) => send\.mutate\(draft\)\}/);
     expect(composer).toMatch(/accessibilityLabel="Post comment"\s*accessibilityState=\{\{ disabled: !ready, busy: send\.isPending \}\}/);
     expect(composer).toMatch(/showAlert\("Couldn’t post the comment", errorMessage\(err, "Your words are still here\. Try again in a moment\."\)\)/);
-    expect(composer).toMatch(/setDraft\(""\);\s*onPosted\(\);/);
+    // Only the words sent leave the field; anything typed while they went stays (tests/sentDraft.test.ts).
+    expect(composer).toMatch(/setDraft\(rest\);\s*onPosted\(\);/);
   });
 
   it("sits over the keyboard while it is up, and clear of the home indicator with room to spare without it", () => {

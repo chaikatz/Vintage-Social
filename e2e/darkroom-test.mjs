@@ -240,7 +240,7 @@ const firstVisit = await appears("darkroom-page-firstVisit");
 check("First visit opens on the first-visit page", firstVisit && /One photograph at a time\./.test(await text()));
 const words = await seen(page.locator('[data-testid^="darkroom-word-"]')).allTextContents();
 check("The first-visit page has exactly one word", words.length === 1 && /^Enter$/i.test(words[0]?.trim() ?? ""), words.join(" · "));
-check("It promises nothing leaves the phone", /Nothing leaves it unless you post it\./.test(await text()));
+check("It promises no photograph leaves the phone", /No photograph leaves it unless you post it\./.test(await text()));
 await shot("first-visit");
 
 // --- entering: On this day -----------------------------------------------------------

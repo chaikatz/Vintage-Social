@@ -181,7 +181,10 @@ export default function Memories() {
         showAlert("Couldn’t open that one", "It may still be in iCloud. Try again in a moment.");
         return;
       }
-      router.push({ pathname: "/compose", params });
+      // The library's identifier goes as libraryId, never as assetId: it is
+      // read only for where the photograph was taken, and does not mark it
+      // posted in the Memory Room.
+      router.push({ pathname: "/compose", params: { ...params, libraryId: photo.id } });
     } finally {
       if (openStop.current === stop) openStop.current = null;
       setOpening(null);
@@ -392,7 +395,7 @@ export default function Memories() {
                 <Text style={styles.askTitle}>Look in your photo library</Text>
                 <Text style={styles.askBody}>
                   The Memory Room can find photographs from this day in earlier years. It looks through
-                  your library on your phone, and nothing leaves it unless you post it.
+                  your library on your phone, and no photograph leaves it unless you post it.
                 </Text>
               </View>
             </Pressable>

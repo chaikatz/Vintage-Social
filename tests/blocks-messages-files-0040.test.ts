@@ -469,7 +469,9 @@ describe("0040: the push function's caller", () => {
 // ---------------------------------------------------------------------------
 describe("deleting your own post removes its files", () => {
   const post = {
+    id: "p1",
     author_id: "u1",
+    media_type: "video" as const,
     media_path: "u1/p1.mp4",
     thumb_path: "u1/p1.jpg",
   };
@@ -480,13 +482,52 @@ describe("deleting your own post removes its files", () => {
   });
 
   it("removes only what is in the author's own folder, and never an address on another site", async () => {
-    await removeDeletedPostFiles({ author_id: "u1", media_path: "u2/p1.jpg", thumb_path: null });
+    await removeDeletedPostFiles({ id: "p1", author_id: "u1", media_type: "photo", media_path: "u2/p1.jpg", thumb_path: null });
     await removeDeletedPostFiles({
+      id: "p1",
       author_id: "u1",
+      media_type: "photo",
       media_path: "https://upload.wikimedia.org/u1/x.jpg",
       thumb_path: "u1",
     });
     expect(h.removed).toEqual([]);
+  });
+
+  // Deleted seconds after it was posted, the post can still be the row the
+  // outbox put in the feed in its place, which names the files on the phone
+  // (src/uploads/feedCache.ts). Its files in storage are named by the post,
+  // as the outbox uploaded them (mediaKey and thumbKey in src/uploads/outbox.ts).
+  const standIn = (media_type: "photo" | "video", media: string, thumb: string | null) => ({
+    id: "p1",
+    author_id: "u1",
+    media_type,
+    media_path: `file:///var/mobile/Containers/Data/Application/A1/Documents/outbox/p1/${media}`,
+    thumb_path: thumb && `file:///var/mobile/Containers/Data/Application/A1/Documents/outbox/p1/${thumb}`,
+  });
+
+  it("removes a photograph posted moments ago as the jpg it went up as, whatever the phone's file is called", async () => {
+    await removeDeletedPostFiles(standIn("photo", "source.png", "thumb.jpg"));
+    expect(h.removed.sort()).toEqual(["media:u1/p1.jpg", "thumbnails:u1/p1.jpg"]);
+    h.removed.length = 0;
+    await removeDeletedPostFiles(standIn("photo", "source.heic", null));
+    expect(h.removed.sort()).toEqual(["media:u1/p1.jpg", "thumbnails:u1/p1.jpg"]);
+  });
+
+  it("removes a clip posted moments ago under either name it can have gone up as, and its poster", async () => {
+    await removeDeletedPostFiles(standIn("video", "media.mp4", "thumb.jpg"));
+    expect(h.removed.sort()).toEqual(["media:u1/p1.mp4,u1/p1.mov", "thumbnails:u1/p1.jpg"]);
+  });
+
+  it("names the files the outbox uploads, in the author's own folder", () => {
+    const outbox = read("src/uploads/outbox.ts");
+    expect(outbox).toMatch(/function mediaKey\(job: OutboxJob\): string \{\s*return ownedPath\(job\.draft\.userId, `\$\{job\.id\}\.\$\{job\.prepared\?\.ext \?\? "jpg"\}`\);/);
+    expect(outbox).toMatch(/function thumbKey\(job: OutboxJob\): string \{\s*return ownedPath\(job\.draft\.userId, `\$\{job\.id\}\.jpg`\);/);
+    // A photograph is always prepared as a jpg; a clip as mp4, or mov as recorded.
+    expect(outbox).toMatch(/ext: "jpg",\s*contentType: "image\/jpeg",/);
+    expect(outbox).toMatch(/return ext === "mov" \? \{ ext: "mov", contentType: "video\/quicktime" \} : \{ ext: "mp4", contentType: "video\/mp4" \};/);
+    // The job is the post: the same id, which the row put in the feed carries too.
+    expect(outbox).toMatch(/const job: OutboxJob = \{\s*v: 1,\s*rev: 0,\s*id: draft\.id,/);
+    expect(read("src/uploads/feedCache.ts")).toMatch(/return \{\s*id: draft\.id,\s*author_id: draft\.userId,\s*media_type: draft\.kind,\s*media_path: mediaUri,\s*thumb_path: thumbUri,/);
   });
 
   it("never throws, whatever storage says, and never waits for good", async () => {

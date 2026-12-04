@@ -17,6 +17,8 @@ import { useImageRetry } from "@/media/imageRetry";
 import { useSession } from "@/providers/SessionProvider";
 import { useNameFace } from "@/utils/nameFace";
 import { useOpenProfile } from "@/hooks/useOpenProfile";
+import { showAlert } from "@/utils/alert";
+import { errorMessage } from "@/utils/errorMessage";
 import { NameEdge, NameLink } from "@/components/MemberText";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import type { ActivityWithRefs } from "@/types/db";
@@ -85,6 +87,10 @@ export default function Activity() {
       queryClient.invalidateQueries({ queryKey: ["my-tag-status"] });
       queryClient.invalidateQueries({ queryKey: ["tagged-posts", userId] });
     },
+    // The buttons simply came back before, so a tag that was not shown or
+    // hidden looked as if the tap had not landed. Said as every other
+    // decision screen says it (requests.tsx).
+    onError: (err) => showAlert("That didn’t work", errorMessage(err, "Nothing changed. Try again in a moment.")),
   });
 
   // The face and the name in a notice open the member's page; the rest of it, what it is about.

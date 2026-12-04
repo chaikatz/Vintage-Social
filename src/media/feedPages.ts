@@ -1,4 +1,4 @@
-import { onlineManager, type InfiniteData, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { onlineManager, type InfiniteData, type Query, type QueryClient, type QueryKey, type QueryState } from "@tanstack/react-query";
 
 /**
  * Refreshing Home: from its newest page, in one request.
@@ -126,6 +126,20 @@ function clearLateWaits(client: Pick<QueryClient, "getQueryCache">, query: Query
     query.setState({ fetchStatus: "idle" });
   });
   timer = setTimeout(stop, ms);
+}
+
+/**
+ * Whether the read the feed has out is a next page. The list can ask for
+ * the next page twice before Home draws again, so both calls pass its
+ * isFetchingNextPage, and the second joins that read rather than calling
+ * it off and sending the same one again. Any other read out (a pull,
+ * Home tapped again, every page read again after a block or a follow) is
+ * called off by the reader's next page, as react-query does by default:
+ * joined, the next page waited on it and was never asked for, and a reader
+ * at the end of the feed stayed there with no more posts.
+ */
+export function nextPageOut(state: Pick<QueryState, "fetchStatus" | "fetchMeta"> | undefined): boolean {
+  return state != null && state.fetchStatus !== "idle" && state.fetchMeta?.fetchMore != null;
 }
 
 /** How far down the feed, in cards, a reader still counts as at the top. */

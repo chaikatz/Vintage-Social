@@ -146,6 +146,11 @@ export default function UserProfile() {
     queryClient.invalidateQueries({ queryKey: ["explore"] });
     queryClient.invalidateQueries({ queryKey: ["conversations"] });
     queryClient.invalidateQueries({ queryKey: ["activity"] });
+    // A block takes the follows in both directions away and recounts them
+    // (0040). Your own Followers and Following counts live on the profile
+    // the session holds, which none of the invalidations above reaches. An
+    // unblock brings no follow back, and the profile is read all the same.
+    refreshProfile().catch(() => undefined);
   };
   const toggleBlock = useMutation({
     mutationFn: async () => {

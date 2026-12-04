@@ -99,6 +99,46 @@ or anywhere in the repository, and must never be.
   everyone's photographs, which 0042 leaves as it is (it is a column of
   the photograph).
 
+**For 1.1: Where suggests places (written 4 December).** The 1.1 build
+asks for location for the first time, and only from “Use my current
+location” under Where, while the app is in use. It also reads where the
+photograph being posted was taken, when it records that, and sends that
+point to Apple Maps when Where is opened, to suggest the places near it.
+The photograph's point is read on the phone as soon as the post editor
+opens, so Where's hint can say the photograph records it; nothing is sent
+until Where is opened. Only the place a member chooses is kept. Before
+1.1 is submitted:
+
+- Put the new Privacy Policy live (step 3). It is dated December 4, 2026
+  and has a Places paragraph. Apple reads it at review, so it must be
+  live before you submit. Deploy it only after 1.0 (build 62) has passed
+  review: until then a reviewer of build 62 could read about “Use my
+  current location”, which build 62 does not have.
+- The Terms of Use carry the same date, because the two documents share
+  one (`LEGAL_UPDATED`). Their words have not changed.
+- The policy now says that a film posted from a web browser goes up as it
+  was recorded, with whatever its file records, which can include where
+  it was made. Only the iPhone app develops every film with no metadata.
+- Paste the review notes in section 4 again: they now say when location
+  is asked for, and how to reach Where.
+- App Privacy in App Store Connect: no change. Precise Location stays App
+  Functionality, linked, not used for tracking; App Store Connect has no
+  description to write for it. The table in section 3 is the record of
+  what it means.
+- What's New (optional): "Where can now suggest a place: near where your
+  photograph was taken, or, if you tap Use my current location, near you.
+  Nothing is added unless you choose it."
+- On the 1.1 build, the Where checks at the end of section 6 (21 to 26).
+- The Swift in `modules/vintage-places` (the nearby search and the
+  photograph's point) was written where no Xcode runs: the first EAS
+  build is the first time it is compiled.
+
+The Where sheet says once, the first time it opens, that it can now
+suggest places and that the point is sent to Apple Maps to find them,
+with the way to the Privacy Policy: the policy promises that a change
+that matters is said in the app. On that first opening the photograph's
+point is sent only after the note is put away.
+
 ---
 
 ## 1. Where things stand
@@ -213,6 +253,10 @@ support address shown in Settings" points at nothing.
   - Microphone: the camera takes photographs only and nothing records
     sound, so it now says "VINTAGE does not record sound…".
   - Photo library, camera, location (never asked): unchanged.
+  - For 1.1: Location (While Using) is now asked for only from “Use my
+    current location” in Where, and all three location sentences say so.
+    Photo library: adds that it can suggest places near where the
+    photograph being posted was taken, found with Apple Maps.
 - **Privacy manifest** (`PrivacyInfo.xcprivacy`, from `app.json` →
   `ios.privacyManifests`): no tracking; the required-reason APIs with
   Apple's codes (UserDefaults CA92.1, file timestamps C617.1, system boot
@@ -358,7 +402,7 @@ npx vercel --prod
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated November 27, 2026",
+- `https://vintagesocial.app/privacy` → "Last updated December 4, 2026",
   it says "Memory Room", not "Darkroom", and it names "Delete my account"
   for an application that is waiting.
 - `https://vintagesocial.app/terms` → "no tolerance for objectionable
@@ -679,7 +723,7 @@ Every type below: **linked to the user: Yes · used for tracking: No**.
 | User Content → **Photos or Videos** | App Functionality | photographs and films posted; the portrait |
 | User Content → **Emails or Text Messages** | App Functionality | messages between members |
 | User Content → **Other User Content** | App Functionality | captions, comments, bio, application answers, likes, follows, tags |
-| Location → **Precise Location** | App Functionality | the point on the map for the place a member types on a post. Never the phone's position: the app never asks for location |
+| Location → **Precise Location** | App Functionality | the point on the map of the place a member chooses for a post: typed, or picked from places suggested near where the photograph was taken or near the phone. The phone's position is read only when the member taps "Use my current location", only while the app is in use, and is not kept |
 | Location → **Coarse Location** | App Functionality | the city a member types on their profile or application |
 | Identifiers → **User ID** | App Functionality | the account and username |
 | Identifiers → **Device ID** | App Functionality | the push token, with the phone's make and model, if notifications are allowed |
@@ -694,8 +738,8 @@ on the phone and only a photograph the member posts is uploaded.
 **Tracking: No.** No advertising, no data brokers, no IDFA.
 
 Service providers (not "third parties" for the label): Supabase (database,
-sign-in, storage), Expo and Apple (push delivery), Apple (map search),
-Vercel (web pages).
+sign-in, storage), Expo and Apple (push delivery), Apple (map search:
+typed places, and places near a point), Vercel (web pages).
 
 ---
 
@@ -723,7 +767,7 @@ Vercel (web pages).
 > The Memory Room brings back photographs already on your phone, a few at
 > a time — this day in other years, a roll from anywhere, the edit of a
 > year — so the one worth sharing finds you. It reads your library on the
-> phone; nothing leaves it unless you post it.
+> phone; no photograph leaves it unless you post it.
 >
 > Follow the members you care about; your Home is only what they post,
 > newest first. Like, comment, tag the friends who were there, and send a
@@ -752,86 +796,78 @@ same age. Never set it lower than Apple calculates.
 
 **App Review notes (paste):** REVIEW-CODE stands for the review account's invitation code: never
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
-prints it). App Store Connect takes 4,000 characters for the notes; the text below is
-longer, so the version sent with build 62 on 3 December was shortened to 3,963 without
-leaving anything out that the reviewer needs. (the sentences about Delete my account and
+prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
+build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.1,
+which says when location is asked for: it is 3,926 characters with REVIEW-CODE as written,
+so it fits with a code of up to 85 characters. (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
 that has `r13-door` merged in; "Before you build" in section 2 says how
 to check)
 
-> VINTAGE is a private, invitation-based club for photographs. New members
-> join with an invitation from a member, or apply and are approved by a
-> person. The account above is already an approved member: on the first
-> screen tap "Sign in".
+> VINTAGE is a private club for photographs, joined by a member's
+> invitation or by an application a person approves. The account above is
+> a member: on the first screen tap "Sign in".
 >
-> Once in: Home shows photographs from the accounts this account follows,
-> newest first. The accounts the review account follows are the club's own
-> house accounts: they are not people, they cannot sign in, and they show
-> photographs from Wikimedia Commons that are public domain, CC0 or marked
-> "no restrictions", so that a new member's Home is not empty. They also
-> follow, like and comment on one another's
-> photographs: those likes and comments (for example "Where is this?"
-> under a photograph in Home) were made by script when the accounts were
-> made, not written by people. The Terms of Use say so. Search finds members. The Post tab shows your newest
-> photographs, the one you tap large above them with POST under it (it
-> asks for photo access only when you tap “Continue”; limited
-> access works; nothing from the library leaves the phone unless you post
-> it). "Memory Room", beside "Recent" at the top of the Post tab (tap it,
-> or slide the page to the left), shows photographs from further back,
-> one at a time; its Contents also holds On this day and Set aside.
-> LIBRARY opens the system picker, and VIDEO a clip of up to 60 seconds.
-> Pick a photograph, choose a filter, then "Share to VINTAGE".
-> Activity lists likes, comments, follows and tags. Profile shows your
-> photographs by date posted or taken, as a Timeline, as Eras, on a Map and
-> by Places.
+> Home shows the photographs of the accounts you follow, newest first. The
+> accounts the review account follows are the club's own house accounts:
+> they are not people, they cannot sign in, and they show photographs from
+> Wikimedia Commons that are public domain, CC0 or marked "no
+> restrictions". They also follow, like and comment on one another's
+> photographs: those likes and comments were made by script when the
+> accounts were made, not written by people; the Terms of Use say so. The
+> Post tab shows your newest photographs; tap one, then POST (it asks for
+> photo access only when you tap “Continue”; limited access works; no
+> photograph from the library leaves the phone unless you post it).
+> "Memory Room", beside "Recent" at the top, shows older photographs one
+> at a time; its Contents holds On this day and Set aside. LIBRARY opens
+> the system picker, VIDEO a clip of up to 60 seconds; then choose a
+> filter and "Share to VINTAGE". Profile shows your photographs by date,
+> as a Timeline, as Eras, on a Map and by Places.
 >
 > Safety (Guideline 1.2). How objectionable content is filtered: by
 > admission first. Nobody can post, comment or message without being let
-> in, either by a member's invitation (each member has only a few, and an
-> invitation is tied to the member who sent it) or by an application that
-> a person reads and approves. After that, by people: every report goes to
-> a human queue, admins remove content and warn or suspend members, and
-> any member can block another. A photograph a member
-> reports leaves their own feed, Explore and grids the moment the report is
-> sent, and does not come back for them. There is no automatic content
-> filter. Members accept the Terms of Use, which say there is no tolerance
-> for objectionable content or abuse, when they apply or accept an
-> invitation. Every photograph and
-> every member's profile has a "…" menu with Report; to report a comment,
-> press and hold it. A message thread's "…" menu shows the other
-> member's profile and lets you report or block them. A member's profile
-> "…" menu also has Block member;
-> blocking hides each member's content from the other in both directions,
-> and Settings → Blocked members lists and unblocks. A block also tells
-> the admins: it files a report about the blocked member in their queue. Reports go to a human
-> queue and are acted on within 24 hours; admins remove content, warn and
-> suspend. Support: Profile → Settings → Support, and
+> in: by a member's invitation (each member has only a few, and an
+> invitation is tied to the member who sent it) or by an application a
+> person approves. After that, by people: every report goes to a human
+> queue and is acted on within 24 hours; admins remove content and warn or
+> suspend members, and any member can block another. A reported photograph
+> leaves the reporter's feed, Explore and grids at once, for good. There
+> is no automatic content filter. Members accept the Terms of Use (no
+> tolerance for objectionable content or abuse) when they apply or accept
+> an invitation. Every photograph and profile has a "…" menu with Report;
+> to report a comment, press and hold it. A message thread's "…" menu
+> shows the other member's profile and lets you report or block them. A
+> profile's "…" menu also has Block member, which hides each member's
+> content from the other; Settings → Blocked members unblocks. A block
+> also tells the admins: it files a report about the blocked member in
+> their queue. Support: Profile → Settings → Support, and
 > https://vintagesocial.app/support.html.
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete account,
-> then two confirmations. The account and everything it posted are
-> removed. Please try this on a second account (below) so the review
-> account stays available. An account that has applied but has not been
-> let in is deleted from its waiting screen: Delete my account, then two
-> confirmations.
+> then two confirmations; the account and everything it posted are
+> removed. Please try it on a second account (below), so the review
+> account stays available. An applicant not yet let in is deleted from the
+> waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
-> the invitation REVIEW-CODE, a name, a new username, any new email and a
-> password → "Accept the invitation" (the line beneath it says that
-> accepting agrees to the Terms of Use and Privacy Policy, both links).
-> That account is approved at once. "Apply for membership" shows the other
-> path: the application waits for a person, and the screen says so.
+> REVIEW-CODE, a name, a new username, any new email and a password →
+> "Accept the invitation" (the line beneath says that accepting agrees to
+> the Terms of Use and Privacy Policy, both links). That account is
+> approved at once. "Apply for membership" is the other path: the
+> application waits for a person, as the screen says.
 >
-> Permissions: photo library (the Post tab’s photographs, the Memory Room and choosing a photograph),
-> camera (taking a photograph), notifications (asked after the first
-> sign-in; optional). The add-to-Photos prompt appears only if you choose
-> Save Image or Save Video after sharing a photograph outside VINTAGE
-> (paper plane → Share outside VINTAGE → Share the print). VINTAGE never
-> asks for location: a place on a post is typed or chosen by name. The
-> privacy label lists Location only because that typed place is looked up
-> to a point on the map and kept with the post; the phone's own position
-> is never read. No
-> purchases, subscriptions, advertising or tracking. iPhone only, portrait.
+> Permissions: photo library (the Post tab and the Memory Room), camera
+> (taking a photograph), location while using the app (only on tapping
+> “Use my current location” under Where, after POST; optional),
+> notifications (asked after the first sign-in; optional). The
+> add-to-Photos prompt appears only on Save Image or Save Video in the
+> share sheet (paper plane → Share outside VINTAGE → Share the print). A
+> place on a post is always the member's choice: typed, or picked from
+> places near where the photograph was taken or, after “Use my current
+> location”, near the phone. Location is never used in the background or
+> kept; only the chosen place is saved with the post, which is why the
+> label lists Precise Location. No purchases, subscriptions, advertising
+> or tracking. iPhone only, portrait.
 
 ---
 
@@ -865,7 +901,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 1. Delete the app, install from TestFlight, open. The landing page shows
    the V and three ways in, and Privacy · Terms at the foot. No flash of
    the wrong colour, in Light and in Dark.
-2. Privacy, then Terms: both open, dated November 27, 2026, and come back.
+2. Privacy, then Terms: both open, dated December 4, 2026, and come back.
 
 **Joining**
 3. Apply for membership with a throwaway email. It lands on Application
@@ -965,6 +1001,43 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 20. On the throwaway account: Settings → Delete account → two
     confirmations → back at the landing page. Signing in with that email
     now fails.
+
+**Where (1.1 only)**
+21. Install 1.1 fresh. Launch, browse, open a photograph to post and open
+    Where: iOS asks for nothing. The sheet says once that Where can now
+    suggest places, found with Apple Maps; "The Privacy Policy says more"
+    opens the policy. On a photograph that records where it was taken,
+    "Where this was taken" appears only after OK. Open Where again: the
+    note is gone.
+22. Post tab: a photograph taken somewhere with location on → POST. Under
+    Where the hint says it records where it was taken. Open Where: under
+    "Where this was taken", named places near it, the town last, none
+    chosen. Choose a restaurant and share: the post shows its name, and
+    on Profile → Map the pin is at the restaurant. Do the same from the
+    Memory Room, On this day and That night; afterwards the On this day
+    and That night photographs are not marked posted in the Memory Room.
+23. Tap “Use my current location”: iOS asks, with "VINTAGE uses your
+    location only when you tap…". Allow While Using: "Near you" lists
+    places, the town last. Don't Allow: the note says location is off,
+    and Settings opens VINTAGE's page. With Precise Location off, the town
+    alone, with the approximate note. With Location Services off for the
+    phone, its own note. Typing works in every case.
+24. Settings → VINTAGE → Location offers Never, Ask Next Time and While
+    Using, never Always. After Where is closed, the location arrow leaves
+    the status bar and does not come back while browsing.
+25. A screenshot, a camera photograph and a clip: no hint and no "Where
+    this was taken"; “Use my current location” and typing work. LIBRARY
+    with the picker's Options → Location on, then off: suggestions, then
+    none. In Airplane mode on a geotagged photograph: "Places couldn’t be
+    found just now" within a few seconds, and typed words still save.
+26. Typing as before: "bar pi" offers Bar Pitti; the words row and Remove
+    the place work. Type "Pari", tap Done without choosing, and open
+    Where again: "Pari" is still there. Choose a suggestion, open Where
+    again (the field is empty) and press Return: the place keeps its
+    address under its name. After the Where row's X, Where opens with an
+    empty field. With VoiceOver on, “Use my current location” says it is
+    finding, then what it found. Download a posted photograph
+    and clip and look in Preview's Inspector: no location.
 
 ---
 
@@ -1087,9 +1160,11 @@ say the photographs are yours.
   it has always been; the share page adds no exposure.
 - Anonymous reads of `posts` and `profiles` error instead of returning
   nothing; nothing anonymous reads them, and no row is exposed.
-- The location purpose sentences stay in the app although it never asks
-  for location: the linked map and location code is checked by Apple at
-  upload for a sentence for each, and they say the app does not track.
+- The two Always location purpose sentences stay in the app although it
+  asks only while in use: the linked location code is checked by Apple at
+  upload for a sentence for each. They carry the same sentence as While
+  Using, and background location stays off (isIosBackgroundLocationEnabled
+  false; no location in UIBackgroundModes).
 - There is no automatic content filter. The review notes say how content
   is filtered: by admission (invitation or an application a person
   reads), then by people (reports, admin removal, blocking). A photograph a
