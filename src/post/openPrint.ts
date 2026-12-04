@@ -4,6 +4,7 @@ import { connection, developLocal, discardDeveloped } from "@/darkroom/develop";
 import type { Print } from "@/darkroom/types";
 import { showAlert } from "@/utils/alert";
 import { composeParamsFor, discardOpened } from "@/utils/library";
+import { forgetPhotoPoint } from "@/utils/photoPoint";
 import type { PickedParams } from "@/utils/pickForCompose";
 
 /**
@@ -54,8 +55,13 @@ async function sayNotOpened(): Promise<void> {
   );
 }
 
-/** A copy made to open a photograph that will not be opened after all: only copies made here are ever deleted. */
+/**
+ * A copy made to open a photograph that will not be opened after all: only
+ * copies made here are ever deleted. Where a picked photograph said it was
+ * taken, held for the Where sheet, is let go of with it.
+ */
 export function discardPrintCopy(uri: string | null | undefined): void {
+  forgetPhotoPoint(uri);
   discardOpened(uri);
   discardDeveloped(uri);
 }

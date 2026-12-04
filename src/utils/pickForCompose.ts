@@ -4,6 +4,7 @@ import { showAlert } from "@/utils/alert";
 import { prepareImage } from "@/media/nativeMedia";
 import { captureDateForAsset } from "@/utils/captureDate";
 import { clipSeconds, clipTooLong } from "@/utils/composeDraft";
+import { handOverPhotoPoint, pointFromExif } from "@/utils/photoPoint";
 import { MAX_VIDEO_SECONDS } from "@/utils/validation";
 
 /**
@@ -14,14 +15,18 @@ import { MAX_VIDEO_SECONDS } from "@/utils/validation";
  *
  * Neither asks for the photo library. The system picker needs no
  * permission: the member hands over one photograph, and its capture date
- * is read from that file's own EXIF. But iOS passes the file's metadata
- * over in one dictionary, GPS block and all — copied in as GPSLatitude,
- * GPSLongitude and the rest. So the moment the picker returns, the
- * dictionary is cut down to the few fields a capture date is read from,
- * and nothing else of it is kept or passed on: VINTAGE does not read
- * where a photograph was taken. A video carries no EXIF, so none is asked
- * for; its date comes from the library, and only when access has already
- * been given (`captureDateForAsset`).
+ * is read from that file's own EXIF. iOS passes the file's metadata over
+ * in one dictionary, GPS block and all — copied in as GPSLatitude,
+ * GPSLongitude and the rest. On an iPhone, before anything else happens
+ * to it, the point a picked photograph records is read from it once
+ * (`pointFromExif`) and kept in memory only, for the Where sheet to
+ * suggest the places near it (`handOverPhotoPoint`). Then the dictionary
+ * is cut down to the few fields a capture date is read from, and nothing
+ * else of it is kept or passed on: the parameters, the date's input and
+ * everything after them carry no location. Of the camera's photograph
+ * only the date is read. A video carries no EXIF, so none is asked for;
+ * its date comes from the library, and only when access has already been
+ * given (`captureDateForAsset`).
  */
 
 export interface PickedParams {
@@ -54,7 +59,9 @@ function dateFields(from: Record<string, unknown>): Record<string, string> {
  * A picked file's EXIF with everything but its dates taken out — no GPS,
  * no camera, no lens, nothing else. Some iOS payloads nest the EXIF block
  * rather than flattening it, so the nested block is cut down the same
- * way. Null when no date is left.
+ * way. Null when no date is left. (The point the Where sheet suggests
+ * places near is read before this, by `pointFromExif`, and goes nowhere
+ * else.)
  */
 export function datesOnly(exif: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!exif || typeof exif !== "object") return null;
@@ -120,7 +127,9 @@ export async function paramsForPicked(
 ): Promise<PickedParams | null> {
   // EXIF first, then the photo library — video carries no EXIF at all, so
   // the library is the only place its real date exists. Only the dates and
-  // the library's identifier go on, whoever picked the asset.
+  // the library's identifier go to the date's lookup, whoever picked the
+  // asset; the parameters that come back carry neither the identifier nor
+  // any of the metadata.
   const takenAt = await captureDateForAsset({ exif: datesOnly(asset.exif), assetId: asset.assetId });
   let { uri, width, height } = asset;
   if (mediaType === "photo") {
@@ -164,7 +173,13 @@ export async function pickFromLibrary(mediaType: "photo" | "video"): Promise<Pic
     exif: !isVideo,
   });
   if (result.canceled || !result.assets[0]) return null;
-  const asset = withDatesOnly(result.assets[0]);
+  const picked = result.assets[0];
+  // Where the photograph was taken, if it says, read before its metadata is
+  // cut down; held in memory for the Where sheet only. Only what the picker
+  // handed over: if the member turned location off in its options, there is
+  // none, and nothing reads it from the library instead.
+  const point = !isVideo && Platform.OS === "ios" ? pointFromExif(picked.exif) : null;
+  const asset = withDatesOnly(picked);
   // On iOS the trimmer holds a clip to the minute already. Where there is
   // no trimmer a clip can be any length, and it is refused here, before
   // any of it is developed or uploaded.
@@ -172,7 +187,9 @@ export async function pickFromLibrary(mediaType: "photo" | "video"): Promise<Pic
     showAlert("Too long", `Videos on VINTAGE are at most ${MAX_VIDEO_SECONDS} seconds. Trim this one and try again.`);
     return null;
   }
-  return paramsForPicked(asset, mediaType);
+  const params = await paramsForPicked(asset, mediaType);
+  if (params && point) handOverPhotoPoint(params.uri, point);
+  return params;
 }
 
 /** The camera. Null when cancelled or refused. */

@@ -17,7 +17,7 @@
         }
       },
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. They are read on this iPhone; nothing is uploaded unless you post it.",
+        "NSPhotoLibraryUsageDescription": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. Photographs are read on this iPhone, and none is uploaded unless you post it.",
         "NSCameraUsageDescription": "VINTAGE needs camera access so you can take photographs to share.",
         "NSMicrophoneUsageDescription": "VINTAGE does not record sound. Its camera takes photographs; a film you post comes from your library.",
         "ITSAppUsesNonExemptEncryption": false,
@@ -174,7 +174,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. They are read on this iPhone; nothing is uploaded unless you post it."
+          "photosPermission": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. Photographs are read on this iPhone, and none is uploaded unless you post it."
         }
       ],
       "expo-asset",
@@ -183,7 +183,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. They are read on this iPhone; nothing is uploaded unless you post it.",
+          "photosPermission": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. Photographs are read on this iPhone, and none is uploaded unless you post it.",
           "savePhotosPermission": "When you choose Save Image or Save Video in the share sheet, VINTAGE adds that print to your library. It adds nothing else.",
           "isAccessMediaLocationEnabled": false
         }
@@ -191,9 +191,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "VINTAGE does not track where you are. It only turns the place you type on a post into a point on your own map.",
-          "locationAlwaysAndWhenInUsePermission": "VINTAGE does not track where you are. It only turns the place you type on a post into a point on your own map.",
-          "locationAlwaysPermission": "VINTAGE does not track where you are. It only turns the place you type on a post into a point on your own map.",
+          "locationWhenInUsePermission": "VINTAGE uses your location only when you tap “Use my current location”, to suggest places near you for the photograph or film you are posting. It does not track where you are, and keeps only the place you choose.",
+          "locationAlwaysAndWhenInUsePermission": "VINTAGE uses your location only when you tap “Use my current location”, to suggest places near you for the photograph or film you are posting. It does not track where you are, and keeps only the place you choose.",
+          "locationAlwaysPermission": "VINTAGE uses your location only when you tap “Use my current location”, to suggest places near you for the photograph or film you are posting. It does not track where you are, and keeps only the place you choose.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }

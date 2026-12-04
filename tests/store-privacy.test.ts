@@ -202,7 +202,7 @@ describe("what the app collects", () => {
     expect(manifest().NSPrivacyCollectedDataTypes.some((t) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypeProductInteraction")).toBe(true);
   });
 
-  it("includes the post's point, because a typed place is stored as one", () => {
+  it("includes the post's point, because a chosen place is stored as one", () => {
     expect(read("src/api/places.ts")).toMatch(/lat: place\.lat, lng: place\.lng/);
     expect(manifest().NSPrivacyCollectedDataTypes.some((t) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypePreciseLocation")).toBe(true);
   });

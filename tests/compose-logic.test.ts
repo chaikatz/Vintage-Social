@@ -908,7 +908,9 @@ describe("a screen that opens a library photograph in the editor", () => {
       const check = after.search(/if \(stop\.signal\.aborted \|\| !front\.current\) \{\s*discardOpened\(params\?\.uri\);\s*return;\s*\}/);
       expect(check).toBeGreaterThan(-1);
       expect(check).toBeLessThan(after.indexOf("showAlert("));
-      expect(check).toBeLessThan(after.indexOf('router.push({ pathname: "/compose", params })'));
+      const push = after.indexOf('router.push({ pathname: "/compose", params: { ...params, libraryId: photo.id } })');
+      expect(push).toBeGreaterThan(-1);
+      expect(check).toBeLessThan(push);
       expect(src.match(/router\.push\(\{ pathname: "\/compose"/g)).toHaveLength(1);
     });
   }

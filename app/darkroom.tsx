@@ -14,6 +14,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pickFromLibrary } from "@/utils/pickForCompose";
+import { forgetPhotoPoint } from "@/utils/photoPoint";
 import { showAlert } from "@/utils/alert";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 import { useBoldText, useIncreaseContrast, useScreenReader } from "@/utils/useRoomAccessibility";
@@ -307,7 +308,11 @@ export default function Darkroom() {
     try {
       const picked = await pickFromLibrary("photo");
       if (picked && mounted.current) router.push({ pathname: "/compose", params: picked });
-      else develop.unclaim();
+      else {
+        // Not opened after all: what the picker noted for the Where sheet goes too.
+        forgetPhotoPoint(picked?.uri);
+        develop.unclaim();
+      }
     } catch {
       develop.unclaim();
       // The picker can refuse outright (an iCloud original that would not
