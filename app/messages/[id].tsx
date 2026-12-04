@@ -37,6 +37,7 @@ import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { PHOTOGRAPH_UNAVAILABLE, newestUnreadFrom, photographUnavailable } from "@/utils/messageText";
+import { unsentDraft } from "@/utils/sentDraft";
 import { postAge } from "@/utils/time";
 import { useMinute } from "@/utils/useMinute";
 import { MAX_MESSAGE_LENGTH } from "@/utils/validation";
@@ -235,9 +236,12 @@ export default function Thread() {
   }, [peer, openProfile, router, block, leaveThread]);
 
   const send = useMutation({
-    mutationFn: () => sendMessage(id ?? "", userId, draft),
-    onSuccess: () => {
-      setDraft("");
+    mutationFn: (body: string) => sendMessage(id ?? "", userId, body),
+    // Only the words that were sent leave the field. It stays open while
+    // they are on their way, and what was typed meanwhile used to be wiped
+    // when they landed.
+    onSuccess: (_done, sent) => {
+      setDraft((now) => unsentDraft(now, sent));
       // What is new, the message just sent with it: read now, not whole.
       void queryClient.refetchQueries({ queryKey: ["messages", id] });
       queryClient.invalidateQueries({ queryKey: ["conversations", userId] });
@@ -306,7 +310,7 @@ export default function Thread() {
         />
         <Pressable
           disabled={!draft.trim() || send.isPending}
-          onPress={() => send.mutate()}
+          onPress={() => send.mutate(draft)}
           hitSlop={8}
         >
           <Text style={[styles.send, (!draft.trim() || send.isPending) && styles.sendDisabled]}>
