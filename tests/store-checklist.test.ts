@@ -313,7 +313,7 @@ describe("how objectionable content is filtered, as the review notes say it", ()
     expect(read("supabase/migrations/0016_invitations_and_places.sql")).toMatch(/invited_by\s+=\s+v_owner/);
     expect(notes).toContain("an invitation is tied to the member who sent it");
     // Location on the label, asked for only from a tap and never kept (tests/store-permissions.test.ts holds the code to it).
-    expect(notes).toContain("location while using the app (only on tapping “Use my current location” under Where; optional)");
+    expect(notes).toContain("location while using the app (only on tapping “Use my current location” under Where, after POST; optional)");
     expect(notes).toContain("Location is never used in the background or kept");
     expect(notes).not.toMatch(/never asks for location|position is never read/);
   });

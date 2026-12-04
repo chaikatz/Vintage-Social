@@ -104,16 +104,27 @@ asks for location for the first time, and only from “Use my current
 location” under Where, while the app is in use. It also reads where the
 photograph being posted was taken, when it records that, and sends that
 point to Apple Maps when Where is opened, to suggest the places near it.
-Only the place a member chooses is kept. Before 1.1 is submitted:
+The photograph's point is read on the phone as soon as the post editor
+opens, so Where's hint can say the photograph records it; nothing is sent
+until Where is opened. Only the place a member chooses is kept. Before
+1.1 is submitted:
 
 - Put the new Privacy Policy live (step 3). It is dated December 4, 2026
   and has a Places paragraph. Apple reads it at review, so it must be
-  live before you submit.
+  live before you submit. Deploy it only after 1.0 (build 62) has passed
+  review: until then a reviewer of build 62 could read about “Use my
+  current location”, which build 62 does not have.
+- The Terms of Use carry the same date, because the two documents share
+  one (`LEGAL_UPDATED`). Their words have not changed.
+- The policy now says that a film posted from a web browser goes up as it
+  was recorded, with whatever its file records, which can include where
+  it was made. Only the iPhone app develops every film with no metadata.
 - Paste the review notes in section 4 again: they now say when location
-  is asked for.
-- In App Privacy (section 3), update the Precise Location description.
-  The answers stay as they are: App Functionality, linked, not used for
-  tracking.
+  is asked for, and how to reach Where.
+- App Privacy in App Store Connect: no change. Precise Location stays App
+  Functionality, linked, not used for tracking; App Store Connect has no
+  description to write for it. The table in section 3 is the record of
+  what it means.
 - What's New (optional): "Where can now suggest a place: near where your
   photograph was taken, or, if you tap Use my current location, near you.
   Nothing is added unless you choose it."
@@ -785,8 +796,8 @@ same age. Never set it lower than Apple calculates.
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.1,
-which says when location is asked for: it is 3,914 characters with REVIEW-CODE as written,
-so it fits with a code of up to 97 characters. (the sentences about Delete my account and
+which says when location is asked for: it is 3,926 characters with REVIEW-CODE as written,
+so it fits with a code of up to 85 characters. (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
 that has `r13-door` merged in; "Before you build" in section 2 says how
 to check)
@@ -845,16 +856,16 @@ to check)
 >
 > Permissions: photo library (the Post tab and the Memory Room), camera
 > (taking a photograph), location while using the app (only on tapping
-> “Use my current location” under Where; optional), notifications (asked
-> after the first sign-in; optional). The add-to-Photos prompt appears
-> only on Save Image or Save Video in the share sheet (paper plane → Share
-> outside VINTAGE → Share the print). A place on a post is always the
-> member's choice: typed, or picked from places near where the photograph
-> was taken or, after “Use my current location”, near the phone. Location
-> is never used in the background or kept; only the chosen place is saved
-> with the post, which is why the label lists Precise Location. No
-> purchases, subscriptions, advertising or tracking. iPhone only,
-> portrait.
+> “Use my current location” under Where, after POST; optional),
+> notifications (asked after the first sign-in; optional). The
+> add-to-Photos prompt appears only on Save Image or Save Video in the
+> share sheet (paper plane → Share outside VINTAGE → Share the print). A
+> place on a post is always the member's choice: typed, or picked from
+> places near where the photograph was taken or, after “Use my current
+> location”, near the phone. Location is never used in the background or
+> kept; only the chosen place is saved with the post, which is why the
+> label lists Precise Location. No purchases, subscriptions, advertising
+> or tracking. iPhone only, portrait.
 
 ---
 
