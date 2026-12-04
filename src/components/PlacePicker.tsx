@@ -45,9 +45,9 @@ interface NearYou {
 }
 
 /**
- * What the field starts with when the sheet opens: the words of a place
- * kept as words, and nothing for a place chosen from the map — so Return
- * can never turn a chosen place into words with no point.
+ * What the field holds once the choice changes: the words of a place kept
+ * as words, and nothing for a place chosen from the map — so Return can
+ * never turn a chosen place into words with no point.
  */
 function startingQuery(value: PlaceChoice): string {
   return value?.kind === "text" ? value.text : "";
@@ -88,21 +88,26 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   const [notice, setNotice] = useState(false);
   const policyAfterClose = useRef(false);
 
-  // Each opening starts from what is chosen now, not from what was typed
-  // the last time: after the Where row's X, an empty field.
+  // The field follows the choice when the choice changes: a place chosen,
+  // words kept, the place removed, or the Where row's X. Words typed and
+  // left with Done, nothing chosen, are still there on the next opening.
+  useEffect(() => {
+    if (!visible) setQ(startingQuery(value));
+    // Only when the choice changes: closing the sheet leaves the field as it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  // Each opening: the note that Where can now suggest places, the first time only.
   useEffect(() => {
     if (!visible) {
       setNotice(false);
       return;
     }
-    setQ(startingQuery(value));
     policyAfterClose.current = false;
     if (nearbyOn && !whereNoticeSeen()) {
       setNotice(true);
       markWhereNoticeSeen();
     }
-    // Only on opening: `value` is read as it is then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, nearbyOn]);
 
   // Debounced: the map is asked once the typing pauses, never per key.

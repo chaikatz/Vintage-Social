@@ -153,9 +153,13 @@ describe("the Where sheet", () => {
     expect(picker).toMatch(/<Pressable style=\{styles\.remove\} onPress=\{clear\}/);
   });
 
-  it("opens on what is chosen now: the words of a typed place, an empty field for a place from the map", () => {
+  it("follows the choice when it changes: the words of a typed place, an empty field for a place from the map", () => {
     expect(picker).toMatch(/function startingQuery\(value: PlaceChoice\): string \{\s*return value\?\.kind === "text" \? value\.text : "";\s*\}/);
-    expect(picker).toMatch(/if \(!visible\) \{[\s\S]*?\}\s*setQ\(startingQuery\(value\)\);/);
+    expect(picker).toMatch(/useEffect\(\(\) => \{\s*if \(!visible\) setQ\(startingQuery\(value\)\);\s*\}, \[value\]\);/);
+    // Words typed and left with Done stay for the next opening: no opening resets the field.
+    expect(picker.match(/setQ\(startingQuery\(/g)).toHaveLength(1);
+    const opening = picker.slice(picker.indexOf("if (!visible) {\n      setNotice(false);"));
+    expect(opening.slice(0, opening.indexOf("}, [visible, nearbyOn]);"))).not.toMatch(/setQ\(/);
   });
 
   it("suggests only on a phone that can, only while nothing much is typed, and with keys of their own", () => {
