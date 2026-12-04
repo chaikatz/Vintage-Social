@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import Foundation
 import MapKit
+import Photos
 
 /// Finds the place a post names.
 ///
@@ -8,15 +9,26 @@ import MapKit
 /// the natural source for the places a member picks from: restaurants,
 /// hotels, landmarks, neighbourhoods, towns. Each result carries enough of
 /// its address to tell it from another of the same name, and a point that
-/// is the place's own — never the phone's location, which is not asked for.
-/// No key, no account, no quota beyond the system's own.
+/// is the place's own. No key, no account, no quota beyond the system's own.
 ///
-/// Two searches run for every query. The completer is what Maps itself
-/// types ahead with: it matches the first letters of a name, so "bar pi"
-/// already offers Bar Pitti. The full search ranks by relevance to whole
-/// words. Their answers are merged, completions first, with the same place
-/// never listed twice — so a member sees what they mean as they type it,
-/// not only once they have spelled it exactly.
+/// `search` works from the words a member types, worldwide. Two searches
+/// run for every query. The completer is what Maps itself types ahead
+/// with: it matches the first letters of a name, so "bar pi" already
+/// offers Bar Pitti. The full search ranks by relevance to whole words.
+/// Their answers are merged, completions first, with the same place never
+/// listed twice — so a member sees what they mean as they type it, not
+/// only once they have spelled it exactly.
+///
+/// `nearby` names the places around a point the composer hands it: where
+/// the photograph being posted records it was taken, or where the phone is
+/// after the member has tapped "Use my current location". It answers with
+/// points of interest and the town, each with its own point — never the
+/// point it started from, and never a street address. Nothing in this
+/// module asks where the phone is; the composer's one reading, on that
+/// tap, comes from expo-location.
+///
+/// `photoPoint` reads where one photograph in the library was taken, for
+/// the one being posted, and nothing else about it.
 public class VintagePlacesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VintagePlaces")
@@ -29,6 +41,48 @@ public class VintagePlacesModule: Module {
       }
       DispatchQueue.main.async {
         PlaceFinder(query: trimmed).run { results in promise.resolve(results) }
+      }
+    }
+
+    AsyncFunction("nearby") { (lat: Double, lng: Double, radius: Double, promise: Promise) in
+      let center = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+      if !CLLocationCoordinate2DIsValid(center) || (lat == 0 && lng == 0) {
+        promise.resolve([[String: Any]]())
+        return
+      }
+      // Never wider than a kilometre, nor than Maps allows; 0 asks for the town alone.
+      let within = radius.isFinite ? max(0, min(radius, NearbyFinder.farthest, MKLocalPointsOfInterestRequest.maxRadius)) : 0
+      DispatchQueue.main.async {
+        NearbyFinder(center: center, radius: within).run { results in
+          if let results = results {
+            promise.resolve(results)
+          } else {
+            promise.reject("unreachable", "Apple Maps could not be reached.")
+          }
+        }
+      }
+    }
+
+    AsyncFunction("photoPoint") { (id: String, promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        // The same rule as the Memory Room's reads: full or limited access,
+        // never a prompt. A photograph opened from the roll or the room is
+        // always one the library lets VINTAGE see.
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized || status == .limited, !id.isEmpty else {
+          promise.resolve(nil)
+          return
+        }
+        // Only the point the library keeps for the photograph: no image, no
+        // file, no network, no other metadata.
+        let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+        guard let coordinate = asset?.location?.coordinate,
+              CLLocationCoordinate2DIsValid(coordinate),
+              !(coordinate.latitude == 0 && coordinate.longitude == 0) else {
+          promise.resolve(nil)
+          return
+        }
+        promise.resolve(["lat": coordinate.latitude, "lng": coordinate.longitude])
       }
     }
   }
@@ -181,6 +235,188 @@ private final class PlaceFinder: NSObject, MKLocalSearchCompleterDelegate {
       if out.count >= 20 { break }
     }
     done?(out)
+    done = nil
+    keepAlive = nil
+  }
+}
+
+/// The places around one point: the points of interest within the radius,
+/// nearest first, then the town the point is in. Lives on the main thread,
+/// where Maps and the geocoder answer, and keeps itself alive until done.
+/// Like PlaceFinder it never holds the sheet for long: whatever has arrived
+/// after three seconds is the answer. When nothing arrived and every part
+/// that was asked failed, the answer is nil, so the sheet can tell "Maps
+/// could not be reached" from "nothing named here".
+private final class NearbyFinder {
+  /// The farthest it looks, in metres.
+  static let farthest: CLLocationDistance = 1000
+  /// How many points of interest are offered before the town.
+  private static let named = 12
+
+  private enum Part {
+    case skipped
+    case waiting
+    case answered
+    case failed
+  }
+
+  private let center: CLLocationCoordinate2D
+  private let radius: CLLocationDistance
+  /// Held for as long as the finder lives: a geocoder let go of mid-lookup
+  /// can drop its answer.
+  private let geocoder = CLGeocoder()
+  private var placesSearch: MKLocalSearch?
+  private var townSearch: MKLocalSearch?
+  private var places: [MKMapItem] = []
+  private var town: MKMapItem?
+  private var placesPart: Part
+  private var townPart: Part = .waiting
+  private var finished = false
+  private var done: (([[String: Any]]?) -> Void)?
+  private var keepAlive: NearbyFinder?
+
+  init(center: CLLocationCoordinate2D, radius: CLLocationDistance) {
+    self.center = center
+    self.radius = radius
+    self.placesPart = radius > 0 ? .waiting : .skipped
+    keepAlive = self
+  }
+
+  func run(_ done: @escaping ([[String: Any]]?) -> Void) {
+    self.done = done
+    if placesPart == .waiting {
+      findPlaces()
+    }
+    findTown()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+      self?.finish()
+    }
+  }
+
+  /// Restaurants, cafés, beaches, landmarks, hotels: the named places a
+  /// photograph is taken at, without the cash machines, chargers, car
+  /// parks and toilets.
+  private func findPlaces() {
+    let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
+    request.pointOfInterestFilter = MKPointOfInterestFilter(excluding: [.atm, .evCharger, .parking, .restroom])
+    let search = MKLocalSearch(pointsOfInterestRequest: request)
+    placesSearch = search
+    search.start { [weak self] response, error in
+      guard let self = self, !self.finished else { return }
+      if let response = response {
+        self.places = response.mapItems
+        self.placesPart = .answered
+      } else {
+        self.placesPart = NearbyFinder.foundNothing(error) ? .answered : .failed
+      }
+      self.finishIfReady()
+    }
+  }
+
+  /// The town, with the town's own point: the geocoder names the locality
+  /// the point is in, and Maps finds that locality as a place. Only an
+  /// answer with no street is kept, so it is never anyone's address.
+  private func findTown() {
+    let location = CLLocation(latitude: center.latitude, longitude: center.longitude)
+    geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, error in
+      guard let self = self, !self.finished else { return }
+      guard let mark = placemarks?.first else {
+        self.townPart = NearbyFinder.foundNothing(error) ? .answered : .failed
+        self.finishIfReady()
+        return
+      }
+      let named = [mark.locality, mark.subAdministrativeArea].compactMap { $0 }.filter { !$0.isEmpty }
+      guard let locality = named.first else {
+        self.townPart = .answered
+        self.finishIfReady()
+        return
+      }
+      var words = [locality]
+      for part in [mark.administrativeArea, mark.country] {
+        if let part = part, !part.isEmpty, !words.contains(part) {
+          words.append(part)
+        }
+      }
+      let request = MKLocalSearch.Request()
+      request.naturalLanguageQuery = words.joined(separator: ", ")
+      request.resultTypes = .address
+      request.region = MKCoordinateRegion(center: self.center, latitudinalMeters: 40_000, longitudinalMeters: 40_000)
+      let search = MKLocalSearch(request: request)
+      self.townSearch = search
+      search.start { [weak self] response, error in
+        guard let self = self, !self.finished else { return }
+        if let response = response {
+          self.town = response.mapItems.first(where: { item in
+            item.placemark.thoroughfare == nil && item.placemark.subThoroughfare == nil
+          })
+          self.townPart = .answered
+        } else {
+          self.townPart = NearbyFinder.foundNothing(error) ? .answered : .failed
+        }
+        self.finishIfReady()
+      }
+    }
+  }
+
+  /// "Nothing here" arrives as an error on some systems; that is an answer, not a failure.
+  private static func foundNothing(_ error: Error?) -> Bool {
+    guard let error = error else { return true }
+    if let mapError = error as? MKError, mapError.code == .placemarkNotFound {
+      return true
+    }
+    if let geocodeError = error as? CLError, geocodeError.code == .geocodeFoundNoResult {
+      return true
+    }
+    return false
+  }
+
+  private func finishIfReady() {
+    if placesPart == .waiting || townPart == .waiting {
+      return
+    }
+    finish()
+  }
+
+  private func finish() {
+    guard !finished else { return }
+    finished = true
+    placesSearch?.cancel()
+    townSearch?.cancel()
+    geocoder.cancelGeocode()
+
+    let from = CLLocation(latitude: center.latitude, longitude: center.longitude)
+    let nearest = places
+      .map { item -> (MKMapItem, CLLocationDistance) in
+        let point = item.placemark.coordinate
+        return (item, from.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude)))
+      }
+      .sorted { $0.1 < $1.1 }
+      .map { $0.0 }
+
+    var seen = Set<String>()
+    var out: [[String: Any]] = []
+    var named = 0
+    for item in nearest + [town].compactMap({ $0 }) {
+      let isTown = item === town
+      if !isTown && named >= NearbyFinder.named {
+        continue
+      }
+      guard let described = VintagePlacesModule.describe(item), let id = described["id"] as? String else { continue }
+      // The same place twice, or the town also listed as a place.
+      let key = id + "|" + ((described["name"] as? String) ?? "").lowercased()
+      if seen.contains(key) {
+        continue
+      }
+      seen.insert(key)
+      out.append(described)
+      if !isTown {
+        named += 1
+      }
+    }
+
+    // Nothing at all, and nothing asked was answered: Maps was not reached.
+    let reached = [placesPart, townPart].contains(.answered)
+    done?(out.isEmpty && !reached ? nil : out)
     done = nil
     keepAlive = nil
   }
