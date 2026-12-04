@@ -1029,9 +1029,12 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     none. In Airplane mode on a geotagged photograph: "Places couldn’t be
     found just now" within a few seconds, and typed words still save.
 26. Typing as before: "bar pi" offers Bar Pitti; the words row and Remove
-    the place work. Choose a suggestion, open Where again and press
-    Return: the place keeps its address under its name. After the Where
-    row's X, Where opens with an empty field. Download a posted photograph
+    the place work. Type "Pari", tap Done without choosing, and open
+    Where again: "Pari" is still there. Choose a suggestion, open Where
+    again (the field is empty) and press Return: the place keeps its
+    address under its name. After the Where row's X, Where opens with an
+    empty field. With VoiceOver on, “Use my current location” says it is
+    finding, then what it found. Download a posted photograph
     and clip and look in Preview's Inspector: no location.
 
 ---
