@@ -259,7 +259,10 @@ describe("the native search near a point", () => {
     expect(swift).toMatch(/static let farthest: CLLocationDistance = 1000/);
     expect(swift).toMatch(/self\.placesPart = radius > 0 \? \.waiting : \.skipped/);
     expect(swift).toMatch(/MKLocalPointsOfInterestRequest\(center: center, radius: radius\)/);
-    expect(swift).toMatch(/MKLocalSearch\(pointsOfInterestRequest: request\)/);
+    // The points-of-interest request goes to MKLocalSearch(request:): Swift's name for
+    // initWithPointsOfInterestRequest:. The longer label failed Xcode in build 63.
+    expect(swift).toMatch(/let search = MKLocalSearch\(request: request\)\n    placesSearch = search/);
+    expect(swift).not.toMatch(/MKLocalSearch\(pointsOfInterestRequest:/);
     expect(swift).toMatch(/MKPointOfInterestFilter\(excluding: \[\.atm, \.evCharger, \.parking, \.restroom\]\)/);
   });
 
