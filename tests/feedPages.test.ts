@@ -174,6 +174,17 @@ describe("Home", () => {
     expect(quiet).not.toMatch(/setPulled|onPull/);
   });
 
+  it("lets the spinner go when the pulled read waits for the signal, and does not bring it back", () => {
+    // A feed of one page (after launch, and after every pull) reads again
+    // without letting anything go, and such a read is over only when the
+    // signal returns (below).
+    expect(home).toMatch(/useEffect\(\(\) => \{\s*if \(feed\.isPaused\) setPulled\(false\);\s*\}, \[feed\.isPaused\]\);/);
+    // Never turned on again from code when the read goes on, and the
+    // pull's guard is let go only when its read is over.
+    expect(home).not.toMatch(/refreshing=\{[^}]*isPaused/);
+    expect(home.match(/pullingRef\.current = false;/g)).toHaveLength(1);
+  });
+
   it("does not let the query read every page again on return or reconnection, and decides itself", () => {
     expect(home).toMatch(/refetchOnWindowFocus: false,/);
     expect(home).toMatch(/refetchOnReconnect: false,/);
@@ -500,6 +511,35 @@ describe("a refresh of the feed with no signal", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(client.getQueryCache().find({ queryKey: ["feed", "me"], exact: true })?.promise).toBeUndefined();
       expect(observer.getCurrentResult().fetchStatus).toBe("idle");
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("leaves a pull of a feed of one page out, and saying it waits, while its read waits for the signal", async () => {
+    // Nothing is let go, so nothing is called off: the read goes on when
+    // the signal returns. Home lets its spinner go on that word (isPaused),
+    // as the old spinner, which followed isRefetching, went away here.
+    const net = { down: false };
+    const { client, observer, calls, unsubscribe } = offlineFeed(net);
+    try {
+      await scrollDown(observer, 1);
+      net.down = true;
+      calls.length = 0;
+      const refresh = refreshFromFirstPage(client, ["feed", "me"], () => observer.refetch());
+      await vi.advanceTimersByTimeAsync(10);
+      onlineManager.setOnline(false);
+      expect((await settled(refresh, 10_000)).done).toBe(false);
+      expect(calls).toEqual([0]);
+      expect(observer.getCurrentResult().isPaused).toBe(true);
+      expect(observer.getCurrentResult().isRefetching).toBe(false);
+      net.down = false;
+      onlineManager.setOnline(true);
+      const out = await settled(refresh, 10_000);
+      expect(out.done).toBe(true);
+      expect(out.value?.isError).toBe(false);
+      expect(calls).toEqual([0, 0]);
+      expect(observer.getCurrentResult().isPaused).toBe(false);
     } finally {
       unsubscribe();
     }

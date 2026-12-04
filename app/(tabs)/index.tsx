@@ -149,6 +149,16 @@ export default function Home() {
       setPulled(false);
     });
   }, [refreshFromTop]);
+  // A pulled read that waits for the signal lets the spinner go, as it did
+  // when the spinner followed the query. Such a read (its first try
+  // failed, and the phone had no signal when the next came due) lands only
+  // once the signal is back, so the spinner stayed up until then. The pull
+  // is over only when its read is, so a second pull meanwhile still asks
+  // for nothing more, and the signal's return does not bring the spinner
+  // back.
+  useEffect(() => {
+    if (feed.isPaused) setPulled(false);
+  }, [feed.isPaused]);
 
   // Leaving the feed — another tab, a profile, a single post — pauses it.
   // The tab stays mounted underneath, and a clip you can no longer see
