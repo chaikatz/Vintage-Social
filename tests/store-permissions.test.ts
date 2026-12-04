@@ -116,9 +116,10 @@ describe("the purpose strings iOS shows for VINTAGE", () => {
   });
 
   it("ask for location in one place, only while in use, from a tap, and never track", () => {
-    // Nothing anywhere asks for more than While Using, watches, or reads where the phone was last.
+    // Nothing anywhere asks for more than While Using, watches, or reads where the phone was last;
+    // nor does the browser's own position, or a map that would show or follow the phone's.
     const NEVER =
-      /requestBackgroundPermissionsAsync|useBackgroundPermissions|\buseForegroundPermissions\b|Location\.requestPermissionsAsync|getLastKnownPositionAsync|watchPositionAsync|watchHeadingAsync|startLocationUpdatesAsync|startGeofencingAsync|requestWhenInUseAuthorization|requestAlwaysAuthorization|startUpdatingLocation|startMonitoringSignificantLocationChanges|CLLocationManager|showsUserLocation=\{true\}|showsUserLocation\s*[/>]/;
+      /requestBackgroundPermissionsAsync|useBackgroundPermissions|\buseForegroundPermissions\b|Location\.requestPermissionsAsync|getLastKnownPositionAsync|watchPositionAsync|watchHeadingAsync|startLocationUpdatesAsync|startGeofencingAsync|requestWhenInUseAuthorization|requestAlwaysAuthorization|startUpdatingLocation|startMonitoringSignificantLocationChanges|CLLocationManager|showsUserLocation=\{true\}|showsUserLocation\s*[/>]|navigator\.geolocation|followsUserLocation|showsMyLocationButton/;
     expect(sources().filter(({ text }) => NEVER.test(text)).map((s) => s.file)).toEqual([]);
     // The old combined request (it asks for Always while the Always keys are present) is not imported by name either.
     for (const { file, text } of sources()) {
