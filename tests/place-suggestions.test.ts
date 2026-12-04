@@ -135,7 +135,22 @@ describe("the Where sheet", () => {
     expect(picker).toMatch(/keyboardDismissMode="on-drag"/);
     expect(picker).toMatch(/data=\{results\}\s*keyExtractor=\{\(p\) => p\.id\}/);
     expect(picker).toMatch(/const choose = \(place: Place\) => \{\s*onChange\(\{ kind: "place", place \}\);\s*onClose\(\);\s*\};/);
-    expect(picker).toMatch(/const useTyped = \(\) => \{\s*const text = q\.trim\(\)\.slice\(0, MAX_LOCATION_LENGTH\);\s*onChange\(text \? \{ kind: "text", text \} : null\);\s*onClose\(\);\s*\};/);
+    expect(picker).toMatch(
+      /const useTyped = \(\) => \{\s*const text = q\.trim\(\)\.slice\(0, MAX_LOCATION_LENGTH\);\s*if \(!text && value\?\.kind === "place"\) \{\s*onClose\(\);\s*return;\s*\}\s*onChange\(text \? \{ kind: "text", text \} : null\);\s*onClose\(\);\s*\};/,
+    );
+  });
+
+  it("keeps a place from the map when Return is pressed on the empty field it reopens with", () => {
+    const useTyped = picker.slice(picker.indexOf("const useTyped = () => {"), picker.indexOf("const clear = () => {"));
+    // The early way out comes first, and changes nothing.
+    const keep = useTyped.indexOf('if (!text && value?.kind === "place") {');
+    expect(keep).toBeGreaterThan(0);
+    const early = useTyped.slice(keep, useTyped.indexOf("return;", keep));
+    expect(early).not.toMatch(/onChange\(/);
+    expect(useTyped.indexOf("onChange(")).toBeGreaterThan(keep);
+    // A place from the map is removed with "Remove the place", which clears it.
+    expect(picker).toMatch(/const clear = \(\) => \{\s*setQ\(""\);\s*onChange\(null\);\s*onClose\(\);\s*\};/);
+    expect(picker).toMatch(/<Pressable style=\{styles\.remove\} onPress=\{clear\}/);
   });
 
   it("opens on what is chosen now: the words of a typed place, an empty field for a place from the map", () => {

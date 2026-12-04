@@ -193,6 +193,12 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   };
   const useTyped = () => {
     const text = q.trim().slice(0, MAX_LOCATION_LENGTH);
+    // A place from the map reopens on an empty field, so an empty Return
+    // there only closes the sheet: "Remove the place" is how it goes.
+    if (!text && value?.kind === "place") {
+      onClose();
+      return;
+    }
     onChange(text ? { kind: "text", text } : null);
     onClose();
   };
