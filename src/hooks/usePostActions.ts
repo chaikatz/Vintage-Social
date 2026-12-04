@@ -301,6 +301,10 @@ export function usePostActions(userId: string, postIds: string[]) {
                       try {
                         await blockMember(post.author_id);
                         queryClient.invalidateQueries();
+                        // The block took the follows between you away (0040).
+                        // Your own counts live on the profile the session
+                        // holds, which no query invalidation reaches.
+                        refreshProfile().catch(() => undefined);
                       } catch (err) {
                         showAlert("That didn’t work", errorMessage(err, "Try again in a moment."));
                       }
@@ -314,7 +318,7 @@ export function usePostActions(userId: string, postIds: string[]) {
         ]);
       }
     },
-    [userId, router, queryClient, seed, deletePost, erasReady],
+    [userId, router, queryClient, seed, deletePost, erasReady, refreshProfile],
   );
 
   return {

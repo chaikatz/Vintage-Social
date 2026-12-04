@@ -21,7 +21,7 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 /** The members you have blocked, and the way back. */
 export default function Blocked() {
   const queryClient = useQueryClient();
-  const { session } = useSession();
+  const { session, refreshProfile } = useSession();
   const userId = session?.user?.id ?? "";
   // Face and name open the member's page, as in every list of members; Unblock stands beside them.
   const openMember = useOpenProfile();
@@ -37,6 +37,10 @@ export default function Blocked() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["blocked", userId] });
       queryClient.invalidateQueries();
+      // Your own profile, with its Followers and Following counts, is held
+      // by the session and not in a query, so the line above does not reach
+      // it. It is read again here as it is after a block.
+      refreshProfile().catch(() => undefined);
     },
     onError: (err) => showAlert("Couldn’t unblock", errorMessage(err, "Nothing changed. Try again in a moment.")),
   });

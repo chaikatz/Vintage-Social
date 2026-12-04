@@ -60,7 +60,7 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 export default function Thread() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { session } = useSession();
+  const { session, refreshProfile } = useSession();
   const userId = session?.user?.id ?? "";
   const { id } = useLocalSearchParams<{ id: string }>();
   const [draft, setDraft] = useState("");
@@ -196,6 +196,9 @@ export default function Thread() {
       queryClient.invalidateQueries({ queryKey: ["feed"] });
       queryClient.invalidateQueries({ queryKey: ["explore"] });
       queryClient.invalidateQueries({ queryKey: ["activity"] });
+      // The block took the follows between you away (0040), and your own
+      // counts live on the profile the session holds, not in a query.
+      refreshProfile().catch(() => undefined);
     },
     onError: (err) => showAlert("That didn’t work", errorMessage(err, "Nothing changed. Try again in a moment.")),
   });
