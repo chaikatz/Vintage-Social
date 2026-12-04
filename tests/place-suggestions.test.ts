@@ -305,10 +305,49 @@ describe("the files that leave the phone", () => {
     expect(library).not.toMatch(/CGImageDestinationAddImageFromSource|CGImageDestinationCopyImageSource|kCGImagePropertyGPSDictionary/);
   });
 
-  it("are clips baked with no metadata from the source", () => {
+  it("are library photographs drawn into a new bitmap, the only way the Memory Room and On this day write one", () => {
+    const library = read("modules/vintage-library/ios/VintageLibraryModule.swift");
+    const upright = library.slice(library.indexOf("private static func writeUpright("), library.indexOf("private static func developedFolder("));
+    expect(upright).toMatch(
+      /UIGraphicsImageRenderer\(size: size, format: format\)\.jpegData\(withCompressionQuality: [\d.]+\) \{ _ in\s*image\.draw\(in: CGRect\(origin: \.zero, size: size\)\)/,
+    );
+    expect(upright).not.toMatch(/CGImageDestination|requestImageData|copyItem/);
+    // Photos hands over pixels, a UIImage, not the original file, and that is all developImage writes.
+    expect(library).toMatch(/PHImageManager\.default\(\)\.requestImage\(/);
+    expect(library).not.toMatch(/requestImageDataAndOrientation|requestImageData\(|\bcopyItem\(|\bmoveItem\(/);
+    expect(library.match(/Self\.writeUpright\(/g)).toHaveLength(1);
+    // Where the module is not there, the library's original is decoded and written fresh, as a picked photograph is.
+    const opened = code("src/utils/library.ts");
+    const params = opened.slice(opened.indexOf("export async function composeParamsFor("));
+    expect(params).toMatch(/const ready = await prepareImage\(original, \{ maxSide: PICKED_MAX_SIDE, quality: PICKED_QUALITY \}\);/);
+    expect(params).not.toMatch(/uri: original/);
+  });
+
+  it("are picked photographs decoded afresh before the editor ever sees them, so None can post the editor's copy as it is", () => {
+    const pick = code("src/utils/pickForCompose.ts");
+    expect(pick).toMatch(/if \(mediaType === "photo"\) \{\s*const ready = await prepareForEditor\(uri\);\s*if \(!ready\) \{[\s\S]*?return null;\s*\}\s*\(\{ uri, width, height \} = ready\);\s*\}/);
+    // No falling back to the original: a failure is tried once more and then said.
+    const prepare = pick.slice(pick.indexOf("async function prepareForEditor("), pick.indexOf("export async function paramsForPicked("));
+    expect(prepare).toMatch(/return \{ uri: ready\.uri, width: ready\.width, height: ready\.height \};/);
+    expect(prepare).not.toMatch(/return \{ uri(,| \})/);
+    // The camera's photograph and the system picker's both come through it.
+    expect(pick).toMatch(/return paramsForPicked\(withDatesOnly\(result\.assets\[0\]\), "photo"\);/);
+    expect(pick).toMatch(/const params = await paramsForPicked\(asset, mediaType\);/);
+    // The outbox posts a None photograph as it is only when it is already a JPEG small enough: the editor's copy.
+    expect(code("src/uploads/outbox.ts")).toMatch(/const final = d\.filterBaked && sourceLong <= FEED_MAX && \/\\\.jpe\?g\$\/i\.test\(source\.split\("\?"\)\[0\]\);/);
+  });
+
+  it("are clips baked with no metadata from the source, and prints made with none either", () => {
     const video = read("modules/vintage-video/ios/VintageVideoModule.swift");
     expect(video).toContain("export.metadata = []");
     expect(video).not.toMatch(/writer\.metadata\s*=/);
     expect(video).not.toMatch(/\.metadata\s*=\s*(asset|source)/);
+    // Every export session, the bake's fallback and the share print's, writes an empty list: nil would copy the source's.
+    const sessions = video.match(/guard let export = AVAssetExportSession\(/g) ?? [];
+    expect(sessions.length).toBeGreaterThanOrEqual(2);
+    expect(video.match(/export\.metadata = \[\]/g)).toHaveLength(sessions.length);
+    expect(video.match(/AVAssetExportSession\(/g)).toHaveLength(sessions.length);
+    const print = video.slice(video.indexOf('.appendingPathComponent("vintage-print-'));
+    expect(print.slice(0, print.indexOf("export.exportAsynchronously"))).toContain("export.metadata = []");
   });
 });
