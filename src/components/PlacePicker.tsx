@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  FlatList,
+  Linking,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useRouter } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { colors, spacing, type } from "@/theme";
@@ -42,6 +53,38 @@ interface NearYou {
   places: Place[];
   /** iOS gave only an approximate location (Precise Location off): the town alone is offered. */
   approximate: boolean;
+}
+
+/**
+ * The note under "Use my current location" once it has answered, or null
+ * when the places alone say it. "Location is off" is drawn with its link
+ * to Settings; these are its words as VoiceOver reads them.
+ */
+function nearYouNote(near: NearYou): string | null {
+  switch (near.state) {
+    case "found":
+      if (near.places.length === 0) return "Nothing named near here. You can still write the name.";
+      // Only with the town there to show: approximate and nothing found is "nothing named".
+      return near.approximate ? "Your location is approximate, so only the town is offered." : null;
+    case "off":
+      return "Location is off for VINTAGE. You can type the place, or allow it in Settings.";
+    case "servicesOff":
+      return "Location Services are off on this iPhone. You can type the place.";
+    case "unavailable":
+      return "Couldn’t find where you are just now. You can type the place.";
+    case "failed":
+      return "Places couldn’t be found just now. You can still write the name.";
+    default:
+      return null;
+  }
+}
+
+/** What VoiceOver says once "Use my current location" has answered: the note, or how many places are listed. */
+function nearYouSpoken(near: NearYou): string | null {
+  const note = nearYouNote(near);
+  if (near.state !== "found" || near.places.length === 0) return note;
+  const count = near.places.length === 1 ? "One place" : `${near.places.length} places`;
+  return [`${count} near you, listed below.`, note].filter(Boolean).join(" ");
 }
 
 /**
@@ -180,6 +223,12 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
 
   // "Use my current location": only ever from the tap, one at a time.
   const findingNear = useRef(false);
+  // The answer is shown, and said aloud for VoiceOver, which would otherwise hear nothing change.
+  const settleNear = (next: NearYou) => {
+    setNearYou(next);
+    const said = nearYouSpoken(next);
+    if (said) AccessibilityInfo.announceForAccessibility(said);
+  };
   const findNearMe = async () => {
     if (findingNear.current) return;
     findingNear.current = true;
@@ -187,16 +236,16 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
     try {
       const where = await askWhereYouAre();
       if (where.kind !== "here") {
-        setNearYou({ state: where.kind, places: [], approximate: false });
+        settleNear({ state: where.kind, places: [], approximate: false });
         return;
       }
       // The phone's point stays here, in this tap: only the places found near it are kept.
       const radius = nearRadiusFor(where.accuracy);
       try {
         const places = await nearbyPlaces(where.point, radius);
-        setNearYou({ state: "found", places, approximate: radius === 0 });
+        settleNear({ state: "found", places, approximate: radius === 0 });
       } catch {
-        setNearYou({ state: "failed", places: [], approximate: radius === 0 });
+        settleNear({ state: "failed", places: [], approximate: radius === 0 });
       }
     } finally {
       findingNear.current = false;
@@ -235,6 +284,8 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   };
 
   const typed = q.trim();
+  const nearNote = nearYouNote(nearYou);
+  const findingYou = nearYou.state === "finding";
   // Suggestions while nothing much is typed; typing sets them aside, and clearing the field brings them back.
   const suggesting = nearbyOn && typed.length < 2;
 
@@ -340,7 +391,8 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
                     style={[styles.row, photoPoint && !notice ? styles.rowAfter : null]}
                     onPress={findNearMe}
                     accessibilityRole="button"
-                    accessibilityLabel="Use my current location"
+                    accessibilityLabel={findingYou ? "Use my current location. Finding where you are…" : "Use my current location"}
+                    accessibilityState={{ busy: findingYou }}
                     accessibilityHint="Suggests places near you now. Asks for your location only when you tap."
                   >
                     <View style={styles.mark}>
@@ -351,7 +403,7 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
                         Use my current location
                       </Text>
                       <Text style={styles.subtitle} numberOfLines={1}>
-                        {nearYou.state === "finding" ? "Finding where you are…" : "Places near you now. Only when you tap."}
+                        {findingYou ? "Finding where you are…" : "Places near you now. Only when you tap."}
                       </Text>
                     </View>
                   </Pressable>
@@ -363,12 +415,6 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
                       ))}
                     </>
                   ) : null}
-                  {nearYou.state === "found" && nearYou.approximate ? (
-                    <Text style={styles.note}>Your location is approximate, so only the town is offered.</Text>
-                  ) : null}
-                  {nearYou.state === "found" && nearYou.places.length === 0 ? (
-                    <Text style={styles.note}>Nothing named near here. You can still write the name.</Text>
-                  ) : null}
                   {nearYou.state === "off" ? (
                     <Text style={styles.note}>
                       Location is off for VINTAGE. You can type the place, or allow it in{" "}
@@ -377,15 +423,8 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
                       </Text>
                       .
                     </Text>
-                  ) : null}
-                  {nearYou.state === "servicesOff" ? (
-                    <Text style={styles.note}>Location Services are off on this iPhone. You can type the place.</Text>
-                  ) : null}
-                  {nearYou.state === "unavailable" ? (
-                    <Text style={styles.note}>Couldn’t find where you are just now. You can type the place.</Text>
-                  ) : null}
-                  {nearYou.state === "failed" ? (
-                    <Text style={styles.note}>Places couldn’t be found just now. You can still write the name.</Text>
+                  ) : nearNote ? (
+                    <Text style={styles.note}>{nearNote}</Text>
                   ) : null}
                 </>
               ) : null}

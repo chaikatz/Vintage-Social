@@ -190,8 +190,24 @@ describe("the Where sheet", () => {
     expect(picker).toContain("Nothing named near here. You can still write the name.");
     expect(picker.match(/Places couldn’t be found just now\. You can still write the name\./g)).toHaveLength(2);
     expect(picker).toMatch(/fromPhoto\.state === "failed"/);
-    expect(picker).toMatch(/nearYou\.state === "failed"/);
-    expect(picker).toMatch(/catch \{\s*setNearYou\(\{ state: "failed"/);
+    expect(picker).toMatch(/case "failed":\s*return "Places couldn’t be found just now\. You can still write the name\.";/);
+    expect(picker).toMatch(/catch \{\s*settleNear\(\{ state: "failed"/);
+  });
+
+  it("offers the approximate note only with the town there, and says each answer aloud for VoiceOver", () => {
+    const note = picker.slice(picker.indexOf("function nearYouNote("), picker.indexOf("function nearYouSpoken("));
+    expect(note).toMatch(
+      /case "found":\s*if \(near\.places\.length === 0\) return "Nothing named near here\. You can still write the name\.";[\s\S]*?return near\.approximate \? "Your location is approximate, so only the town is offered\." : null;/,
+    );
+    // Every answer after the tap goes through settleNear, which shows it and has VoiceOver say it.
+    expect(picker).toMatch(/const settleNear = \(next: NearYou\) => \{\s*setNearYou\(next\);\s*const said = nearYouSpoken\(next\);\s*if \(said\) AccessibilityInfo\.announceForAccessibility\(said\);\s*\};/);
+    const handler = picker.slice(picker.indexOf("const findNearMe = async () => {"), picker.indexOf("const choose = ("));
+    expect(handler.match(/setNearYou\(/g)).toHaveLength(1);
+    expect(handler).toMatch(/setNearYou\(\{ state: "finding"/);
+    expect(handler.match(/settleNear\(/g)).toHaveLength(3);
+    // While it looks, the row says so to VoiceOver too.
+    expect(picker).toMatch(/accessibilityLabel=\{findingYou \? "Use my current location\. Finding where you are…" : "Use my current location"\}/);
+    expect(picker).toMatch(/accessibilityState=\{\{ busy: findingYou \}\}/);
   });
 
   it("finds the phone only from the row's tap, keeps its point to that tap, and says each refusal plainly", () => {
