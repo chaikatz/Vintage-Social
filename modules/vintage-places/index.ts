@@ -30,7 +30,8 @@ export interface VintagePlacesModule {
    * twelve, then the town the point is in. A radius of 0 asks for the town
    * alone. Points of interest and towns only, never a street address, each
    * with its own point, never the one asked about. Empty when nothing is
-   * named there; rejects with "unreachable" when Maps could not be reached.
+   * named there; rejects with "unreachable" when nothing arrived and Maps
+   * could not be reached, or did not answer in time.
    */
   nearby?(lat: number, lng: number, radius: number): Promise<NativePlace[]>;
   /**

@@ -260,8 +260,10 @@ describe("the native search near a point", () => {
     expect(finder).toMatch(/VintagePlacesModule\.describe\(item\)/);
     expect(finder).not.toMatch(/"lat": center|"lng": center/);
     expect(swift).toMatch(/promise\.reject\("unreachable", /);
-    expect(finder).toMatch(/let reached = \[placesPart, townPart\]\.contains\(\.answered\)/);
-    expect(finder).toMatch(/done\?\(out\.isEmpty && !reached \? nil : out\)/);
+    // Nothing, with any part failed or timed out, is "not now"; only every part answering with nothing is "nothing here".
+    expect(finder).toMatch(/let unsure = \[placesPart, townPart\]\.contains \{ \$0 == \.failed \|\| \$0 == \.waiting \}/);
+    expect(finder).toMatch(/done\?\(out\.isEmpty && unsure \? nil : out\)/);
+    expect(finder).not.toMatch(/contains\(\.answered\)/);
     expect(finder).toMatch(/DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 3\.0\)/);
     // "Nothing here" is an answer, not a failure.
     expect(finder).toMatch(/mapError\.code == \.placemarkNotFound/);

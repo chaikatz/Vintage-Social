@@ -75,8 +75,9 @@ export function nearRadiusFor(accuracy: number | null): number {
 /**
  * Named places near a point, nearest first, and the town last. A radius
  * of 0 asks for the town alone. Empty when there is nothing named there,
- * and when this phone cannot search; it rejects when Maps could not be
- * reached at all, so "nothing here" and "not now" are not the same answer.
+ * and when this phone cannot search; it rejects when nothing came back
+ * and Maps could not be reached, or did not answer in time, so "nothing
+ * here" and "not now" are not the same answer.
  */
 export async function nearbyPlaces(point: Point, radius: number): Promise<Place[]> {
   if (!native || typeof native.nearby !== "function") return [];

@@ -244,9 +244,9 @@ private final class PlaceFinder: NSObject, MKLocalSearchCompleterDelegate {
 /// nearest first, then the town the point is in. Lives on the main thread,
 /// where Maps and the geocoder answer, and keeps itself alive until done.
 /// Like PlaceFinder it never holds the sheet for long: whatever has arrived
-/// after three seconds is the answer. When nothing arrived and every part
-/// that was asked failed, the answer is nil, so the sheet can tell "Maps
-/// could not be reached" from "nothing named here".
+/// after three seconds is the answer. When nothing arrived and a part that
+/// was asked failed or ran out of time, the answer is nil, so the sheet can
+/// tell "Maps could not be reached" from "nothing named here".
 private final class NearbyFinder {
   /// The farthest it looks, in metres.
   static let farthest: CLLocationDistance = 1000
@@ -414,9 +414,12 @@ private final class NearbyFinder {
       }
     }
 
-    // Nothing at all, and nothing asked was answered: Maps was not reached.
-    let reached = [placesPart, townPart].contains(.answered)
-    done?(out.isEmpty && !reached ? nil : out)
+    // Nothing at all, and some part asked had no real answer (it failed, or
+    // ran out of time): that is "not now", not "nothing here", so the sheet
+    // says so and asks again next time. A part skipped (radius 0) counts as
+    // answered; only every part answering with nothing is "nothing here".
+    let unsure = [placesPart, townPart].contains { $0 == .failed || $0 == .waiting }
+    done?(out.isEmpty && unsure ? nil : out)
     done = nil
     keepAlive = nil
   }
