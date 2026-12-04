@@ -123,8 +123,10 @@ Only the place a member chooses is kept. Before 1.1 is submitted:
   build is the first time it is compiled.
 
 The Where sheet says once, the first time it opens, that it can now
-suggest places, with the way to the Privacy Policy: the policy promises
-that a change that matters is said in the app.
+suggest places and that the point is sent to Apple Maps to find them,
+with the way to the Privacy Policy: the policy promises that a change
+that matters is said in the app. On that first opening the photograph's
+point is sent only after the note is put away.
 
 ---
 
@@ -990,8 +992,10 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 **Where (1.1 only)**
 21. Install 1.1 fresh. Launch, browse, open a photograph to post and open
     Where: iOS asks for nothing. The sheet says once that Where can now
-    suggest places; "The Privacy Policy says more" opens the policy. Open
-    Where again: the note is gone.
+    suggest places, found with Apple Maps; "The Privacy Policy says more"
+    opens the policy. On a photograph that records where it was taken,
+    "Where this was taken" appears only after OK. Open Where again: the
+    note is gone.
 22. Post tab: a photograph taken somewhere with location on → POST. Under
     Where the hint says it records where it was taken. Open Where: under
     "Where this was taken", named places near it, the town last, none

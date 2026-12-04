@@ -86,6 +86,12 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   const [nearYou, setNearYou] = useState<NearYou>({ state: "idle", places: [], approximate: false });
   // Said once on this phone, the first time the sheet can suggest places.
   const [notice, setNotice] = useState(false);
+  // The same, for the photograph's lookup in the very effect cycle that puts the note up.
+  const noticeUp = useRef(false);
+  const showNotice = (up: boolean) => {
+    noticeUp.current = up;
+    setNotice(up);
+  };
   const policyAfterClose = useRef(false);
 
   // The field follows the choice when the choice changes: a place chosen,
@@ -100,14 +106,16 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   // Each opening: the note that Where can now suggest places, the first time only.
   useEffect(() => {
     if (!visible) {
-      setNotice(false);
+      showNotice(false);
       return;
     }
     policyAfterClose.current = false;
     if (nearbyOn && !whereNoticeSeen()) {
-      setNotice(true);
+      showNotice(true);
       markWhereNoticeSeen();
     }
+    // showNotice only sets state and a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, nearbyOn]);
 
   // Debounced: the map is asked once the typing pauses, never per key.
@@ -146,10 +154,12 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
   // The places near where the photograph was taken: asked when the sheet
   // opens, once for each point. The answer is kept even if the sheet has
   // closed meanwhile; an answer for an earlier point is dropped. A lookup
-  // that failed is asked again the next time the sheet opens.
+  // that failed is asked again the next time the sheet opens. While the
+  // note is up, the first time, nothing is asked: the point goes to Apple
+  // Maps only after the note that says so is put away (OK, or closing).
   const photoAsked = useRef<string | null>(null);
   useEffect(() => {
-    if (!visible || !nearbyOn || !photoPoint) return;
+    if (!visible || !nearbyOn || !photoPoint || noticeUp.current) return;
     const key = `${photoPoint.lat},${photoPoint.lng}`;
     if (photoAsked.current === key) return;
     photoAsked.current = key;
@@ -165,7 +175,8 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
         setFromPhoto({ state: "failed", places: [] });
       },
     );
-  }, [visible, nearbyOn, photoPoint]);
+    // `notice`: asked again once the note is put away.
+  }, [visible, nearbyOn, photoPoint, notice]);
 
   // "Use my current location": only ever from the tap, one at a time.
   const findingNear = useRef(false);
@@ -269,17 +280,17 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
             <>
               {notice ? (
                 <View style={styles.notice}>
-                  <Text style={styles.heading}>New in Where</Text>
+                  <Text style={[styles.heading, styles.noticeLabel]}>New in Where</Text>
                   <Text style={styles.noticeBody}>
                     Where can now suggest places: near where your photograph was taken, when it records that, and near
-                    you, when you tap “Use my current location”. Nothing is added to the post until you choose a place,
-                    and only that place is kept.
+                    you, when you tap “Use my current location”. To find them, your phone sends that point to Apple
+                    Maps. Nothing is added to the post until you choose a place, and only that place is kept.
                   </Text>
                   <View style={styles.noticeFoot}>
                     <Text style={styles.link} onPress={openPolicy} accessibilityRole="link">
                       The Privacy Policy says more
                     </Text>
-                    <Pressable onPress={() => setNotice(false)} hitSlop={10} accessibilityRole="button">
+                    <Pressable onPress={() => showNotice(false)} hitSlop={10} accessibilityRole="button">
                       <Text style={styles.done}>OK</Text>
                     </Pressable>
                   </View>
@@ -306,7 +317,7 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
               {searchable && !searching && !failed && typed.length >= 2 && results.length === 0 ? (
                 <Text style={styles.note}>Nothing by that name on the map.</Text>
               ) : null}
-              {suggesting && photoPoint ? (
+              {suggesting && photoPoint && !notice ? (
                 <>
                   <Text style={styles.heading}>Where this was taken</Text>
                   {fromPhoto.state === "idle" || fromPhoto.state === "finding" ? (
@@ -326,7 +337,7 @@ export function PlacePicker({ visible, value, photoPoint = null, onChange, onClo
               {suggesting ? (
                 <>
                   <Pressable
-                    style={[styles.row, photoPoint ? styles.rowAfter : null]}
+                    style={[styles.row, photoPoint && !notice ? styles.rowAfter : null]}
                     onPress={findNearMe}
                     accessibilityRole="button"
                     accessibilityLabel="Use my current location"
@@ -485,6 +496,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  // The notice's own label: in line with its words, which the notice's margin already sets in.
+  noticeLabel: { paddingHorizontal: 0, paddingTop: 0 },
   noticeBody: { ...type.caption, color: colors.inkSoft, marginTop: spacing.xs },
   noticeFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: spacing.sm },
 });

@@ -33,6 +33,9 @@ function walk(dir: string): string[] {
   });
 }
 
+/** Words as they read, however the source wraps them. */
+const flat = (text: string) => text.replace(/\s+/g, " ");
+
 /** The object literal that follows `start`, from its opening brace to the matching one. */
 function literal(text: string, start: string): string {
   const from = text.indexOf(start);
@@ -165,7 +168,7 @@ describe("the Where sheet", () => {
   it("suggests only on a phone that can, only while nothing much is typed, and with keys of their own", () => {
     expect(picker).toMatch(/const nearbyOn = canSearchNearby\(\);/);
     expect(picker).toMatch(/const suggesting = nearbyOn && typed\.length < 2;/);
-    expect(picker).toMatch(/\{suggesting && photoPoint \? \(/);
+    expect(picker).toMatch(/\{suggesting && photoPoint && !notice \? \(/);
     expect(picker).toMatch(/\{suggesting \? \(/);
     expect(picker).toMatch(/key=\{`photo:\$\{p\.id\}`\}/);
     expect(picker).toMatch(/key=\{`near:\$\{p\.id\}`\}/);
@@ -175,7 +178,7 @@ describe("the Where sheet", () => {
   });
 
   it("asks Maps about the photograph once a point, and again after a failure", () => {
-    expect(picker).toMatch(/if \(!visible \|\| !nearbyOn \|\| !photoPoint\) return;/);
+    expect(picker).toMatch(/if \(!visible \|\| !nearbyOn \|\| !photoPoint \|\| noticeUp\.current\) return;/);
     expect(picker).toMatch(/if \(photoAsked\.current === key\) return;\s*photoAsked\.current = key;/);
     expect(picker).toMatch(/nearbyPlaces\(photoPoint, PHOTO_RADIUS_M\)/);
     // A failed lookup forgets that it asked, so the next opening asks again.
@@ -208,11 +211,26 @@ describe("the Where sheet", () => {
   });
 
   it("says once on this phone that Where can now suggest places, with the way to the Privacy Policy", () => {
-    expect(picker).toMatch(/if \(nearbyOn && !whereNoticeSeen\(\)\) \{\s*setNotice\(true\);\s*markWhereNoticeSeen\(\);\s*\}/);
+    expect(picker).toMatch(/if \(nearbyOn && !whereNoticeSeen\(\)\) \{\s*showNotice\(true\);\s*markWhereNoticeSeen\(\);\s*\}/);
     expect(picker).toContain("New in Where");
+    // It says that the point goes to Apple Maps, since iOS will not show 1.0's members the new photo-library sentence.
+    const said = flat(picker.slice(picker.indexOf("<Text style={styles.noticeBody}>"), picker.indexOf("</Text>", picker.indexOf("<Text style={styles.noticeBody}>"))));
+    expect(said).toContain(
+      "Where can now suggest places: near where your photograph was taken, when it records that, and near you, when you tap “Use my current location”. To find them, your phone sends that point to Apple Maps. Nothing is added to the post until you choose a place, and only that place is kept.",
+    );
     expect(picker).toContain("The Privacy Policy says more");
     expect(picker).toMatch(/router\.push\("\/legal\/privacy"\)/);
     expect(picker).toMatch(/onDismiss=\{onDismiss\}/);
+  });
+
+  it("asks Maps nothing about the photograph while that note is up, the first time", () => {
+    // The ref is set in the same effect cycle as the note, so the lookup in that cycle already waits.
+    expect(picker).toMatch(/const showNotice = \(up: boolean\) => \{\s*noticeUp\.current = up;\s*setNotice\(up\);\s*\};/);
+    expect(picker.indexOf("showNotice(true);")).toBeLessThan(picker.indexOf("nearbyPlaces(photoPoint, PHOTO_RADIUS_M)"));
+    // Put away with OK, it asks then.
+    expect(picker).toMatch(/\}, \[visible, nearbyOn, photoPoint, notice\]\);/);
+    expect(picker).toMatch(/onPress=\{\(\) => showNotice\(false\)\}/);
+    expect(picker).not.toMatch(/setNotice\((true|false)\)/);
   });
 });
 
