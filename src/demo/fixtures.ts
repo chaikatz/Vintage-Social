@@ -132,8 +132,8 @@ export const DEMO_PROFILES: ProfileRow[] = numbered([
 
 /**
  * Where each photograph was taken, keyed by the prefix of its seed name.
- * Free text, exactly as a member would type it — VINTAGE stores no
- * coordinates and makes no place searchable.
+ * Free text, exactly as a member would type it, with no point on the map:
+ * the browser demo has no place search and suggests no places.
  */
 const PLACES: Record<string, string> = {
   milan: "Milan",

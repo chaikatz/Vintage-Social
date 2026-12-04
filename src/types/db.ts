@@ -130,11 +130,12 @@ export type PostRow = {
   caption: string;
   /** Capture date from the source file's EXIF; null when it carried none. */
   taken_at: string | null;
-  /** Free text the author typed, not a coordinate. */
+  /** The name of the place the author typed or chose, not a coordinate. */
   location: string | null;
   /**
-   * That text as a point on the map, looked up on the phone when the post
-   * was made. Never the camera's GPS. Null when nothing was typed or the
+   * The chosen place's own point on the map (typed and looked up, or picked
+   * from the places suggested near the photograph or the phone); never the
+   * camera's or the phone's raw GPS. Null when only words were kept, or the
    * place could not be found.
    */
   lat: number | null;

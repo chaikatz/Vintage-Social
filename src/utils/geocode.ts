@@ -5,12 +5,13 @@ import { makeLazyWriter, readDiskCache, setBounded, trimOldest, writeDiskCache }
 /**
  * Turning the place a member typed into a point.
  *
- * This is the only geography VINTAGE does, and it runs on the words the
- * author wrote — "Lisbon", "Bar Pitti", "St. Barths" — never on where
- * the phone is or where the camera was. The lookup is the system's own
- * (Apple's on iOS) and needs no location permission. It is best-effort
- * throughout: no match, no network, no module — the post simply has no
- * point and the map leaves it out.
+ * This runs on the words the author wrote — "Lisbon", "Bar Pitti",
+ * "St. Barths" — for posts that carry words but no point, never on where
+ * the phone is or where the camera was. (The places the Where sheet
+ * suggests near a point are `nearbyPlaces` in src/api/places.ts.) The
+ * lookup is the system's own (Apple's on iOS) and needs no location
+ * permission. It is best-effort throughout: no match, no network, no
+ * module — the post simply has no point and the map leaves it out.
  */
 
 export interface Point {

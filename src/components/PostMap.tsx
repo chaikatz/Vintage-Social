@@ -37,9 +37,9 @@ const TAP_ONCE_MS = 600;
  * (src/components/PlaceSheet.tsx), each opening as the grid's do; tap a pin
  * of several places and the map flies in until they come apart
  * (src/utils/mapPlace.ts). The points come from the place the author typed
- * on each post — looked up on the phone, never read from a camera. Older
- * posts made before places were looked up are placed as you watch, one at
- * a time, and only for the session.
+ * or chose on each post — that place's own point, never the camera's or
+ * the phone's. Older posts made before places were looked up are placed
+ * as you watch, one at a time, and only for the session.
  *
  * A tap on a pin did nothing for photographs at one place: they share one
  * point, and a pin of several only flew the map to them, where they stayed

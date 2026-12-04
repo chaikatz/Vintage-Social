@@ -489,7 +489,9 @@ background, it lets go of every one out of sight, keeping only those on
 the screen, and of all of them on a memory warning. `app/memories.tsx`
 never asks, and the ordinary picker (`src/utils/pickForCompose.ts`)
 needs no permission and cuts the picked file's EXIF down to its date
-fields the moment it arrives. The room asks the library only bounded
+fields the moment it arrives — on an iPhone, after reading the point it
+records into memory for the Where sheet's suggestions (see Places
+below), and passing on nothing else of it. The room asks the library only bounded
 questions — counts, pages of at most 150, time windows — and never reads
 location, EXIF, moments or albums. It makes no network request of its
 own; previews of iCloud photographs come through iOS at screen size, and
@@ -742,9 +744,11 @@ pure, in `src/post/roll.ts`, `slide.ts`, `stamp.ts` and `panels.ts`;
   Contrast has no honest blend-layer equivalent and is left to the GL bake
   and to web. `FilterOverlay.web.tsx` keeps the CSS path, which is better
   where it works.
-- `location` is free text the author types — a town, a street, a bar. It is
-  shown under the username beside the filter name. VINTAGE never reads your
-  GPS, never places a post on a map, and makes no place searchable.
+- `location` is the name of the place the author typed or chose — a town, a
+  street, a bar. It is shown under the username beside the filter name. A
+  place chosen from Apple Maps also stores that place's own point
+  (`lat`/`lng`/`place_id`), which pins the post on the author's map; the
+  photograph's or the phone's own point is never stored (see Places below).
 - Storage policies only allow writes inside your own `{user_id}/` folder —
   no member can modify another member's files or rows (see
   `0003_rls.sql` / `0004_storage.sql`).
@@ -902,6 +906,12 @@ these need accounts or values that are intentionally not in this repo:
 - **Places** come from Apple Maps through the local module `modules/vintage-places` (MKLocalSearch).
   The town each photograph was taken in is looked up as a profile's photographs load (and for a new
   post as it is published) and kept in a small file on the phone, so the Places view opens placed.
+- **Nearby suggestions** (1.1, iPhone only): the Where sheet suggests named places, then the town,
+  near the point the photograph records (`photoPoint` reads PHAsset's location for a roll, Memory Room,
+  On this day or That night photograph; the system picker's EXIF for a LIBRARY pick), or near the
+  phone once the member taps "Use my current location" (`src/utils/currentPosition.ts`, the app's only
+  location request: While Using, from that tap). Nothing is attached until a place is chosen, and only
+  that place's own name, id and point are stored. Web and Android keep a typed place.
 - **The tab pager takes one finger** through the local module `modules/vintage-pager`: two fingers are a
   pinch on a photograph or the timeline, never a swipe between tabs. A magnified timeline also holds the
   pager (and, on another member's profile, the stack's back swipe) while it is dragged.

@@ -231,8 +231,8 @@ export function authorFrom(
 
 /**
  * Where it was taken, as the post stores it. The place is the one chosen,
- * with its own point: never the phone's location, never a guess from the
- * words. Words alone carry no point.
+ * with its own point: never the photograph's or the phone's raw point,
+ * never a guess from the words. Words alone carry no point.
  */
 export function placeOf(place: PlaceInput): Pick<PostDraft, "location" | "lat" | "lng" | "placeId"> {
   if (place?.kind === "place") {

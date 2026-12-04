@@ -14,9 +14,13 @@ import { PICKED_MAX_SIDE, PICKED_QUALITY } from "./pickForCompose";
  * library to *suggest*: a photograph from this day some years ago, the rest
  * of the roll from a night you posted about, one at random from the back
  * of the drawer. Nothing is uploaded, indexed or written down until the
- * member picks one and posts it the ordinary way, and the only thing that
- * ever leaves the phone is that one file — never a coordinate, and never
- * an inventory of the roll.
+ * member picks one and posts it the ordinary way, and the only file that
+ * ever leaves the phone is that one — never an inventory of the roll.
+ * Opened from On this day or That night, a photograph's library
+ * identifier goes to the editor as `libraryId`; if it records where it was
+ * taken, that point goes to Apple's map service once the member opens
+ * Where, for the places near it, and only a place the member chooses is
+ * kept with the post.
  *
  * Permission is the library's own. `libraryGranted(false)` and
  * `libraryAccess()` only report what has already been allowed, so a
