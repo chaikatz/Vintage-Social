@@ -299,7 +299,9 @@ private final class NearbyFinder {
   private func findPlaces() {
     let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
     request.pointOfInterestFilter = MKPointOfInterestFilter(excluding: [.atm, .evCharger, .parking, .restroom])
-    let search = MKLocalSearch(pointsOfInterestRequest: request)
+    // Swift names Objective-C's initWithPointsOfInterestRequest: as
+    // init(request:); Xcode refuses the longer label.
+    let search = MKLocalSearch(request: request)
     placesSearch = search
     search.start { [weak self] response, error in
       guard let self = self, !self.finished else { return }
