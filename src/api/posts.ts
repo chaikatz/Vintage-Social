@@ -4,7 +4,7 @@ import * as demo from "@/demo/store";
 import type { CommentWithAuthor, PostRow, PostWithAuthor, ProfileRow } from "@/types/db";
 import { ROWS_PER_READ } from "@/utils/eraEdits";
 import { withTimeout } from "@/utils/retry";
-import { pathOwner } from "@/utils/storagePath";
+import { ownedPath, pathOwner } from "@/utils/storagePath";
 import { readInChunks } from "./batch";
 import { demoKeysetPage, pageAfter, type Cursor } from "./keyset";
 import { functionMissing } from "./rpcMissing";
@@ -436,20 +436,37 @@ const FILE_REMOVE_TIMEOUT_MS = 15_000;
  * the author's own files, in their own folder, as the storage policies
  * allow ("media: delete own folder"); a house photograph's address on
  * another site is not a file here.
+ *
+ * A post deleted seconds after it was posted can still be the row the
+ * outbox put in the feed in its place (src/uploads/feedCache.ts), whose
+ * paths are the files on this phone. Its files in storage were left
+ * behind then. They are named by the post, as the outbox named them when
+ * it uploaded them (mediaKey and thumbKey in src/uploads/outbox.ts): the
+ * thumbnail and a photograph are always jpg, whatever the phone's file is
+ * called, and a clip went up as mp4 or mov, so both are removed.
  */
 export async function removeDeletedPostFiles(
-  post: Pick<PostRow, "author_id" | "media_path" | "thumb_path">,
+  post: Pick<PostRow, "id" | "author_id" | "media_type" | "media_path" | "thumb_path">,
 ): Promise<void> {
   if (isDemoMode()) return;
   const own = (path: string | null): path is string =>
     Boolean(path) && pathOwner(path!) === post.author_id && !/^[a-z]+:/i.test(path!);
-  const remove = (bucket: "media" | "thumbnails", path: string) =>
-    withTimeout(FILE_REMOVE_TIMEOUT_MS, () => supabase.storage.from(bucket).remove([path]))
+  const remove = (bucket: "media" | "thumbnails", paths: string[]) =>
+    withTimeout(FILE_REMOVE_TIMEOUT_MS, () => supabase.storage.from(bucket).remove(paths))
       .then(() => undefined)
       .catch(() => undefined);
+  const onPhone = (path: string | null) => Boolean(path?.startsWith("file:"));
+  if (onPhone(post.media_path) || onPhone(post.thumb_path)) {
+    const named = (ext: string) => ownedPath(post.author_id, `${post.id}.${ext}`);
+    await Promise.all([
+      remove("media", post.media_type === "video" ? [named("mp4"), named("mov")] : [named("jpg")]),
+      remove("thumbnails", [named("jpg")]),
+    ]);
+    return;
+  }
   await Promise.all([
-    own(post.media_path) ? remove("media", post.media_path) : undefined,
-    own(post.thumb_path) ? remove("thumbnails", post.thumb_path) : undefined,
+    own(post.media_path) ? remove("media", [post.media_path]) : undefined,
+    own(post.thumb_path) ? remove("thumbnails", [post.thumb_path]) : undefined,
   ]);
 }
 
