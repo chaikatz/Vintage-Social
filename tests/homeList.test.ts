@@ -39,10 +39,14 @@ describe("Home's list", () => {
 
   it("asks for the next page two screens before the end, and only once at a time", () => {
     expect(list).toMatch(/onEndReachedThreshold=\{2\}/);
-    // A second call before Home has drawn again joins the read already out,
-    // never calls it off to send the same one again.
-    expect(list).toMatch(/if \(feed\.hasNextPage && !feed\.isFetchingNextPage\) feed\.fetchNextPage\(\{ cancelRefetch: false \}\);/);
+    // A second call before Home has drawn again joins the next page already
+    // out, never calls it off to send the same one again; any other read out
+    // is called off, so the next page is always asked for (tests/feedPages.test.ts).
+    expect(list).toMatch(
+      /if \(feed\.hasNextPage && !feed\.isFetchingNextPage\)\s*feed\.fetchNextPage\(\{ cancelRefetch: !nextPageOut\(queryClient\.getQueryState\(\["feed", userId\]\)\) \}\);/,
+    );
     expect(list).not.toMatch(/fetchNextPage\(\)/);
+    expect(list).not.toMatch(/cancelRefetch: false/);
   });
 
   it("is not the profile grid, which draws three screens of squares either side, not the default ten", () => {

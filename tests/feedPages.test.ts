@@ -3,7 +3,7 @@ import path from "node:path";
 import { InfiniteQueryObserver, QueryClient, focusManager, onlineManager, type InfiniteData } from "@tanstack/query-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryRead } from "@/utils/retry";
-import { LATE_WAIT_MS, NEAR_TOP, firstPageOnly, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
+import { LATE_WAIT_MS, NEAR_TOP, firstPageOnly, nextPageOut, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
 import { placeConfirmedPost } from "@/uploads/feedCache";
 
 /**
@@ -105,6 +105,70 @@ describe("a refresh of the feed", () => {
     const one = { pages: [["a"]], pageParams: [0] };
     expect(firstPageOnly(one)).toBe(one);
     expect(firstPageOnly({ pages: [["a"], ["b"]], pageParams: [0, 1] })).toEqual({ pages: [["a"]], pageParams: [0] });
+  });
+});
+
+/**
+ * The reader's next page, asked for as Home asks for it (onEndReached):
+ * joining a next page already out, and calling off any other read.
+ */
+describe("the reader's next page", () => {
+  type Observer = ReturnType<typeof feedQuery>["observer"];
+  const asHome = (client: QueryClient, observer: Observer) =>
+    observer.fetchNextPage({ cancelRefetch: !nextPageOut(client.getQueryState(["feed", "me"])) });
+
+  it("calls off a refresh that is out, and adds its page", async () => {
+    const { client, observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    // Every page read again, as after a block or a follow (invalidateQueries).
+    void observer.refetch();
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(false);
+    await asHome(client, observer);
+    expect(calls.filter((p) => p === 3)).toHaveLength(1);
+    const ids = observer.getCurrentResult().data?.pages.flat() ?? [];
+    expect(ids).toHaveLength(48);
+    expect(ids[47]).toBe("post-47");
+    unsubscribe();
+  });
+
+  it("was never asked for when it joined whatever read was out", async () => {
+    const { observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    void observer.refetch();
+    await observer.fetchNextPage({ cancelRefetch: false });
+    expect(calls).not.toContain(3);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(3);
+    unsubscribe();
+  });
+
+  it("joins a next page already out, asked for twice before Home draws again", async () => {
+    const { client, observer, calls, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 3);
+    calls.length = 0;
+    const first = asHome(client, observer);
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(true);
+    const second = asHome(client, observer);
+    await Promise.all([first, second]);
+    expect(calls).toEqual([3]);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(4);
+    // By default the second called the first off and sent the same page again.
+    calls.length = 0;
+    void observer.fetchNextPage();
+    await observer.fetchNextPage();
+    expect(calls).toEqual([4, 4]);
+    expect(observer.getCurrentResult().data?.pages).toHaveLength(5);
+    unsubscribe();
+  });
+
+  it("says no read is out once the last one is over, whatever it was", async () => {
+    const { client, observer, unsubscribe } = feedQuery(1000);
+    await scrollDown(observer, 2);
+    expect(client.getQueryState(["feed", "me"])?.fetchMeta?.fetchMore).toBeTruthy();
+    expect(nextPageOut(client.getQueryState(["feed", "me"]))).toBe(false);
+    expect(nextPageOut(undefined)).toBe(false);
+    unsubscribe();
   });
 });
 

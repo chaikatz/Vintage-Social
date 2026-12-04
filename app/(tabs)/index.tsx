@@ -19,7 +19,7 @@ import { notePostsInFeed, setOutboxProfileRefresher, usePendingPosts, type Pendi
 import { pendingNeedsTop } from "@/uploads/store";
 import { idsAround } from "@/media/cardWindow";
 import { commentsOrNone, likeCounted } from "@/media/stableCards";
-import { refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
+import { nextPageOut, refreshFromFirstPage, refreshOnReturn } from "@/media/feedPages";
 import { listAtTop } from "@/media/newPosts";
 import { prefetchAhead } from "@/media/prefetch";
 import type { PostWithAuthor } from "@/types/db";
@@ -341,11 +341,14 @@ export default function Home() {
         contentContainerStyle={styles.list}
         refreshing={pulled}
         onRefresh={onPull}
-        // A second call before Home has drawn again joins the read already
-        // out. By default it called that read off and sent the same one
-        // again, and the first answer was thrown away.
+        // A second call before Home has drawn again joins the next page
+        // already out. By default it called that read off and sent the same
+        // one again, and the first answer was thrown away. Any other read
+        // out is still called off, so the next page is always asked for
+        // (src/media/feedPages.ts, nextPageOut).
         onEndReached={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) feed.fetchNextPage({ cancelRefetch: false });
+          if (feed.hasNextPage && !feed.isFetchingNextPage)
+            feed.fetchNextPage({ cancelRefetch: !nextPageOut(queryClient.getQueryState(["feed", userId])) });
         }}
         // The next page is asked for two screens before the end, so it is
         // usually there before the reader is.
