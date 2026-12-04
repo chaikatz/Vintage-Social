@@ -911,7 +911,10 @@ these need accounts or values that are intentionally not in this repo:
   On this day or That night photograph; the system picker's EXIF for a LIBRARY pick), or near the
   phone once the member taps "Use my current location" (`src/utils/currentPosition.ts`, the app's only
   location request: While Using, from that tap). Nothing is attached until a place is chosen, and only
-  that place's own name, id and point are stored. Web and Android keep a typed place.
+  that place's own name, id and point are stored. Web and Android keep a typed place. The files that go
+  up from the iPhone carry no location of their own: photographs are drawn into a new bitmap, and every
+  film is developed, and every share print exported, with an empty metadata list. A film posted from a
+  browser goes up as it was recorded, metadata and all, and the Privacy Policy says so.
 - **The tab pager takes one finger** through the local module `modules/vintage-pager`: two fingers are a
   pinch on a photograph or the timeline, never a swipe between tabs. A magnified timeline also holds the
   pager (and, on another member's profile, the stack's back swipe) while it is dragged.
