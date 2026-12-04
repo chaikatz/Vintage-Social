@@ -675,16 +675,21 @@ describe("the privacy policy", () => {
     for (const sentence of [
       "A place on a post is always one you choose: you type it, or you pick it from the places VINTAGE suggests.",
       "If the photograph you are posting records where it was taken, VINTAGE reads that point on your phone and, when you open Where, suggests the places near it.",
-      "If you tap “Use my current location”, iOS first asks whether VINTAGE may use your location; if you allow it, VINTAGE reads where your phone is at that moment, once, and suggests the places near it.",
-      "To find them, your phone sends that point to Apple’s map service.",
+      "If you tap “Use my current location”, iOS asks first, if you have not already answered, whether VINTAGE may use your location; if you allow it, VINTAGE reads where your phone is at that moment, once, and suggests the places near it.",
+      "In both cases, your phone sends that point to Apple’s map service to find them.",
       "Nothing is added to a post until you choose a place, and only the place you choose is kept, with its point on the map.",
-      "VINTAGE does not track where you are, never uses your location in the background, and keeps nothing of where your phone or your photograph was but the place you choose.",
+      "VINTAGE does not track where you are and never uses your location in the background.",
+      // Only the iPhone app develops every film with no metadata; a film posted from the browser goes up as recorded.
+      "In the iPhone app, VINTAGE keeps nothing of where your phone or your photograph was but the place you choose.",
+      "A film posted from anywhere but the iPhone app, such as a web browser, is uploaded as it was recorded: whatever its file records, which can include where it was made, stays with it.",
       "You can turn location off for VINTAGE in your iPhone’s Settings at any time; typing a place works without it.",
     ]) {
       expect(places).toContain(sentence);
     }
     // The old promise is gone: VINTAGE now reads where a photograph was taken, to suggest places.
     expect(PRIVACY_POLICY).not.toContain("VINTAGE does not read your location from your photographs");
+    // Nor is the unqualified one, which a film posted from the browser would make untrue.
+    expect(PRIVACY_POLICY).not.toMatch(/background, and keeps nothing of where/);
     expect(PRIVACY_POLICY).toContain(
       "We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one.",
     );
