@@ -151,6 +151,14 @@ export function usePostActions(userId: string, postIds: string[]) {
   // includes the like, had the delta added on top and showed one too many.
   // The set of liked ids is rewritten the same way, so the heart holds on
   // every screen that shows this post.
+  //
+  // The heart's override is the tap's, and it lasts only while the write is
+  // in flight. It used to stay for good, so a heart changed on another screen
+  // (liked on Home, unliked on the photograph's own page) stayed as it was
+  // here for the rest of the session, a refresh included. Once the write
+  // lands, or fails, the heart follows the shared set again, which every
+  // screen rewrites. It is kept only while this screen has no answer for the
+  // post's group yet, which would show the heart as it was before the tap.
   const toggleLike = useCallback(
     async (post: PostWithAuthor, next: boolean) => {
       const step = next ? 1 : -1;
@@ -163,6 +171,13 @@ export function usePostActions(userId: string, postIds: string[]) {
           ...p,
           like_count: Math.max(0, p.like_count + step),
         }));
+        // A read of the hearts sent before the write could land after it and
+        // put this heart back as it was. The ones still out for this post are
+        // called off; a read sent from now on sees the write.
+        await queryClient.cancelQueries({
+          queryKey: ["my-likes", userId],
+          predicate: (q) => q.state.data !== undefined && String(q.queryKey[2]).split(",").includes(post.id),
+        });
         queryClient.setQueriesData<Set<string>>({ queryKey: ["my-likes", userId] }, (liked) => {
           if (!liked) return liked;
           const copy = new Set(liked);
@@ -171,8 +186,12 @@ export function usePostActions(userId: string, postIds: string[]) {
           return copy;
         });
         setDeltas((d) => ({ ...d, [post.id]: (d[post.id] ?? 0) - step }));
+        const group = book.current.get(post.id);
+        const answered = group !== undefined && queryClient.getQueryData(["my-likes", userId, group.join(",")]) !== undefined;
+        if (answered) setOverrides((o) => withoutOverride(o, post.id, next));
       } catch {
-        setOverrides((o) => ({ ...o, [post.id]: !next }));
+        // The shared set was never changed, so it still holds the heart as it was before the tap.
+        setOverrides((o) => withoutOverride(o, post.id, next));
         setDeltas((d) => ({ ...d, [post.id]: (d[post.id] ?? 0) - step }));
       }
     },
@@ -323,6 +342,17 @@ function likedIn(results: UseQueryResult<Set<string>>[]): ReadonlySet<string> {
   const out = new Set<string>();
   for (const r of results) for (const id of r.data ?? []) out.add(id);
   return out;
+}
+
+/**
+ * The overrides without this post's, once its write has settled. A newer tap
+ * on the same heart, still in flight, keeps its own: that one decides.
+ */
+function withoutOverride(overrides: Record<string, boolean>, postId: string, settled: boolean): Record<string, boolean> {
+  if (overrides[postId] !== settled) return overrides;
+  const rest = { ...overrides };
+  delete rest[postId];
+  return rest;
 }
 
 /** Every group's comment previews, by post. Outside the hook for the same reason. */
