@@ -2,7 +2,7 @@ import { Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import mediaHandler from "../api/share-media";
 import pageHandler from "../api/share";
-import { cleanToken, servedHeaders, storageUrl } from "@/share/backend";
+import { backend, cleanToken, servedHeaders, storageUrl } from "@/share/backend";
 
 /**
  * The picture behind a shared link is served by our own function, which
@@ -369,7 +369,27 @@ describe("the small pure parts", () => {
     expect(cleanToken(undefined)).toBe("");
   });
 
+  it("reads the removal form's two server-only values, trimmed, and nothing when they are blank", () => {
+    const b = backend({
+      EXPO_PUBLIC_SUPABASE_URL: `${SUPABASE}/`,
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: "anon",
+      REMOVAL_REQUEST_KEY: "  removal-key \n",
+      REMOVAL_CLIENT_SECRET: "\tclient-secret ",
+    });
+    expect(b).toEqual({
+      url: SUPABASE,
+      key: "anon",
+      mediaKey: null,
+      removalKey: "removal-key",
+      clientSecret: "client-secret",
+    });
+    const blank = backend({ EXPO_PUBLIC_SUPABASE_URL: SUPABASE, EXPO_PUBLIC_SUPABASE_ANON_KEY: "anon", REMOVAL_REQUEST_KEY: "  ", REMOVAL_CLIENT_SECRET: "" });
+    expect(blank?.removalKey).toBeNull();
+    expect(blank?.clientSecret).toBeNull();
+  });
+
   it("builds a store address for a path and passes a whole address through", () => {
+    // Written without the removal form's values, which a Backend may leave out.
     const b = { url: SUPABASE, key: "k", mediaKey: null };
     expect(storageUrl(b, "media", "a b/c.jpg")).toBe(`${SUPABASE}/storage/v1/object/public/media/a%20b/c.jpg`);
     expect(storageUrl(b, "media", "https://picsum.photos/id/1/1200/800")).toBe("https://picsum.photos/id/1/1200/800");

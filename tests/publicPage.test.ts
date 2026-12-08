@@ -30,6 +30,30 @@ describe("the page a shared link opens", () => {
     expect(html).not.toMatch(/undefined|null/);
   });
 
+  it("lets anyone who sees the photograph ask for it to be removed, with the link filled in", () => {
+    const html = publicSharePage({ origin: "https://vintagesocial.app", token, photograph });
+    expect(html).toContain(
+      `<a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/takedown?link=%2Fs%2F${token}">Report this photograph</a>`,
+    );
+    // Still there when the photograph is no longer shared, or cannot be shown just now.
+    expect(publicSharePage({ origin: "https://vintagesocial.app", token, photograph: null })).toContain(
+      `<a href="/takedown?link=%2Fs%2F${token}">Report this photograph</a>`,
+    );
+    expect(publicSharePage({ origin: "https://vintagesocial.app", token, photograph: null, unavailable: true })).toContain(
+      "Report this photograph",
+    );
+    // A link that was never a share names nothing.
+    const none = publicSharePage({ origin: "https://vintagesocial.app", token: "", photograph: null });
+    expect(none).toContain('<a href="/takedown">Report or remove</a>');
+    expect(none).not.toContain("Report this photograph");
+  });
+
+  it("escapes the report link, whatever the token", () => {
+    const html = publicSharePage({ origin: "https://vintagesocial.app", token: '"><script>x</script>', photograph: null });
+    expect(html).not.toContain("<script>x</script>");
+    expect(html).toContain("/takedown?link=%2Fs%2F%22%3E%3Cscript%3Ex%3C%2Fscript%3E");
+  });
+
   it("leaves out a missing place and falls back to the posting day", () => {
     expect(detailLines({ takenAt: null, createdAt: "2026-09-16T09:00:00Z", location: null })).toEqual(["SEPTEMBER 16, 2026"]);
     expect(detailLines({ takenAt: "not a date", createdAt: "2026-09-16T09:00:00Z", location: " " })).toEqual([]);
