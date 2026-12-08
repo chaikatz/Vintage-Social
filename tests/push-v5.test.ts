@@ -133,6 +133,10 @@ describe("the push function, version 5", () => {
     expect(release).toMatch(/\.update\(\{ released_at: now, author_id: null, media_path: null, thumb_path: null \}\)/);
     const unhold = src.slice(src.indexOf("async function handleUnhold("));
     expect(unhold).toMatch(/if \(!post \|\| post\.removed_at\) return/);
+    // A preserved file (NCMEC, a legal hold) is never moved back, and its record stays.
+    expect(unhold).toMatch(/\.select\("post_id, author_id, media_path, thumb_path, preserve"\)/);
+    expect(unhold).toMatch(/if \(row\.preserve\) \{\s*console\.error\([^)]*\);\s*return \{ unheld: 0, reason: "preserved" \};\s*\}/);
+    expect(unhold.indexOf("row.preserve")).toBeLessThan(unhold.indexOf("holdPlan("));
     expect(unhold).toMatch(/admin\.storage\.from\("held"\)\.move\(step\.to, step\.from, \{ destinationBucket: step\.bucket \}\)/);
     expect(unhold).toMatch(/\.from\("held_files"\)\.delete\(\)\.eq\("post_id", postId\)/);
     // Every move names the bucket it goes to; nothing is downloaded or uploaded.

@@ -11,8 +11,9 @@
 -- 48-hour clock from receipt (reports.remove_by), and so is a member's
 -- own report with that reason. The admins are reminded, one report an
 -- hour: of one still open and due within a day, at most every six hours
--- each, and of one filed quietly (below) once it is an hour old, so one
--- that no phone was told of waits an hour or two, not a day. Requests
+-- each, and of one filed quietly (below), or one whose push was never
+-- claimed, once it is an hour old, so one that no phone was told of waits
+-- an hour or two, not a day. Requests
 -- marked possibly automated come last.
 --
 -- Why. The App Store and the law ask that people outside the club can
@@ -443,7 +444,7 @@ begin
     left join public.removal_requests q on q.id = r.removal_request_id
    where r.status = 'open' and r.remove_by is not null
      and (r.remove_by < now() + interval '24 hours'
-          or (r.reminded_at is null and r.pushed_at = r.created_at and r.created_at < now() - interval '1 hour'))
+          or (r.reminded_at is null and (r.pushed_at is null or r.pushed_at = r.created_at) and r.created_at < now() - interval '1 hour'))
      and (r.reminded_at is null or r.reminded_at < now() - interval '6 hours')
    order by coalesce(q.suspect, false), (r.reminded_at is null) desc, r.remove_by
    limit 1 for update of r skip locked;

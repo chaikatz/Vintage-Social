@@ -624,6 +624,26 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from public.reports r join public.removal_requests q on q.id = r.removal_request_id
      where q.reference in (select ref from r46_refs where label in ('quiet intimate, just filed', 'pushed intimate')) and r.reminded_at is not null));
 
+-- One whose push was never claimed (the push function or the network
+-- failed as it was filed) is reminded of once it is an hour old, like one
+-- filed quietly: its 48 hours do not wait for the last day.
+insert into r46_refs values ('unclaimed intimate', split_part(tests.r46_file(tests.r46_base() || jsonb_build_object(
+  'description', 'A photograph of me, whose notice never went out.', 'client', repeat('0', 62) || 'a5')), '|', 2));
+insert into tests.results (name, expected, actual) values
+  ('an intimate request from a quiet connection is filed to push', 'to push',
+   split_part(pg_temp.r46_report((select ref from r46_refs where label = 'unclaimed intimate')), '|', 5));
+update public.reports r
+   set created_at = r.created_at - interval '61 minutes', remove_by = r.remove_by - interval '61 minutes'
+  from public.removal_requests q
+ where q.id = r.removal_request_id and q.reference = (select ref from r46_refs where label = 'unclaimed intimate');
+delete from r46_calls;
+insert into r46_runs (said) values (pg_temp.r46_remind());
+insert into r46_runs (said) values (pg_temp.r46_remind());
+insert into tests.results (name, expected, actual) values
+  ('an hour on, one whose push was never claimed is reminded of too, once',
+   '1:' || (select ref from r46_refs where label = 'unclaimed intimate') || ':1,0:none:1',
+   (select said from r46_runs where n = 9) || ',' || (select said from r46_runs where n = 10));
+
 -- ---------------------------------------------------------------------------
 -- 9. the year's purge
 -- ---------------------------------------------------------------------------

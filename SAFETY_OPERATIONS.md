@@ -57,7 +57,8 @@ to remove the identical copies it knows of. **Confirm with counsel.**
 - From 24 hours before a deadline, the database sends "A report is
   waiting." again for the next due request, once an hour, and at most
   every 6 hours for the same request, until it is handled. An intimate
-  request filed quietly (section 6) is also sent once it is an hour old.
+  request filed quietly (section 6), or one whose first notice never went
+  out, is also sent once it is an hour old.
   Those marked "possibly automated" come after the rest.
 - A request that arrives by email runs on the same clock from the moment
   it arrives. Write the time it arrived and its deadline in your first
@@ -286,7 +287,9 @@ address and phone; and their consent to the jurisdiction of a federal court
   select public.push_event('unhold', '<id>');
   ```
 
-  Push version 5 moves the files back from the private store. Check that
+  Push version 5 moves the files back from the private store. It refuses,
+  and moves nothing, for a photograph marked to be preserved (section 5):
+  a preserved file stays held whatever happens to the post. Check that
   the photograph shows again in its member's grid, and, a minute later,
   that its held record is gone:
 

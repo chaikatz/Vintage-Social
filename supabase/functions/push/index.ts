@@ -777,11 +777,17 @@ async function handleUnhold(postId: string): Promise<unknown> {
   if (!post || post.removed_at) return { unheld: 0, reason: "not restored" };
   const { data: row } = await admin
     .from("held_files")
-    .select("post_id, author_id, media_path, thumb_path")
+    .select("post_id, author_id, media_path, thumb_path, preserve")
     .eq("post_id", postId)
     .is("released_at", null)
     .maybeSingle();
   if (!row) return { unheld: 0, reason: "not held" };
+  // A file kept for NCMEC or a legal hold is never put back, whatever
+  // happens to the post: unhold moves nothing and keeps the record.
+  if (row.preserve) {
+    console.error(`unhold ${postId}: marked to be preserved; its files stay held`);
+    return { unheld: 0, reason: "preserved" };
+  }
 
   let moved = 0;
   for (const step of holdPlan(row as HeldRow)) {

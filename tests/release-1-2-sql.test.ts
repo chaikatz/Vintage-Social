@@ -205,7 +205,7 @@ describe("0044-0049, each as every migration is written", () => {
         "    left join public.removal_requests q on q.id = r.removal_request_id\n" +
         "   where r.status = 'open' and r.remove_by is not null\n" +
         "     and (r.remove_by < now() + interval '24 hours'\n" +
-        "          or (r.reminded_at is null and r.pushed_at = r.created_at and r.created_at < now() - interval '1 hour'))\n" +
+        "          or (r.reminded_at is null and (r.pushed_at is null or r.pushed_at = r.created_at) and r.created_at < now() - interval '1 hour'))\n" +
         "     and (r.reminded_at is null or r.reminded_at < now() - interval '6 hours')\n" +
         "   order by coalesce(q.suspect, false), (r.reminded_at is null) desc, r.remove_by\n" +
         "   limit 1 for update of r skip locked;",
