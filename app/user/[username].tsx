@@ -29,6 +29,7 @@ import { openConversation } from "@/api/messages";
 import { blockMember, fetchBlockedIds, unblockMember } from "@/api/blocks";
 import { seedAuthor, seedPost } from "@/utils/profileSeed";
 import { opensGallery } from "@/utils/profileViews";
+import { profileTie } from "@/utils/profileTie";
 import { clipTiming } from "@/utils/videoTiming";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
@@ -45,7 +46,7 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 export default function UserProfile() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { session, refreshProfile } = useSession();
+  const { session, profile: me, refreshProfile } = useSession();
   const { username } = useLocalSearchParams<{ username: string }>();
   const myId = session?.user?.id ?? "";
   const [view, setView] = useState<ProfileView>("posted");
@@ -216,6 +217,8 @@ export default function UserProfile() {
     <>
       <ProfileHeader
         profile={profile}
+        // Who invited whom, between you and them alone: both are already in hand, so nothing more is read.
+        tie={profileTie(me, profile)}
         // A private member's lists are theirs too, until they let you in.
         onPressStat={
           locked

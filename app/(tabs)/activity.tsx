@@ -8,6 +8,7 @@ import { Screen } from "@/components/Screen";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
+import { NoticeOffer } from "@/components/NoticeOffer";
 import { colors, spacing } from "@/theme";
 import { fetchActivity, markActivityRead } from "@/api/activity";
 import { decideTag, fetchMyTagStatus } from "@/api/tags";
@@ -21,6 +22,7 @@ import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { NameEdge, NameLink } from "@/components/MemberText";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
+import { isNamedInvitation } from "@/utils/invitationRow";
 import type { ActivityWithRefs } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
@@ -103,6 +105,10 @@ export default function Activity() {
     else if (item.actor) router.push(`/user/${item.actor.username}`);
   };
 
+  // The offer to hear about these as they happen, over a list that holds a like, a comment or a follow
+  // (it draws nothing unless one is due: src/components/NoticeOffer.tsx).
+  const hearable = (activity.data ?? []).some((a) => a.type === "like" || a.type === "comment" || a.type === "follow");
+
   return (
     <Screen padded={false}>
       <FlatList
@@ -110,6 +116,7 @@ export default function Activity() {
         keyExtractor={(a) => a.id}
         refreshing={activity.isRefetching}
         onRefresh={() => activity.refetch()}
+        ListHeaderComponent={hearable && userId ? <NoticeOffer userId={userId} moment="activity" /> : null}
         ListEmptyComponent={
           // A read that failed is no answer: "Nothing yet" would not be true.
           activity.isError ? (
@@ -123,6 +130,8 @@ export default function Activity() {
             ? mediaUrl("thumbnails", item.post.thumb_path) ?? mediaUrl("media", item.post.media_path)
             : null;
           const isModeration = item.type === "moderation";
+          // A note that someone joined with your invitation, naming them, carries their face: it opens their page.
+          const namedInvitation = isNamedInvitation(item);
           return (
             <Pressable
               style={[styles.row, !item.read_at && styles.unread]}
@@ -136,7 +145,7 @@ export default function Activity() {
                 if (username) openMember(username);
               }}
             >
-              {isModeration ? (
+              {isModeration && !namedInvitation ? (
                 <View style={styles.moderationDot} />
               ) : item.actor ? (
                 <Pressable
