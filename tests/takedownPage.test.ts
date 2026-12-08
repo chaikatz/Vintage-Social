@@ -373,13 +373,14 @@ describe("sending it", () => {
 
 describe("what it refuses, and why", () => {
   it("answers 403 to a form sent from anywhere else, before reading it", async () => {
-    for (const headers of [
+    const elsewhere: Record<string, string>[] = [
       { ...fromSite, origin: "https://evil.example" },
       { ...fromSite, origin: `https://${HOST}.evil.example` },
       { ...fromSite, origin: "null" },
       { "content-type": "application/x-www-form-urlencoded" },
       { "content-type": "application/x-www-form-urlencoded", referer: "https://evil.example/takedown" },
-    ]) {
+    ];
+    for (const headers of elsewhere) {
       const { status, body } = await post(intimate, headers);
       expect(status, JSON.stringify(headers)).toBe(403);
       expect(body).toContain("did not come from the form on this site");
@@ -526,7 +527,7 @@ describe("when the database cannot be reached", () => {
 
 describe("the routes", () => {
   it("serve /takedown from this function and /support from its page, ahead of the app's catch-all", () => {
-    const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as {
+    const config = JSON.parse(readFileSync(decodeURIComponent(new URL("../vercel.json", import.meta.url).pathname), "utf8")) as {
       rewrites: Array<{ source: string; destination: string }>;
     };
     const at = (source: string) => config.rewrites.findIndex((r) => r.source === source);
