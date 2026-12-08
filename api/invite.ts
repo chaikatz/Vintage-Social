@@ -53,6 +53,70 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * Copy, with no library and nothing sent anywhere. The clipboard is written
+ * inside the tap itself, as Safari requires; an older browser without the
+ * Clipboard API gets a hidden textarea and execCommand. “Get started” copies
+ * the link first and then goes to the App Store, so the invitation is
+ * waiting to be pasted once the app is installed: the navigation waits for
+ * the copy, but never more than 300 ms.
+ */
+const COPY_SCRIPT = `
+  <script>
+    (function () {
+      function viaTextarea(text) {
+        var area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.setAttribute('aria-hidden', 'true');
+        area.style.position = 'fixed';
+        area.style.top = '0';
+        area.style.left = '0';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        area.setSelectionRange(0, text.length);
+        var copied = false;
+        try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+        document.body.removeChild(area);
+        return copied;
+      }
+      function copy(text) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(function () {
+              if (!viaTextarea(text)) throw new Error('not copied');
+            });
+          }
+        } catch (e) { /* the fallback below */ }
+        return viaTextarea(text) ? Promise.resolve() : Promise.reject(new Error('not copied'));
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('button.copy[data-copy]'), function (button) {
+        var words = button.textContent;
+        var timer = null;
+        button.addEventListener('click', function () {
+          copy(button.getAttribute('data-copy')).then(function () {
+            button.textContent = 'Copied';
+            clearTimeout(timer);
+            timer = setTimeout(function () { button.textContent = words; }, 2400);
+          }, function () {});
+        });
+      });
+      var start = document.querySelector('a.cta[data-copy]');
+      if (start) {
+        start.addEventListener('click', function (event) {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          var href = start.href;
+          var gone = false;
+          function go() { if (!gone) { gone = true; location.href = href; } }
+          setTimeout(go, 300);
+          copy(start.getAttribute('data-copy')).then(go, go);
+        });
+      }
+    })();
+  </script>`;
+
+/**
  * An unknown link and a spent one look identical on purpose — the page
  * must not be usable to test whether a suffix exists. But a database this
  * page cannot reach is a different thing entirely, and collapsing the two
@@ -119,6 +183,20 @@ function page({
   // on the card with the suffix filled in rather than retyping it.
   const appLink = `vintage://invite/${slug}`;
 
+  // The whole link, which is what the newcomer pastes into Invitation once
+  // the app is installed: the message that carried it may be gone by then.
+  const link = `${origin}/i/${slug}`;
+
+  // Safari's own banner offers the App Store, and hands the app this link
+  // once it is installed. Only for an open invitation, and only once there
+  // is a public install to offer.
+  const banner =
+    open && install
+      ? `\n<meta name="apple-itunes-app" content="${escapeHtml(`app-id=6808026151, app-argument=${link}`)}">`
+      : "";
+
+  const copyButton = `<button class="copy" type="button" data-copy="${escapeHtml(link)}">Copy invitation</button>`;
+
   // The card is the same for every invitation, so it is a static file
   // rather than something rendered per request: nothing to fail at the
   // moment a crawler asks for it. The URL must be absolute — a relative
@@ -149,7 +227,7 @@ function page({
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(description)}">
 <meta name="twitter:image" content="${escapeHtml(card)}">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex">${banner}
 ${THREE_IMPORT_MAP}
 <style>
   :root { color-scheme: light; }
@@ -184,6 +262,15 @@ ${THREE_IMPORT_MAP}
   .cta:active, .have:active { opacity: .8; }
   .have { display: flex; margin: 2px auto 0; color: ${INK_SOFT}; }
   .have::after { opacity: .5; }
+  /* Copy is said as the other ways are: a quieter line of capitals, no box. */
+  .copy {
+    display: flex; flex-direction: column; align-items: center; margin: 2px auto 0;
+    -webkit-appearance: none; appearance: none; background: none; border: 0; cursor: pointer;
+    font: 400 11px/1 ${MONO}; letter-spacing: 2.4px; text-indent: 2.4px; text-transform: uppercase; color: ${INK_SOFT};
+    padding: 14px 10px; -webkit-tap-highlight-color: transparent;
+  }
+  .copy::after { content: ""; width: 26px; height: 1px; background: ${INK}; opacity: .5; margin-top: 7px; }
+  .copy:active { opacity: .8; }
   .note { color: ${INK_SOFT}; font-size: 15px; line-height: 1.6; margin: 24px 0 0; }
   .code { display: block; margin-top: 10px; font: 400 15px/1.4 ${MONO}; color: ${INK}; letter-spacing: 3px;
           /* A long suffix should wrap between characters rather than run off
@@ -206,23 +293,25 @@ ${THREE_IMPORT_MAP}
     <h1>${heading}</h1>
     ${
       open && install
-        ? `<a class="cta" href="${escapeHtml(install)}">Get started</a>
+        ? `<a class="cta" href="${escapeHtml(install)}" data-copy="${escapeHtml(link)}">Get started</a>
            <a class="have" href="${escapeHtml(appLink)}">I already have VINTAGE</a>
-           <p class="note">
-             Once VINTAGE is installed, choose “I have an invitation” and enter
-             <span class="code">${escapeHtml(slug)}</span>
-           </p>`
+           ${copyButton}
+           <p class="note">Your invitation is copied. In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">${escapeHtml(slug)}</span></p>`
         : open
           ? `<a class="cta" href="${escapeHtml(appLink)}">Open VINTAGE</a>
+             ${copyButton}
              <p class="note">
                VINTAGE is in private testing. If you do not have it yet, ask the member
                who invited you — your invitation is
                <span class="code">${escapeHtml(slug)}</span>
              </p>`
-          : ""
+          : unavailable
+            ? ""
+            : `<a class="cta" href="/apply">Apply for membership</a>
+               <p class="note">Membership is by application or invitation.</p>`
     }
-    <div class="foot"><span>Members only · Est. 2026</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span></div>
-  </main>
+    <div class="foot"><span>Members only · Est. 2026</span><span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/takedown">Report or remove</a></span></div>
+  </main>${open ? COPY_SCRIPT : ""}
   <script src="/3d/stage.js?v=4"></script>
   <script type="module">
     import { mountVintageMark } from '/3d/mark.js?v=4';

@@ -121,17 +121,33 @@ describe("the invitation page", () => {
     expect(body).toContain("private testing");
   });
 
-  it("says an invitation is spent without offering a way in", async () => {
+  it("says an invitation is spent and offers the application instead, never the invitation", async () => {
     const { status, body } = await get("spent-invite");
     expect(status).toBe(200);
     expect(body).toContain("has since been taken up");
-    expect(body).not.toContain('class="cta"');
+    expect(body).toContain('<a class="cta" href="/apply">Apply for membership</a>');
+    expect(body).toContain('<p class="note">Membership is by application or invitation.</p>');
+    expect(body).not.toContain("vintage://invite/");
+    expect(body).not.toContain("Copy invitation");
+    expect(body).not.toContain("data-copy");
   });
 
   it("tells a stranger nothing about a link that does not exist", async () => {
     const { status, body } = await get("no-such-link");
     expect(status).toBe(404);
     expect(body).not.toContain("invited you to VINTAGE.");
+    // The same way in as a spent invitation: the application.
+    expect(body).toContain('<a class="cta" href="/apply">Apply for membership</a>');
+    expect(body).not.toContain('class="code"');
+    expect(body).not.toContain("Copy invitation");
+  });
+
+  it("offers no way in while it cannot check the invitation, not even the application", async () => {
+    delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const { status, body } = await get("chai");
+    expect(status).toBe(503);
+    expect(body).not.toContain('class="cta"');
+    expect(body).not.toContain("Copy invitation");
   });
 
   it("normalises case, so a link retyped in caps still works", async () => {
@@ -184,6 +200,71 @@ describe("the invitation page", () => {
 
     vi.stubGlobal("fetch", async () => ({ ok: false, json: async () => ({}) }) as unknown as Response);
     expect((await get("chai")).status).toBe(503);
+  });
+
+  it("copies the whole link from an open invitation, with or without an install link", async () => {
+    const button = '<button class="copy" type="button" data-copy="https://vintage.example/i/chai">Copy invitation</button>';
+    expect((await get("chai")).body).toContain(button);
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    expect((await get("chai")).body).toContain(button);
+  });
+
+  it("copies inside the tap, falls back to a hidden textarea, and says Copied", async () => {
+    const { body } = await get("chai");
+    const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(script).toContain("navigator.clipboard.writeText");
+    expect(script).toContain("document.createElement('textarea')");
+    expect(script).toContain("document.execCommand('copy')");
+    expect(script).toContain("'Copied'");
+    // Inline only: nothing is loaded from anywhere for it, and nothing is sent.
+    expect(body).not.toMatch(/<script[^>]+src="https?:/);
+    expect(script).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon/);
+  });
+
+  it("copies the link on Get started, then goes to the install link, waiting at most 300 ms", async () => {
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("chai");
+    expect(body).toContain(
+      '<a class="cta" href="https://apps.apple.com/app/id6808026151" data-copy="https://vintage.example/i/chai">Get started</a>',
+    );
+    expect(body).toContain('<a class="have" href="vintage://invite/chai">I already have VINTAGE</a>');
+    const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(script).toContain("event.preventDefault()");
+    expect(script).toContain("setTimeout(go, 300)");
+    expect(script).toMatch(/copy\(start\.getAttribute\('data-copy'\)\)\.then\(go, go\)/);
+    expect(script).toContain("location.href = href");
+  });
+
+  it("says to paste the invitation into Invitation, which is true on every build, and never to tap Paste", async () => {
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("chai");
+    expect(body).toContain(
+      '<p class="note">Your invitation is copied. In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">chai</span></p>',
+    );
+    expect(body).not.toMatch(/tap Paste/i);
+  });
+
+  it("shows Safari's app banner only for an open invitation, and only once there is an install link", async () => {
+    const banner = '<meta name="apple-itunes-app" content="app-id=6808026151, app-argument=https://vintage.example/i/chai">';
+    expect((await get("chai")).body).not.toContain("apple-itunes-app");
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    expect((await get("chai")).body).toContain(banner);
+    expect((await get("spent-invite")).body).not.toContain("apple-itunes-app");
+    expect((await get("no-such-link")).body).not.toContain("apple-itunes-app");
+  });
+
+  it("escapes what it copies and what the banner hands the app", async () => {
+    process.env.VINTAGE_INSTALL_URL = 'https://apps.apple.com/app/id6808026151?x="><b>';
+    const { body } = await get("chai");
+    expect(body).not.toContain('"><b>');
+    expect(body).toContain("&quot;&gt;&lt;b&gt;");
+  });
+
+  it("links the removal form from the foot, beside the documents", async () => {
+    for (const slug of ["chai", "spent-invite", "no-such-link"]) {
+      const { body } = await get(slug);
+      expect(body, slug).toContain('<a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/takedown">Report or remove</a>');
+    }
   });
 
   it("lets a crawler cache only briefly, and never indexes the page", async () => {
