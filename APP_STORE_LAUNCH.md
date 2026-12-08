@@ -802,9 +802,9 @@ be run twice.
     new report fail once the columns are dropped, a block's included.
     Then, while any 1.2 build is in use, delete the records only, because
     1.2's Reports reads `removal_requests` and `remove_by` for every tab
-    and, with either gone, shows no report at all, members' reports
-    included: `delete from public.reports where target_type = 'removal';`,
-    then
+    (with either gone it reads each tab as 1.1 did and shows nothing due,
+    and asks for them again every ten minutes):
+    `delete from public.reports where target_type = 'removal';`, then
 
     ```sql
     update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;
@@ -1424,9 +1424,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     question from iOS, and the card names who sent it. Copy ordinary
     words instead: "That isn’t an invitation link or code."
 29. `/i/<code>` opens the app (once `APPLE_TEAM_ID` is set, section 1,
-    "The web"). With 1.2 installed, tap an invitation link in Messages or
-    Notes: VINTAGE opens on the invitation card with the code in it, not
-    Safari. The same link opened in Safari shows the page, with Copy
+    "The web"). With 1.2 installed and signed out, tap an invitation link
+    in Messages or Notes: VINTAGE opens on the invitation card with the
+    code in it, not Safari. Signed in as a member, with a photograph open,
+    the same tap opens VINTAGE on that photograph, with no card and
+    nothing closed. The same link opened in Safari shows the page, with Copy
     invitation; once `VINTAGE_INSTALL_URL` is set (step 10) it also has
     Get started, and says to paste it into Invitation. Until then it says
     VINTAGE is in private testing.
@@ -1446,7 +1448,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     the request.
 32. Notifications. Install 1.2 fresh and sign in: iOS asks nothing on
     entry. An account let in before the Privacy Policy's date first finds
-    a PRIVACY POLICY card on Home, "Two things are new.", with Read it and
+    a PRIVACY POLICY card on Home, "What is new.", with Read it and
     Close. Once that is put away, and once the account has posted (at
     once, for one that already has), Home shows a NOTICES card, "Hear when
     someone likes it.", with one button, Continue, and no other way out;
@@ -1461,7 +1463,10 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     photographs was taken on is left to the server's own memory, at 15:00
     UTC, while Settings' On this day notifications are on.) With limited
     access the switch stays on and says "Needs full access to your photo
-    library." Sign
+    library." On a phone VINTAGE has never asked for the library (a fresh
+    install that has not opened the Memory Room or the Post tab), it says
+    "Open the Memory Room to allow access to your photographs." instead,
+    and the link opens the Memory Room, whose Continue asks. Sign
     out: the reminders set are gone, and none arrives.
 34. House accounts. The throwaway accounts from 31 find none in
     Explore, Search or Home. The review account (`app_review`) still has

@@ -51,8 +51,8 @@ export function PolicyNews() {
   return (
     <NoticeCard
       eyebrow="PRIVACY POLICY"
-      title="Two things are new."
-      body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."
+      title="What is new."
+      body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."
       testID="policy-news"
     >
       <CardButton

@@ -214,7 +214,8 @@ describe("Paste on the iPhone", () => {
       acceptedContentTypes: ["plain-text"],
       displayMode: "labelOnly",
       cornerStyle: "capsule",
-      style: { width: 120, height: 34 },
+      // As tall as the word on older phones (minHeight 44): the control is touched only within its bounds.
+      style: { width: 120, height: 44 },
     });
     expect(h.word).toBeNull();
     expect(h.calls).not.toContain("getStringAsync");
@@ -299,6 +300,14 @@ describe("the clipboard, in the source", () => {
     for (const call of ["hasStringAsync", "getStringAsync", "ClipboardPasteButton", "isPasteButtonAvailable"]) {
       expect(src.indexOf(call), call).toBeGreaterThan(check);
     }
+  });
+
+  it("is 44 points tall to the finger either way: the system's control and the printed word", () => {
+    const paste = code("src/components/gate/PasteInvitation.tsx");
+    const control = paste.slice(paste.indexOf("<Clipboard.ClipboardPasteButton"), paste.indexOf("/>", paste.indexOf("<Clipboard.ClipboardPasteButton")));
+    const height = Number(/style=\{\{ width: \d+, height: (\d+) \}\}/.exec(control)?.[1]);
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(paste).toMatch(/word: \{ minHeight: 44,/);
   });
 
   it("is offered under the Invitation field of the card, and nowhere else", () => {

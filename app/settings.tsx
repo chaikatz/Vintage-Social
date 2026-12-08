@@ -32,7 +32,7 @@ import {
 import { askForNotices, noticePermission, pushSupported, registerForPush, type NoticeStatus } from "@/utils/push";
 import { cancelDayNotices } from "@/utils/pushKept";
 import { onReturnFromBackground } from "@/utils/appReturn";
-import { libraryAccess, type LibraryAccess } from "@/utils/library";
+import { libraryAccess, libraryNeverAsked, type LibraryAccess } from "@/utils/library";
 import { readDaySwitch, writeDaySwitch } from "@/memories/daySwitch";
 import { refreshDayNotices } from "@/memories/dayNotices";
 import { deleteMyAccount } from "@/api/account";
@@ -162,6 +162,9 @@ export default function Settings() {
   const [notices, setNotices] = useState<{ status: NoticeStatus; canAskAgain: boolean } | null>(null);
   const [library, setLibrary] = useState<LibraryAccess | null>(null);
   const libraryRef = useRef<LibraryAccess | null>(null);
+  // Never asked for yet: iPhone Settings has no Photos row for VINTAGE to
+  // turn on, so the way in is the Memory Room, whose first page asks.
+  const [libraryUnasked, setLibraryUnasked] = useState(false);
   const [dayOn, setDayOn] = useState(() => readDaySwitch(userId));
   const readPhone = useCallback(() => {
     void noticePermission().then(setNotices);
@@ -173,6 +176,7 @@ export default function Settings() {
       // Full access has just been given in iPhone Settings: the notices need not wait for tomorrow.
       if (came) void refreshDayNotices(userIdRef.current, approvedRef.current, queryClient, { force: true });
     });
+    void libraryNeverAsked().then(setLibraryUnasked);
   }, [dayOffered, queryClient]);
   useFocusEffect(
     useCallback(() => {
@@ -216,6 +220,7 @@ export default function Settings() {
       const access = await libraryAccess();
       libraryRef.current = access;
       setLibrary(access);
+      setLibraryUnasked(await libraryNeverAsked());
     } catch (err) {
       showAlert("Couldn’t change that", errorMessage(err, "Try again in a moment."));
     } finally {
@@ -505,12 +510,18 @@ export default function Settings() {
           memory at most once a day.
         </Text>
         {prefsQuery.isError && !prefsKnown ? (
-          <Pressable onPress={() => prefsQuery.refetch()} accessibilityRole="button" hitSlop={8}>
+          <Pressable
+            style={styles.linkHit}
+            onPress={() => prefsQuery.refetch()}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
             <Text style={styles.prefsFailed}>Couldn’t load these. Tap to try again.</Text>
           </Pressable>
         ) : null}
         {notices?.status === "undetermined" && notices.canAskAgain ? (
           <Pressable
+            style={styles.linkHit}
             onPress={() => void turnOnNotices()}
             accessibilityRole="button"
             accessibilityHint="Asks to send you notifications."
@@ -521,7 +532,12 @@ export default function Settings() {
         ) : notices?.status === "denied" ? (
           <>
             <Text style={styles.phoneSays}>Notifications are off for VINTAGE in iPhone Settings.</Text>
-            <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link" hitSlop={8}>
+            <Pressable
+              style={styles.linkHit}
+              onPress={() => void Linking.openSettings()}
+              accessibilityRole="link"
+              hitSlop={8}
+            >
               <Text style={styles.phoneLink}>Open Settings</Text>
             </Pressable>
           </>
@@ -562,12 +578,31 @@ export default function Settings() {
               iPhone; nothing about your library is sent.
             </Text>
             {dayOn && library !== null && library !== "all" ? (
-              <>
-                <Text style={styles.phoneSays}>Needs full access to your photo library.</Text>
-                <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link" hitSlop={8}>
-                  <Text style={styles.phoneLink}>Open Settings</Text>
-                </Pressable>
-              </>
+              libraryUnasked && darkroomAvailable() ? (
+                <>
+                  <Text style={styles.phoneSays}>Open the Memory Room to allow access to your photographs.</Text>
+                  <Pressable
+                    style={styles.linkHit}
+                    onPress={() => router.push("/darkroom")}
+                    accessibilityRole="link"
+                    hitSlop={8}
+                  >
+                    <Text style={styles.phoneLink}>Open the Memory Room</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.phoneSays}>Needs full access to your photo library.</Text>
+                  <Pressable
+                    style={styles.linkHit}
+                    onPress={() => void Linking.openSettings()}
+                    accessibilityRole="link"
+                    hitSlop={8}
+                  >
+                    <Text style={styles.phoneLink}>Open Settings</Text>
+                  </Pressable>
+                </>
+              )
             ) : null}
           </View>
           <Switch
@@ -768,12 +803,14 @@ const styles = StyleSheet.create({
   linkHint: { ...type.caption, fontSize: 12, marginTop: 2 },
   deleteWrap: { marginTop: spacing.lg },
   deleteHint: { ...type.caption, fontSize: 12, textAlign: "center", marginTop: spacing.sm },
-  prefsFailed: { ...type.caption, fontSize: 12, marginTop: spacing.sm, color: colors.danger },
+  prefsFailed: { ...type.caption, fontSize: 12, color: colors.danger },
   prefRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg, marginTop: spacing.md },
   prefLabel: { fontSize: 14, color: colors.ink },
   prefHint: { ...type.caption, fontSize: 12, marginTop: 1 },
   phoneSays: { ...type.caption, fontSize: 12, marginTop: spacing.sm },
-  phoneLink: { fontSize: 13, color: colors.accent, marginTop: spacing.xs, paddingVertical: 2 },
+  // A link under a setting's words, 44 points tall to the finger: the room above its words is its own.
+  linkHit: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  phoneLink: { fontSize: 13, color: colors.accent },
   subSetting: { marginTop: spacing.xl },
   choices: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   choice: {

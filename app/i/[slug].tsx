@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { linkedCode } from "@/components/gate/door";
-import { useBackToTheCard } from "@/components/gate/useDoor";
+import { useBackToTheCard, useMemberStaysPut } from "@/components/gate/useDoor";
 
 // A page at the door that breaks breaks only itself, not the whole app.
 // There is no header and no tab bar here, so the way back is on the page
@@ -25,6 +25,9 @@ export default function InvitationLink() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const code = linkedCode(slug);
   const cardOpen = useBackToTheCard(code);
+  // A member already let in stays where they were (useMemberStaysPut).
+  const staysPut = useMemberStaysPut();
+  if (staysPut) return null;
   if (cardOpen) return null;
   return <Redirect href={{ pathname: "/(gate)/invite", params: { slug: code } }} />;
 }

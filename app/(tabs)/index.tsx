@@ -75,11 +75,18 @@ export default function Home() {
   const { session, profile, refreshProfile } = useSession();
   const userId = session?.user?.id ?? "";
 
+  // Leaving the feed — another tab, a profile, a single post — pauses it.
+  // The tab stays mounted underneath, and a clip you can no longer see
+  // should not go on talking.
+  const focused = useIsFocused();
+
   // The one note under the posts on their way up (above). The offer is
   // looked for only when the policy's news is not in its place, so an
-  // offer is never started, and counted, behind it.
+  // offer is never started, and counted, behind it; nor while Home is out
+  // of view (under a post opened from a notice, or another tab), where
+  // one already up today stays drawn but none starts unseen.
   const policyDue = usePolicyNews(profile?.approved_at);
-  const offerUp = useNoticeOffer(userId, !policyDue && (profile?.post_count ?? 0) >= 1);
+  const offerUp = useNoticeOffer(userId, !policyDue && (profile?.post_count ?? 0) >= 1, focused);
   const firstThree = useFirstThree(userId, profile);
   const firstThreeShown = !policyDue && !offerUp && firstThree != null;
 
@@ -178,11 +185,6 @@ export default function Home() {
   useEffect(() => {
     if (feed.isPaused) setPulled(false);
   }, [feed.isPaused]);
-
-  // Leaving the feed — another tab, a profile, a single post — pauses it.
-  // The tab stays mounted underneath, and a clip you can no longer see
-  // should not go on talking.
-  const focused = useIsFocused();
 
   // Home tapped while on Home: to the top, and one refetch — never a second
   // while the first is still out, however many times the icon is tapped.

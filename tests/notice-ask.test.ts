@@ -259,6 +259,9 @@ describe("the offer's card", () => {
   it("draws nothing unless an offer is up, and writes an offer down as it starts", () => {
     expect(card).toMatch(/const up = useNoticeOffer\(userId\);[\s\S]*?if \(!up\) return null;/);
     expect(offer).toMatch(/if \(state === "start"\) writeNoticeAsk\(userId, recordOffer\(rec, today\)\);/);
+    // Out of view, none starts: the start is turned away before it is written.
+    expect(offer).toMatch(/if \(state === "start" && !mayStart\) \{[\s\S]*?return;\s*\}\s*if \(state === "start"\) writeNoticeAsk/);
+    expect(offer).toMatch(/\}, \[userId, wanted, mayStart\]\);/);
   });
 
   it("is said quietly", () => {
@@ -274,8 +277,10 @@ describe("Home's one note", () => {
     expect(home).toMatch(
       /const note = policyDue \? \(\s*<PolicyNews \/>\s*\) : offerUp \? \(\s*<NoticeOffer userId=\{userId\} moment="first-post" \/>\s*\) : firstThreeShown \? \(\s*<FirstThree userId=\{userId\} done=\{firstThree\.done\} \/>\s*\) : null;/,
     );
-    // An offer is never started behind the policy's news, and only after a first post.
-    expect(home).toMatch(/const offerUp = useNoticeOffer\(userId, !policyDue && \(profile\?\.post_count \?\? 0\) >= 1\);/);
+    // An offer is never started behind the policy's news, only after a first post, and only while Home is in view.
+    expect(home).toMatch(/const offerUp = useNoticeOffer\(userId, !policyDue && \(profile\?\.post_count \?\? 0\) >= 1, focused\);/);
+    expect(home.indexOf("const focused = useIsFocused();")).toBeGreaterThan(-1);
+    expect(home.indexOf("const focused = useIsFocused();")).toBeLessThan(home.indexOf("const offerUp = useNoticeOffer("));
     // Under the posts on their way up.
     const header = home.slice(home.indexOf("const header ="), home.indexOf("<Screen padded={false}"));
     expect(header.indexOf("{pending.map(")).toBeGreaterThan(-1);

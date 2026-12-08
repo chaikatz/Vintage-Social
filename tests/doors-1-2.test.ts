@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CommonActions, StackActions, StackRouter, type ParamListBase, type StackNavigationState } from "@react-navigation/routers";
 import { describe, expect, it } from "vitest";
-import { arrivalUpdate, cardOpenIn, invitationCarried, linkedCode } from "@/components/gate/door";
+import { arrivalUpdate, backFromDoor, cardOpenIn, invitationCarried, linkedCode, linkTappedBy } from "@/components/gate/door";
 import { awaitsApproval, awaitsDecision, waitingNotice } from "@/components/gate/waitingRoom";
 import { code, root } from "./helpers/screenSource";
 
@@ -265,11 +265,54 @@ describe("an invitation tapped while the card is already open", () => {
     expect(hook).toMatch(
       /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(open\) router\.dismissTo\(\{ pathname: "\/\(gate\)\/invite", params: \{ slug: code \} \}\);\s*\}, \[open, code, router\]\),\s*\);\s*return open;/,
     );
+    // A member already let in stays where they were first (below); for anyone else, as before.
     expect(code("app/i/[slug].tsx")).toMatch(
-      /const cardOpen = useBackToTheCard\(code\);\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: code \} \}\} \/>;/,
+      /const cardOpen = useBackToTheCard\(code\);\s*const staysPut = useMemberStaysPut\(\);\s*if \(staysPut\) return null;\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: code \} \}\} \/>;/,
     );
     expect(code("app/invite/[slug].tsx")).toMatch(
-      /const cardOpen = useBackToTheCard\(slug \?\? ""\);\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: slug \?\? "" \} \}\} \/>;/,
+      /const cardOpen = useBackToTheCard\(slug \?\? ""\);\s*const staysPut = useMemberStaysPut\(\);\s*if \(staysPut\) return null;\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: slug \?\? "" \} \}\} \/>;/,
+    );
+  });
+});
+
+describe("an invitation tapped by a member already let in", () => {
+  const session = { user: { id: "member" } };
+
+  it("is not known while the session, or a signed-in member's profile, is still being read", () => {
+    expect(linkTappedBy(undefined, false, undefined)).toBe("reading");
+    expect(linkTappedBy(session, false, undefined)).toBe("reading");
+    // A cold start's profile is null at first: not taken for a visitor's.
+    expect(linkTappedBy(session, false, null)).toBe("reading");
+  });
+
+  it("is a member's once their profile says approved; a visitor's when signed out or still waiting", () => {
+    expect(linkTappedBy(session, true, "approved")).toBe("member");
+    expect(linkTappedBy(null, false, undefined)).toBe("visitor");
+    expect(linkTappedBy(null, true, null)).toBe("visitor");
+    for (const status of ["pending", "waitlisted", "rejected", "suspended", null]) {
+      expect(linkTappedBy(session, true, status)).toBe("visitor");
+    }
+  });
+
+  it("goes back to where the member was, or to Home when the link opened the app", () => {
+    const calls: string[] = [];
+    const router = (canGoBack: boolean) => ({
+      canGoBack: () => canGoBack,
+      back: () => void calls.push("back"),
+      replace: (href: "/") => void calls.push(`replace ${href}`),
+    });
+    backFromDoor(router(true));
+    backFromDoor(router(false));
+    expect(calls).toEqual(["back", "replace /"]);
+  });
+
+  it("is how the hook decides, once, and the card is never drawn for a member", () => {
+    const hook = code("src/components/gate/useDoor.ts");
+    const body = hook.slice(hook.indexOf("export function useMemberStaysPut(): boolean {"));
+    expect(body).toMatch(/const \{ session, profile, profileLoaded \} = useSession\(\);/);
+    expect(body).toMatch(/const who = linkTappedBy\(session, profileLoaded, profile\?\.status\);/);
+    expect(body).toMatch(
+      /useEffect\(\(\) => \{\s*if \(who !== "member" \|\| gone\.current\) return;\s*gone\.current = true;\s*backFromDoor\(router\);\s*\}, \[who, router\]\);\s*return who !== "visitor";/,
     );
   });
 });

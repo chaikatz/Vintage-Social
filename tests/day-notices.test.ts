@@ -585,4 +585,34 @@ describe("in the source", () => {
     // Turned on: notifications asked for first, from the member's own tap, and the switch stays off without them.
     expect(settings).toMatch(/if \(status === "undetermined" && before\.canAskAgain\) status = await askForNotices\(userId\);[\s\S]*?if \(status !== "granted"\) return;\s*setDayOn\(true\);/);
   });
+
+  it("sends a member whose library was never asked for to the Memory Room, where its first page asks, and keeps Open Settings for the rest", () => {
+    const settings = code("app/settings.tsx");
+    const row = settings.slice(settings.indexOf("{dayOffered ? ("), settings.indexOf("<Switch", settings.indexOf("{dayOffered ? (")));
+    // iPhone Settings has no Photos row for an app that never asked: Open Settings would lead nowhere.
+    const unasked = row.slice(row.indexOf("libraryUnasked && darkroomAvailable() ? ("), row.indexOf(") : ("));
+    expect(unasked).toContain("Open the Memory Room to allow access to your photographs.");
+    expect(unasked).toMatch(/onPress=\{\(\) => router\.push\("\/darkroom"\)\}/);
+    expect(unasked).not.toContain("openSettings");
+    const turnedDown = row.slice(row.indexOf(") : ("));
+    expect(turnedDown).toContain("Needs full access to your photo library.");
+    expect(turnedDown).toMatch(/onPress=\{\(\) => void Linking\.openSettings\(\)\}/);
+    // Read with the rest of what the phone says, on focus and on the switch, and never asked from here.
+    const readPhone = settings.slice(settings.indexOf("const readPhone = useCallback("), settings.indexOf("useFocusEffect("));
+    expect(readPhone).toMatch(/if \(!dayOffered \|\| !readDaySwitch\(userIdRef\.current\)\) return;[\s\S]*void libraryNeverAsked\(\)\.then\(setLibraryUnasked\);/);
+    expect(settings).toMatch(/setLibrary\(access\);\s*setLibraryUnasked\(await libraryNeverAsked\(\)\);/);
+    expect(settings).not.toMatch(/requestAccess|requestPermissionsAsync|libraryGranted\(true\)/);
+  });
+
+  it("makes every link under Notifications and On this day 44 points tall to the finger", () => {
+    const settings = code("app/settings.tsx");
+    const block = settings.slice(settings.indexOf('<Text style={styles.settingLabel}>Notifications</Text>'), settings.indexOf("<Text style={styles.settingLabel}>Appearance</Text>"));
+    // Each opening tag, to the ">" on a line of its own that closes it.
+    const pressables = block.match(/<Pressable\b[\s\S]*?\n\s*>\n/g) ?? [];
+    expect(pressables.length).toBe(5);
+    for (const p of pressables) expect(p).toContain("style={styles.linkHit}");
+    expect(settings).toMatch(/linkHit: \{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" \}/);
+    // The words themselves add no height of their own to the 44.
+    expect(settings).toMatch(/phoneLink: \{ fontSize: 13, color: colors\.accent \},/);
+  });
 });

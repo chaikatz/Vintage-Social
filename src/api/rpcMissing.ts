@@ -6,7 +6,8 @@
  * call is answered "no such function", and the app does what it did
  * before the function existed, the old way. So that every screen does not
  * ask twice each time meanwhile, a function found missing is not asked
- * for again for a while, then looked for again.
+ * for again for a while, then looked for again. (The admin's report queue
+ * keeps the removal requests of 0046 the same way: ./moderation.)
  */
 
 /** How long a function found missing is left alone before it is looked for again. */

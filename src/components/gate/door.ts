@@ -72,6 +72,19 @@ export function cardOpenIn(routes: readonly { name: string }[] | undefined): boo
   return Boolean(routes?.some((route) => route.name === "(gate)/invite"));
 }
 
+/**
+ * Who tapped an invitation's link, as far as the app knows yet: not known
+ * while the session, or a signed-in member's profile, is still being read;
+ * a member already let in; or anyone else (signed out, or waiting), for
+ * whom the card is.
+ */
+export type LinkTapper = "reading" | "member" | "visitor";
+
+export function linkTappedBy(session: unknown, profileLoaded: boolean, status: string | null | undefined): LinkTapper {
+  if (session === undefined || (session && !profileLoaded)) return "reading";
+  return session && status === "approved" ? "member" : "visitor";
+}
+
 /** What the back mark needs of the router. */
 export interface DoorRouter {
   canGoBack(): boolean;

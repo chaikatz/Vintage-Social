@@ -88,7 +88,8 @@ function PasteOnIPhone({ empty, onCode, onRefused }: Props) {
           cornerStyle="capsule"
           foregroundColor={colors.ink as unknown as string}
           backgroundColor={colors.paper as unknown as string}
-          style={{ width: 120, height: 34 }}
+          // 44 points tall to the finger, as the word below it is: UIPasteControl fills its bounds and no more.
+          style={{ width: 120, height: 44 }}
           onPress={(d) => d.type === "text" && take(d.text)}
         />
       ) : (

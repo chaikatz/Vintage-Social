@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LEGAL_UPDATED } from "@/legal/documents";
+import { LEGAL_UPDATED, PRIVACY_POLICY } from "@/legal/documents";
 import { legalDate, policyNewsDue } from "@/utils/legalDate";
 
 /**
@@ -69,13 +69,21 @@ function code(file: string): string {
 describe("the card", () => {
   const card = code("src/components/PolicyNews.tsx");
 
-  it("says the two things that are new, in these words", () => {
+  it("says what is new, in these words, the removed photograph kept after an account is deleted among them", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
-    expect(card).toContain('title="Two things are new."');
+    expect(card).toContain('title="What is new."');
     expect(card).toContain(
-      'body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."',
+      'body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."',
     );
     expect(card).not.toMatch(/!["'`]|Darkroom/);
+  });
+
+  it("says no more than the policy does of a removed photograph", () => {
+    expect(PRIVACY_POLICY).toContain(
+      "It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account.",
+    );
+    // The card counts nothing it might leave out.
+    expect(card).not.toMatch(/title="(One|Two|Three|Four) things? (is|are) new\."/);
   });
 
   it("opens the policy with Read it, and either button puts it away for this publication", () => {

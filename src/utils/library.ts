@@ -227,6 +227,22 @@ export async function libraryAccess(): Promise<LibraryAccess> {
 }
 
 /**
+ * Whether VINTAGE has never asked for the library, and still may: `none`
+ * to libraryAccess, but with nothing yet to turn on in iPhone Settings,
+ * where iOS gives VINTAGE's page a Photos row only once the app has
+ * asked. Only read, like libraryAccess; the Memory Room is where it asks.
+ */
+export async function libraryNeverAsked(): Promise<boolean> {
+  if (!available()) return false;
+  try {
+    const permission = await MediaLibrary.getPermissionsAsync(false, ["photo"]);
+    return permission.status === "undetermined" && permission.canAskAgain;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * iOS's own sheet for choosing more photographs to share with VINTAGE.
  * It says nothing when the member is done; the library's change event
  * does (`watchLibrary`). False where there is no such sheet.

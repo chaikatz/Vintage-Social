@@ -89,7 +89,8 @@
 -- trigger would make every new report fail once the columns are dropped,
 -- a block's included. Then, while any app from 1.2 on is in use, the
 -- records only, because 1.2's Reports reads removal_requests and
--- remove_by for every tab and, with either gone, shows no report at all:
+-- remove_by for every tab (with either gone it reads each tab as 1.1 did
+-- and shows nothing due, and asks for them again every ten minutes):
 --   delete from public.reports where target_type = 'removal';
 --   update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;
 --   delete from public.removal_requests;

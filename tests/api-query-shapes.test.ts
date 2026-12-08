@@ -36,6 +36,12 @@ const h = vi.hoisted(() => ({
   /** How claim_push_token (0036) answers, and what it was sent. */
   claimToken: "there" as "there" | "missing",
   claims: [] as Record<string, unknown>[],
+  /**
+   * The reports table as 0046 leaves it ("there"), as before 0046 or after
+   * its Full rollback, with no link to removal_requests and no remove_by
+   * ("missing"), or failing outright ("broken").
+   */
+  removals: "there" as "there" | "missing" | "broken",
 }));
 
 vi.mock("@/lib/env", () => ({
@@ -253,6 +259,18 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   h.inFlight--;
   // The ceiling the gateway sets on a request line.
   if (url.href.length > 8192) return new Response("URI Too Long", { status: 414 });
+  if (url.pathname === "/rest/v1/reports" && h.removals !== "there") {
+    const fail = (status: number, code: string, message: string) =>
+      new Response(JSON.stringify({ code, message, details: null, hint: null }), { status, headers: { "Content-Type": "application/json" } });
+    if (h.removals === "broken") return fail(500, "57014", "canceling statement due to statement timeout");
+    // PostgREST finds an embed's relationship before it runs anything; then Postgres meets the column.
+    if ((url.searchParams.get("select") ?? "").includes("removal_requests")) {
+      return fail(400, "PGRST200", "Could not find a relationship between 'reports' and 'removal_requests' in the schema cache");
+    }
+    if (url.searchParams.has("remove_by") || (url.searchParams.get("order") ?? "").includes("remove_by")) {
+      return fail(400, "42703", "column reports.remove_by does not exist");
+    }
+  }
   if (url.pathname === "/rest/v1/rpc/feed_page") return feedPage(url, JSON.parse(String(init?.body ?? "{}")));
   if (url.pathname === "/rest/v1/rpc/unread_message_counts") return unreadMessageCounts();
   if (url.pathname === "/rest/v1/rpc/claim_push_token") {
@@ -371,6 +389,7 @@ beforeEach(() => {
   h.unreadCounts = "there";
   h.claimToken = "there";
   h.claims = [];
+  h.removals = "there";
   forgetRpcMissing();
   (posts as { forgetFeedPageMissing?: () => void }).forgetFeedPageMissing?.();
   // Optional so an older messages.ts (a mutation check) still loads.
@@ -1469,6 +1488,55 @@ describe("the admin's queues", () => {
     const fromForm = h.tables.reports[87];
     expect(fromForm.status === "open" && truth.slice(0, 20).includes(String(fromForm.id))).toBe(true);
     expect(due.find((r) => r.id === fromForm.id)!.removal_request).toMatchObject({ reference: "R-00000007" });
+  });
+
+  /** What a report was read with before 0046: no removal request. */
+  const LEGACY_REPORT_SELECT = REPORT_SELECT.slice(0, REPORT_SELECT.indexOf(",removal_request:"));
+
+  it("with no removal requests in the database (before 0046, or after its Full rollback) every tab reads as 1.1 did and nothing is due", async () => {
+    queue(12);
+    h.removals = "missing";
+    const open = await moderation.fetchReports("open");
+    expect(open.map((r) => r.id)).toEqual(
+      h.tables.reports
+        .filter((r) => r.status === "open")
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)))
+        .map((r) => r.id),
+    );
+    // Asked once as 1.2 asks, then once as 1.1 did, with what 1.1 read each report with.
+    expect(h.requests.map((r) => r.url.searchParams.get("select"))).toEqual([REPORT_SELECT, LEGACY_REPORT_SELECT]);
+    expect(h.requests[1].url.searchParams.get("order")).toBe("created_at.asc,id.asc");
+    expect(open.find((r) => r.target_type === "comment")!.comment).toMatchObject({ body: "what was said", author: { username: "me" } });
+    expect(open.find((r) => r.target_type === "profile")!.member).toMatchObject({ username: "me" });
+
+    // Found missing: the other tabs, and Due, do not ask for it again a while.
+    h.requests.length = 0;
+    const resolved = await moderation.fetchReports("resolved");
+    expect(resolved.length).toBe(h.tables.reports.filter((r) => r.status === "resolved").length);
+    expect(h.requests.map((r) => r.url.searchParams.get("select"))).toEqual([LEGACY_REPORT_SELECT]);
+    expect(await moderation.fetchDueReports()).toEqual([]);
+    expect(h.requests.length).toBe(1);
+
+    // Looked for again later, Due finds nothing and fails nothing.
+    forgetRpcMissing();
+    h.requests.length = 0;
+    expect(await moderation.fetchDueReports()).toEqual([]);
+    expect(h.requests.length).toBe(1);
+
+    // Once 0046 is there, the next look reads it.
+    forgetRpcMissing();
+    h.removals = "there";
+    h.requests.length = 0;
+    await moderation.fetchReports("open");
+    expect(h.requests.map((r) => r.url.searchParams.get("select"))).toEqual([REPORT_SELECT]);
+  });
+
+  it("a report read that fails for any other reason still says so", async () => {
+    queue(12);
+    h.removals = "broken";
+    await expect(moderation.fetchReports("open")).rejects.toMatchObject({ code: "57014" });
+    await expect(moderation.fetchDueReports()).rejects.toMatchObject({ code: "57014" });
+    expect(h.requests.length).toBe(2);
   });
 
   it("applications waiting come fifty at a time, oldest first", async () => {

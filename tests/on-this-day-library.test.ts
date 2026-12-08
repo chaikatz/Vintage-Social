@@ -144,6 +144,7 @@ import {
   chooseMorePhotos,
   dayRows,
   libraryAccess,
+  libraryNeverAsked,
   oldestPhotoTime,
   openLibrarySettings,
   photoLabel,
@@ -405,6 +406,28 @@ describe("how much of the library VINTAGE may see", () => {
   it("only reads it, never asks", async () => {
     phone.permission = { granted: false, status: "undetermined", canAskAgain: true };
     await libraryAccess();
+    expect(phone.asked).toBe(0);
+  });
+
+  it("tells never asked, when iPhone Settings has nothing to turn on yet, from turned down", async () => {
+    phone.permission = { granted: false, status: "undetermined", canAskAgain: true };
+    expect(await libraryAccess()).toBe("none");
+    expect(await libraryNeverAsked()).toBe(true);
+    phone.permission = { granted: false, status: "denied", canAskAgain: false, accessPrivileges: "none" };
+    expect(await libraryAccess()).toBe("none");
+    expect(await libraryNeverAsked()).toBe(false);
+    // Not to be asked again (a restriction on the phone, say): Settings is the only way.
+    phone.permission = { granted: false, status: "undetermined", canAskAgain: false };
+    expect(await libraryNeverAsked()).toBe(false);
+    phone.permission = { granted: true, status: "granted", canAskAgain: true, accessPrivileges: "limited" };
+    expect(await libraryNeverAsked()).toBe(false);
+    phone.permission = { granted: true, status: "granted", canAskAgain: true, accessPrivileges: "all" };
+    expect(await libraryNeverAsked()).toBe(false);
+    phone.permissionFails = true;
+    expect(await libraryNeverAsked()).toBe(false);
+    phone.permissionFails = false;
+    phone.os = "web";
+    expect(await libraryNeverAsked()).toBe(false);
     expect(phone.asked).toBe(0);
   });
 

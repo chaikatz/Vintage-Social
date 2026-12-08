@@ -44,9 +44,12 @@ const lastUp = new Map<string, boolean>();
  * offer that starts is written down as it starts, so it stays up for the
  * rest of the day and counts once, wherever else it is shown. `wanted`
  * false reads nothing and starts nothing: a screen with something more
- * pressing to show keeps the offer for another day.
+ * pressing to show keeps the offer for another day. `mayStart` false, for
+ * a screen kept mounted out of view, still shows an offer already up
+ * today but starts none: one started unseen would spend one of the three.
+ * Looked at again when it turns true.
  */
-export function useNoticeOffer(userId: string, wanted = true): boolean {
+export function useNoticeOffer(userId: string, wanted = true, mayStart = true): boolean {
   const [up, setUp] = useState(() => wanted && lastUp.get(userId) === true);
   useEffect(() => {
     if (!userId || !wanted) {
@@ -60,6 +63,12 @@ export function useNoticeOffer(userId: string, wanted = true): boolean {
         const today = localDay(new Date());
         const rec = readNoticeAsk(userId);
         const state = offerState(rec, status, canAskAgain, today);
+        if (state === "start" && !mayStart) {
+          // Out of view: nothing started, nothing written, nothing drawn.
+          lastUp.set(userId, false);
+          setUp(false);
+          return;
+        }
         if (state === "start") writeNoticeAsk(userId, recordOffer(rec, today));
         lastUp.set(userId, state !== "none");
         setUp(state !== "none");
@@ -73,7 +82,7 @@ export function useNoticeOffer(userId: string, wanted = true): boolean {
       stopAsked();
       stopReturn();
     };
-  }, [userId, wanted]);
+  }, [userId, wanted, mayStart]);
   return up;
 }
 

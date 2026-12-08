@@ -113,8 +113,12 @@ describe("an alert about something that did not happen", () => {
       /const growthLine =\s*growth\.data === null\s*\? "Growth needs migration 0049"\s*: growth\.data\?\.actives\.week === null\s*\? "Fewer than 5 active this week"\s*: countLine\(\{ data: growth\.data\?\.actives\.week \?\? undefined, isError: growth\.isError \}, \(n\) => `\$\{n\} active this week`\);/,
     );
     // The default allowance is suggested only once it is read: production's is 10, and a 5 was offered for it.
-    expect(src).toContain('defaultQuota.data != null ? String(defaultQuota.data) : "…",');
+    expect(src).toContain("defaultQuota.data != null ? String(defaultQuota.data) : undefined,");
     expect(src).not.toMatch(/defaultQuota\.data \?\? \d/);
+    // Until then the field opens empty: iOS puts the default in the field, and "…" typed after was "…10".
+    const prompt = src.slice(src.indexOf("const promptDefault = () =>"), src.indexOf("if (profileLoaded && !isAdmin)"));
+    expect(prompt).not.toMatch(/: "[^"]*",\s*\);/);
+    expect(prompt).not.toContain('"…"');
     expect(src).toMatch(
       /function countLine\([\s\S]*?\): string \{\s*if \(count\.data != null\) return say\(count\.data\);\s*return count\.isError \? "Couldn’t count them just now" : "\\u00a0";\s*\}/,
     );

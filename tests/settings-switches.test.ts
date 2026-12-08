@@ -144,7 +144,8 @@ describe("the Settings screen", () => {
     expect(settings).toMatch(/const prefsKnown = prefsQuery\.data != null;/);
     expect(settings).toMatch(/if \(!userId \|\| !prefsKnown\) return;\s*const next = \{ \.\.\.prefs, \[key\]: on \};/);
     expect(settings).toMatch(/onValueChange=\{togglePref\(key\)\}\s*disabled=\{!prefsKnown\}/);
-    expect(settings).toMatch(/prefsQuery\.isError && !prefsKnown \? \(\s*<Pressable onPress=\{\(\) => prefsQuery\.refetch\(\)\}/);
+    // The retry is 44 points tall, as the links under it are.
+    expect(settings).toMatch(/prefsQuery\.isError && !prefsKnown \? \(\s*<Pressable\s+style=\{styles\.linkHit\}\s+onPress=\{\(\) => prefsQuery\.refetch\(\)\}/);
   });
 
   it("names every switch for VoiceOver", () => {

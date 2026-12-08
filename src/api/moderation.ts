@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { isDemoMode } from "@/lib/env";
 import * as demo from "@/demo/store";
 import { demoKeysetPage, pageAfter, type Cursor } from "./keyset";
+import { noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
 import type {
   ApplicationRow,
   ApplicationStatus,
@@ -161,11 +162,28 @@ export interface ReportWithRefs extends ReportRow {
  * its words, the photograph it is on and who wrote it; for a reported
  * member their name; for a removal request the request as it was sent.
  */
-const REPORT_SELECT =
+const LEGACY_REPORT_SELECT =
   "*, reporter:profiles!reports_reporter_id_fkey(id, username)" +
   ", comment:comments!reports_comment_id_fkey(id, body, post_id, removed_at, author:profiles!comments_author_id_fkey(id, username))" +
-  ", member:profiles!reports_profile_id_fkey(id, username)" +
+  ", member:profiles!reports_profile_id_fkey(id, username)";
+
+const REPORT_SELECT =
+  LEGACY_REPORT_SELECT +
   ", removal_request:removal_requests!reports_removal_request_id_fkey(id, reference, kind, received_at, remove_by, email, name, acting_for, relationship, locations, description, work, suspect)";
+
+/**
+ * Removal requests and deadlines (0046) are not in every database the app
+ * meets: not before 0046 is applied, nor after its Full rollback. There
+ * PostgREST answers the request's link with "no such relationship"
+ * (PGRST200) and a filter on remove_by with "no such column" (42703). The
+ * queue is then read as it was before 0046, nothing is due, and for a
+ * while (RPC_RECHECK_MS) neither is asked for again.
+ */
+const REMOVALS = "reports.removal_request";
+
+function removalsMissing(error: { code?: unknown } | null | undefined): boolean {
+  return error?.code === "PGRST200" || error?.code === "42703";
+}
 
 /**
  * Admin: reports, a page at a time. With each, the reporter's name, and
@@ -179,11 +197,16 @@ export async function fetchReports(status: ReportStatus, after: AdminCursor | nu
   if (isDemoMode()) return demoPageOf(demo.demoFetchReports(status), status, after);
 
   const ascending = OLDEST_FIRST.has(status);
-  const query = supabase.from("reports").select(REPORT_SELECT).eq("status", status);
-  const { data, error } = await pageAfter(query, "created_at", "id", after, ascending)
-    .order("created_at", { ascending })
-    .order("id", { ascending })
-    .limit(ADMIN_PAGE_SIZE);
+  const page = (select: string) =>
+    pageAfter(supabase.from("reports").select(select).eq("status", status), "created_at", "id", after, ascending)
+      .order("created_at", { ascending })
+      .order("id", { ascending })
+      .limit(ADMIN_PAGE_SIZE);
+  let { data, error } = await page(rpcKnownMissing(REMOVALS) ? LEGACY_REPORT_SELECT : REPORT_SELECT);
+  if (error && removalsMissing(error)) {
+    noteRpcMissing(REMOVALS);
+    ({ data, error } = await page(LEGACY_REPORT_SELECT));
+  }
   if (error) throw error;
   return (data ?? []) as unknown as ReportWithRefs[];
 }
@@ -197,6 +220,8 @@ export async function fetchReports(status: ReportStatus, after: AdminCursor | nu
  */
 export async function fetchDueReports(): Promise<ReportWithRefs[]> {
   if (isDemoMode()) return demo.demoFetchReports("open").filter((r) => r.remove_by);
+  // No deadlines in this database (before 0046, or after its Full rollback): nothing is due.
+  if (rpcKnownMissing(REMOVALS)) return [];
 
   const { data, error } = await supabase
     .from("reports")
@@ -205,6 +230,10 @@ export async function fetchDueReports(): Promise<ReportWithRefs[]> {
     .not("remove_by", "is", null)
     .order("remove_by", { ascending: true })
     .limit(20);
+  if (error && removalsMissing(error)) {
+    noteRpcMissing(REMOVALS);
+    return [];
+  }
   if (error) throw error;
   return (data ?? []) as unknown as ReportWithRefs[];
 }

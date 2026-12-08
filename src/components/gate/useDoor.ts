@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { enterApp, useSession } from "@/providers/SessionProvider";
-import { cardOpenIn, shouldGoIn } from "./door";
+import { backFromDoor, cardOpenIn, linkTappedBy, shouldGoIn } from "./door";
 
 /**
  * Sends a signed-in visitor through the door, once (see `shouldGoIn`).
@@ -47,4 +47,30 @@ export function useBackToTheCard(code: string): boolean {
     }, [open, code, router]),
   );
   return open;
+}
+
+/**
+ * For the route a tapped invitation opens: a member already let in has no
+ * use for the card, which takes anyone signed in through the door at once
+ * (useDoorClosesBehind, enterApp), closing every screen they had open and
+ * leaving them on Home without ever showing the invitation. From 1.2 an
+ * invitation's web address opens the app, so a member checking their own
+ * link in Messages, or tapping one a friend sent, lands here. They go back
+ * to where they were instead, or to Home when the link opened the app
+ * (backFromDoor), once. True while that is decided or done, and the route
+ * draws nothing: until the session and a signed-in profile are read, who
+ * tapped is not known. False for a visitor or someone waiting, who are
+ * taken to the card as before.
+ */
+export function useMemberStaysPut(): boolean {
+  const { session, profile, profileLoaded } = useSession();
+  const router = useRouter();
+  const who = linkTappedBy(session, profileLoaded, profile?.status);
+  const gone = useRef(false);
+  useEffect(() => {
+    if (who !== "member" || gone.current) return;
+    gone.current = true;
+    backFromDoor(router);
+  }, [who, router]);
+  return who !== "visitor";
 }

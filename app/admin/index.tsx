@@ -76,8 +76,10 @@ export default function AdminHome() {
         }
         setDefault.mutate(n);
       },
-      // Not read yet: nothing to suggest. Production's default is 10; a 5 written in here was taken for it.
-      defaultQuota.data != null ? String(defaultQuota.data) : "…",
+      // Not read yet: nothing to suggest, and the field opens empty (iOS puts this default in the
+      // field, so a placeholder would be sent with what is typed). Production's default is 10; a 5
+      // written in here was taken for it.
+      defaultQuota.data != null ? String(defaultQuota.data) : undefined,
     );
 
   if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
