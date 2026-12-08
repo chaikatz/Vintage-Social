@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   failApplicationInsert: 0,
   failRedeem: 0,
   redeemed: [] as string[],
+  failAttest: 0,
+  attested: [] as string[],
   calls: [] as string[],
   taken: new Set<string>(),
 }));
@@ -76,6 +78,14 @@ vi.mock("@/lib/supabase", () => {
       rpc: async (fn: string, args: Row) => {
         h.calls.push(`rpc ${fn}`);
         if (fn === "username_available") return { data: !h.profiles.some((p) => p.username === args.p_username), error: null };
+        if (fn === "attest_adult") {
+          if (h.failAttest > 0) {
+            h.failAttest--;
+            return { data: null, error: { message: "Network request failed" } };
+          }
+          h.attested.push(`${h.session?.user.id} ${args.p_via}`);
+          return { data: null, error: null };
+        }
         if (fn === "redeem_invite_link") {
           if (h.failRedeem > 0) {
             h.failRedeem--;
@@ -123,6 +133,7 @@ const { submitApplication, joinWithInvite, checkUsernameAvailable, ACCOUNT_EXIST
 const application = {
   email: "Ada@Example.test",
   password: "correct horse",
+  adult: true as const,
   fullName: "Ada",
   desiredUsername: "ada.l",
   avatarUri: "file:///portrait.jpg",
@@ -142,6 +153,8 @@ beforeEach(() => {
   h.failApplicationInsert = 0;
   h.failRedeem = 0;
   h.redeemed = [];
+  h.failAttest = 0;
+  h.attested = [];
   h.calls = [];
 });
 
@@ -243,7 +256,7 @@ describe("after a first try whose answer never came back (nobody signed in)", ()
   it("the invitation's retry, signed out, finds the name its own and takes up the invitation with that account", async () => {
     made();
     expect(await checkUsernameAvailable("ada.l", { email: application.email, password: application.password })).toBe(true);
-    await joinWithInvite({ email: application.email, password: application.password, fullName: "Ada", desiredUsername: "ada.l", code: "bo-k" });
+    await joinWithInvite({ email: application.email, password: application.password, adult: true, fullName: "Ada", desiredUsername: "ada.l", code: "bo-k" });
     expect(h.accounts).toHaveLength(1);
     expect(h.redeemed).toEqual(["u1"]);
   });
@@ -312,7 +325,7 @@ describe("an email whose account is past the door", () => {
 });
 
 describe("joining by invitation, after a try that failed part-way", () => {
-  const invite = { email: "bo@example.test", password: "hunter22", fullName: "Bo", desiredUsername: "bo", code: "ada-l" };
+  const invite = { email: "bo@example.test", password: "hunter22", adult: true as const, fullName: "Bo", desiredUsername: "bo", code: "ada-l" };
 
   it("carries on with the account the first try made, and takes up the invitation once", async () => {
     h.failRedeem = 1;
@@ -328,5 +341,46 @@ describe("joining by invitation, after a try that failed part-way", () => {
     await joinWithInvite(invite);
     expect(h.redeemed).toEqual(["u1", "u1"]);
     expect(h.accounts.length).toBe(1);
+  });
+});
+
+/**
+ * 18 or over, as the box on the form says it: recorded against the account
+ * (attest_adult, with the server's time) as soon as there is one, before
+ * anything else is done with it. A word that did not reach the database
+ * stops the flow, and the next try carries on with the same account.
+ */
+describe("the word that the member is 18 or over", () => {
+  it("is recorded for an application, right after the account is made, before the application is filed", async () => {
+    await submitApplication(application);
+    expect(h.attested).toEqual(["u1 apply"]);
+    expect(h.calls.indexOf("rpc attest_adult")).toBeGreaterThan(h.calls.indexOf("signUp"));
+    expect(h.calls.indexOf("rpc attest_adult")).toBeLessThan(h.calls.indexOf("insert applications"));
+  });
+
+  it("is recorded for an invitation, before the invitation is taken up", async () => {
+    await joinWithInvite({ email: "bo@example.test", password: "hunter22", adult: true, fullName: "Bo", desiredUsername: "bo", code: "ada-l" });
+    expect(h.attested).toEqual(["u1 invite"]);
+    expect(h.calls.indexOf("rpc attest_adult")).toBeGreaterThan(h.calls.indexOf("signUp"));
+    expect(h.calls.indexOf("rpc attest_adult")).toBeLessThan(h.calls.indexOf("rpc redeem_invite_link"));
+  });
+
+  it("stops the flow when it does not arrive, and the next try says it again on the same account", async () => {
+    h.failAttest = 1;
+    await expect(submitApplication(application)).rejects.toBeTruthy();
+    expect(h.applications).toHaveLength(0);
+    await submitApplication(application);
+    expect(h.accounts).toHaveLength(1);
+    expect(h.applications).toHaveLength(1);
+    expect(h.attested).toEqual(["u1 apply"]);
+
+    h.failAttest = 1;
+    const bo = { email: "bo@example.test", password: "hunter22", adult: true as const, fullName: "Bo", desiredUsername: "bo", code: "ada-l" };
+    await expect(joinWithInvite(bo)).rejects.toBeTruthy();
+    expect(h.redeemed).toEqual([]);
+    await joinWithInvite(bo);
+    expect(h.accounts).toHaveLength(2);
+    expect(h.redeemed).toEqual(["u2"]);
+    expect(h.attested).toEqual(["u1 apply", "u2 invite"]);
   });
 });

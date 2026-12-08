@@ -31,6 +31,37 @@ export function invitationCarried(arrivedWith: string, joinTried: boolean): stri
   return slug && !describeSlugProblem(slug) ? slug : undefined;
 }
 
+/**
+ * A second invitation tapped while the card is open (a newer link, from
+ * the same member or another): its code goes into the field if the field
+ * is empty or still holds what the last link brought, and either way it
+ * becomes the invitation the card arrived with, so the door carries it
+ * (invitationCarried) and it is asked about at once. A code the visitor
+ * typed is theirs and stays. Null when there is nothing to change: no new
+ * link, the same one again, or none the database could take.
+ */
+export function arrivalUpdate(
+  current: { code: string; arrivedWith: string },
+  incoming: string | undefined,
+): { code: string; arrivedWith: string } | null {
+  const next = slugFromInput(incoming ?? "");
+  if (!next || describeSlugProblem(next)) return null;
+  if (next === slugFromInput(current.arrivedWith)) return null;
+  const untouched = !current.code.trim() || current.code === current.arrivedWith;
+  return { code: untouched ? next : current.code, arrivedWith: next };
+}
+
+/**
+ * The code an invitation's web address carries to the card
+ * (app/i/[slug].tsx): in lower case, as the database keeps it, or nothing
+ * when it is not one the database could take, so the card opens on its
+ * welcome rather than on a refusal of an address mangled in a message.
+ */
+export function linkedCode(slug: string | string[] | undefined): string {
+  const code = (typeof slug === "string" ? slug : "").trim().toLowerCase();
+  return code && !describeSlugProblem(code) ? code : "";
+}
+
 /** What the back mark needs of the router. */
 export interface DoorRouter {
   canGoBack(): boolean;

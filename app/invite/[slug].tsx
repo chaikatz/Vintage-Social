@@ -7,8 +7,9 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 
 /**
- * vintage://invite/<slug> — and, once the domain is live,
- * https://<domain>/i/<slug> through a universal link.
+ * vintage://invite/<slug>, the app's own scheme. The web address,
+ * https://vintagesocial.app/i/<slug>, opens the app by a universal link
+ * from 1.2 and has its own route (app/i/[slug].tsx), which lands the same.
  *
  * A tapped invitation should land on the card with the suffix already in
  * it, not on a form asking the reader to type something they were just

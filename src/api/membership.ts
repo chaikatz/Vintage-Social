@@ -5,6 +5,7 @@ import { prepareAvatar, uploadFile } from "./media";
 import { normalizeUsername } from "@/utils/validation";
 import type { ApplicationRow } from "@/types/db";
 import { asRedeemResult, describeRedeem, type RedeemResult } from "@/utils/invitationReasons";
+import { attestAdult } from "@/api/age";
 
 /**
  * Membership flows. New accounts are created in `applied` status by a
@@ -15,6 +16,8 @@ import { asRedeemResult, describeRedeem, type RedeemResult } from "@/utils/invit
 export interface ApplicationInput {
   email: string;
   password: string;
+  /** The box ticked on the form: the applicant said they are 18 or over. */
+  adult: true;
   fullName: string;
   desiredUsername: string;
   avatarUri: string | null;
@@ -143,6 +146,10 @@ export async function submitApplication(input: ApplicationInput): Promise<void> 
   }
 
   const user = await signUpOrResume(input.email, input.password, input.desiredUsername, input.fullName);
+  // What the applicant said on the form, recorded against the account with
+  // the server's time (attest_adult). A failure stops here; the next try
+  // carries on with this account and says it again.
+  await attestAdult("apply");
 
   // Only an account still at the door ("applied") has a sign-up to finish.
   // Any other the email and password open is already known: a member let
@@ -192,6 +199,8 @@ export async function submitApplication(input: ApplicationInput): Promise<void> 
 export interface InviteSignupInput {
   email: string;
   password: string;
+  /** The box ticked on the card: the new member said they are 18 or over. */
+  adult: true;
   fullName: string;
   desiredUsername: string;
   code: string;
@@ -226,6 +235,10 @@ export async function joinWithInvite(input: InviteSignupInput): Promise<void> {
   // it carries on with that account. Taking up an invitation again with an
   // account already in is answered as done, and nothing is spent twice.
   await signUpOrResume(input.email, input.password, input.desiredUsername, input.fullName);
+  // What the new member said on the card, recorded before the invitation
+  // is taken up. A failure stops here; the next try carries on with this
+  // account and says it again.
+  await attestAdult("invite");
   const result = await redeemInviteLink(input.code);
   const problem = describeRedeem(result);
   if (problem) {

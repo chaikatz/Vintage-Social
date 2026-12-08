@@ -13,6 +13,8 @@ import { StatusBar } from "expo-status-bar";
 import Feather from "@expo/vector-icons/Feather";
 import { GateField } from "@/components/gate/GateField";
 import { GateButton } from "@/components/gate/GateButton";
+import { GateCheck } from "@/components/gate/GateCheck";
+import { PasteInvitation } from "@/components/gate/PasteInvitation";
 import { MarkStage } from "@/components/MarkStage";
 import { Wordmark } from "@/components/Wordmark";
 import { NamedWords } from "@/components/MemberText";
@@ -26,7 +28,7 @@ import { checkUsernameAvailable, fetchInviteOwner, joinWithInvite } from "@/api/
 import { errorMessage } from "@/utils/errorMessage";
 import { describeSlugProblem, slugFromInput } from "@/utils/inviteLink";
 import { useSession } from "@/providers/SessionProvider";
-import { backFromDoor, invitationCarried } from "@/components/gate/door";
+import { arrivalUpdate, backFromDoor, invitationCarried } from "@/components/gate/door";
 import { useDoorClosesBehind } from "@/components/gate/useDoor";
 
 // A page at the door that breaks breaks only itself, not the whole app.
@@ -53,9 +55,10 @@ export default function Invite() {
   const { refreshProfile } = useSession();
   // A tapped invitation arrives with its suffix already in the route, so
   // the field is filled in and the page can say who sent it before anyone
-  // types anything. Pasted or typed by hand still works.
+  // types anything. Pasted or typed by hand still works. A newer link
+  // tapped while the card is open moves it on (arrivalUpdate, below).
   const params = useLocalSearchParams<{ slug?: string }>();
-  const [arrivedWith] = useState(params.slug ?? "");
+  const [arrivedWith, setArrivedWith] = useState(params.slug ?? "");
   const [code, setCode] = useState(arrivedWith);
   const [inviter, setInviter] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -65,6 +68,8 @@ export default function Invite() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Said, not assumed: VINTAGE is for people aged 18 and over.
+  const [adult, setAdult] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [busy, setBusy] = useState(false);
   // Whether Accept has been pressed here (see invitationCarried).
@@ -74,6 +79,23 @@ export default function Invite() {
   // for a member who opened a link, to the app; for someone waiting who
   // opened one, to the waiting room with the invitation (see door.ts).
   const goIn = useDoorClosesBehind(busy, invitationCarried(arrivedWith, tried));
+
+  // A second invitation tapped while the card is open (the app was already
+  // on it): the route's suffix changes under the same card. It was ignored,
+  // and the card went on asking about the first. Now its code fills the
+  // field, unless the visitor has typed one of their own, and it becomes
+  // the invitation the card arrived with: asked about at once, and carried
+  // through the door.
+  useEffect(() => {
+    const next = arrivalUpdate({ code, arrivedWith }, params.slug);
+    if (!next) return;
+    if (next.code !== code) {
+      setCode(next.code);
+      setErrors((e) => ({ ...e, code: null }));
+    }
+    setArrivedWith(next.arrivedWith);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a new link only, against the field as it stands
+  }, [params.slug]);
 
   // Ask who is behind the link as soon as there is one worth asking about.
   // This is the whole emotional payload of an invitation, and it should not
@@ -113,12 +135,24 @@ export default function Invite() {
   }, [code, arrivedWith]);
 
   const submit = async () => {
+    // An invitation the card already knows will be refused makes no
+    // account: the database would refuse it only after the account was
+    // made, and leave the new account waiting with nothing to wait for.
     const next: Record<string, string | null> = {
-      code: describeSlugProblem(slugFromInput(code)) ?? (code.trim() ? null : "Enter your invitation."),
+      code:
+        describeSlugProblem(slugFromInput(code)) ??
+        (!code.trim()
+          ? "Enter your invitation."
+          : unknown
+            ? "That invitation isn’t one we know."
+            : closed
+              ? "Every invitation behind this link has been taken up."
+              : null),
       username: validateUsername(username),
       email: validateEmail(email),
       password: validatePassword(password),
       fullName: fullName.trim() ? null : "Please tell us your name.",
+      adult: adult ? null : "Please confirm you are 18 or over.",
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -137,6 +171,7 @@ export default function Invite() {
       await joinWithInvite({
         email,
         password,
+        adult: true,
         fullName,
         desiredUsername: username,
         code: slugFromInput(code),
@@ -211,12 +246,24 @@ export default function Invite() {
               placeholder="the link or its ending"
               mono
             />
+            {/* iOS only: an invitation copied in Safari before the app was
+                installed, pasted with one tap while the field is empty. */}
+            <PasteInvitation
+              empty={!code.trim()}
+              onCode={(pasted) => {
+                setCode(pasted);
+                setErrors((e) => ({ ...e, code: null }));
+              }}
+              onRefused={(why) => setErrors((e) => ({ ...e, code: why }))}
+            />
             <GateField
               label="Name"
               value={fullName}
               onChangeText={setFullName}
               error={errors.fullName}
               autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
             />
             <GateField
               label="Username"
@@ -225,6 +272,7 @@ export default function Invite() {
               error={errors.username}
               autoCapitalize="none"
               autoCorrect={false}
+              autoComplete="off"
             />
             <GateField
               label="Email"
@@ -232,6 +280,8 @@ export default function Invite() {
               onChangeText={setEmail}
               error={errors.email}
               autoCapitalize="none"
+              autoComplete="email"
+              textContentType="username"
               keyboardType="email-address"
             />
             <GateField
@@ -240,7 +290,11 @@ export default function Invite() {
               onChangeText={setPassword}
               error={errors.password}
               secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              passwordRules="minlength: 8;"
             />
+            <GateCheck checked={adult} onChange={setAdult} label="I am 18 or over." error={errors.adult} />
           </View>
 
           <GateButton title="Accept the invitation" variant="quiet" onPress={submit} loading={busy} style={styles.accept} />

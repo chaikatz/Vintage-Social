@@ -11,10 +11,11 @@ import { Redirect, Stack, usePathname } from "expo-router";
  * pages among them (App Review Guideline 2.1).
  *
  * One unknown address is known after all: /i/<code>, the web address of
- * an invitation (inviteUrl). Universal links are not in 1.0, but once the
- * domain opens the app, such a link arrives here; it goes to the
- * invitation with its code, as vintage://invite/<code> does, rather than
- * home with the code lost.
+ * an invitation (inviteUrl). From 1.2 the domain opens the app (its
+ * associated domains, app.json) and /i/<code> has its own route
+ * (app/i/[slug].tsx). This stays as the fallback: such an address that
+ * arrives here anyway still goes to the invitation with its code, as
+ * vintage://invite/<code> does, rather than home with the code lost.
  */
 export default function NotFound() {
   const pathname = usePathname();
