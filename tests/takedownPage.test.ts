@@ -152,6 +152,16 @@ describe("the removal form", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("points to NCMEC on every form, since a picture of a child can come in under any kind", async () => {
+    const sentence =
+      'If the person shown is under 18, also report it to the National Center for Missing &amp; Exploited Children at <a href="https://report.cybertip.org/">report.cybertip.org</a>.';
+    for (const kind of ["intimate", "copyright", "other"]) {
+      const { body } = await call("GET", { query: { kind } });
+      expect(body, kind).toContain(sentence);
+      expect(body.match(/https?:\/\/[^"<\s]+/g), kind).toEqual(["https://report.cybertip.org/"]);
+    }
+  });
+
   it("links the three forms to each other at the top", async () => {
     const { body } = await call("GET", { query: { kind: "copyright" } });
     expect(body).toContain('<a href="/takedown?kind=intimate">An intimate image</a>');

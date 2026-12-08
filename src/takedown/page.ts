@@ -174,16 +174,21 @@ const TITLE = "Ask us to remove something";
 
 const support = `<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`;
 
+/** Every form carries it: a picture of a child can come in under any kind. */
+const NCMEC = `  <p>If the person shown is under 18, also report it to the National Center for Missing &amp; Exploited Children at <a href="https://report.cybertip.org/">report.cybertip.org</a>.</p>`;
+
 /** What each kind's form says before its fields. */
 function about(kind: RemovalKind): string {
   if (kind === "intimate") {
     return `  <p>We remove an intimate image shared without consent as soon as we can, and no later than 48 hours after we receive a valid request, with the identical copies we know of. The member who posted it is told it was removed, never who asked.</p>
-  <p>If the person shown is under 18, also report it to the National Center for Missing &amp; Exploited Children at <a href="https://report.cybertip.org/">report.cybertip.org</a>.</p>`;
+${NCMEC}`;
   }
   if (kind === "copyright") {
-    return `  <p>For a photograph or other work of yours that is on VINTAGE without your permission. We remove what a valid notice identifies and tell the member who posted it, who may send a counter-notice.</p>`;
+    return `  <p>For a photograph or other work of yours that is on VINTAGE without your permission. We remove what a valid notice identifies and tell the member who posted it, who may send a counter-notice.</p>
+${NCMEC}`;
   }
-  return `  <p>For anything else on VINTAGE you believe should not be there, such as a photograph of you or something about you.</p>`;
+  return `  <p>For anything else on VINTAGE you believe should not be there, such as a photograph of you or something about you.</p>
+${NCMEC}`;
 }
 
 export interface FormPageInput {
