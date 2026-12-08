@@ -15,8 +15,10 @@ import { fromThreadOnScreen } from "./threadOnScreen";
 /**
  * The phone's side of notifications.
  *
- * Two jobs. First, once an approved member is signed in, ask the phone
- * for permission and a push token, and file the token under the member.
+ * Two jobs. First, once an approved member is signed in and the phone
+ * already lets the app send notices, file its push token under the
+ * member. The phone is asked only when the member has chosen to hear
+ * (askForNotices: an offer's Continue, Settings' link), never on arrival.
  * Second, when a notice is tapped, go where it points. While the app is
  * open in front, a notice is shown quietly — a banner, no sound — since
  * the thing it describes is usually already on screen in Activity.
@@ -51,16 +53,16 @@ function projectId(): string | undefined {
 }
 
 /**
- * Ask, once, and file the token. Returns the token, or null when the phone
- * cannot be reached — no permission, no device, no project.
+ * File the token, when the phone already lets the app send notices. It
+ * asks nothing: a member who has not said yes is not asked here, on
+ * arrival or ever (askForNotices asks, from the member's own tap).
+ * Returns the token, or null when the phone cannot be reached: no
+ * permission yet, no device, no project.
  */
 export async function registerForPush(userId: string): Promise<string | null> {
   if (!pushSupported()) return null;
   try {
-    let { status } = await Notifications.getPermissionsAsync();
-    if (status !== "granted") {
-      status = (await Notifications.requestPermissionsAsync()).status;
-    }
+    const { status } = await Notifications.getPermissionsAsync();
     if (status !== "granted") return null;
 
     const id = projectId();
@@ -192,9 +194,11 @@ export async function forgetPushTokensEverywhere(userId: string | null | undefin
 }
 
 /**
- * Register when an approved member is present, and again on each return
- * to the app until it has worked (pushRoute.ts). Kept with the tabs, so a
- * member who signs out and back in is filed afresh.
+ * File the token when an approved member is present, and again on each
+ * return to the app until it has worked (pushRoute.ts): a member who
+ * allowed notices in iPhone Settings meanwhile is filed on the way back.
+ * Nothing is asked. Kept with the tabs, so a member who signs out and
+ * back in is filed afresh.
  */
 export function usePushRegistration(userId: string | null | undefined, approved: boolean): void {
   const file = useRef<((userId: string) => void) | null>(null);

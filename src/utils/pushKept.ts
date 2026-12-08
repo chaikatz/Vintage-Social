@@ -89,11 +89,45 @@ export async function stopReceiving(filed: boolean): Promise<void> {
 }
 
 /**
- * The session has left this phone without a sign-out made on it (a
- * refresh token the server refused: a sign-out or a password change on
- * another device). There is no session to remove the row with, so if
- * this phone filed a token that sign-out did not take away, the phone
- * stops receiving.
+ * The identifiers of On this day's own notices, the ones this phone
+ * schedules for itself from the member's library (src/memories/
+ * dayNotices.ts): `vintage.day.` and the day. Nothing else is touched by
+ * what takes them back.
+ */
+export const DAY_NOTICE_PREFIX = "vintage.day.";
+
+/**
+ * Take back every On this day notice scheduled on this phone, and no
+ * other: when the member turns the switch off, when what they need is no
+ * longer there, and on every sign-out, so a phone left signed out, or
+ * handed to the next member, never says the last member's library is
+ * worth a look. Never throws: a notice that cannot be taken back now is
+ * taken back on the next run.
+ */
+export async function cancelDayNotices(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const request of scheduled) {
+      if (!request.identifier.startsWith(DAY_NOTICE_PREFIX)) continue;
+      try {
+        await Notifications.cancelScheduledNotificationAsync(request.identifier);
+      } catch {
+        // The next one is still worth taking back.
+      }
+    }
+  } catch {
+    // Nothing this phone can say about its notices now.
+  }
+}
+
+/**
+ * The session has left this phone: signed out on it, or without a
+ * sign-out made on it (a refresh token the server refused: a sign-out or
+ * a password change on another device). The member's On this day notices
+ * go first, whichever it was. Then, as there is no session to remove the
+ * token's row with, if this phone filed a token that sign-out did not
+ * take away, the phone stops receiving.
  *
  * Called by the auth listener made with the client (src/lib/supabase.ts),
  * not the session provider's: a refresh refused at launch says SIGNED_OUT
@@ -101,6 +135,7 @@ export async function stopReceiving(filed: boolean): Promise<void> {
  * provider has subscribed.
  */
 export async function pushAfterSignedOut(): Promise<void> {
+  await cancelDayNotices();
   currentToken = null;
   if (keptToken() == null) return;
   await stopReceiving(true);
