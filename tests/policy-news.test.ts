@@ -1,0 +1,94 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { LEGAL_UPDATED } from "@/legal/documents";
+import { legalDate, policyNewsDue } from "@/utils/legalDate";
+
+/**
+ * What is new in the Privacy Policy, said once on each phone to the
+ * members let in before it changed, as 1.1 said once that Where could
+ * suggest places (tests/place-suggestions.test.ts).
+ */
+
+describe("the date the documents were last changed", () => {
+  it("reads LEGAL_UPDATED's form by month name, as midnight UTC that day", () => {
+    expect(legalDate("December 4, 2026")?.toISOString()).toBe("2026-12-04T00:00:00.000Z");
+    expect(legalDate("January 31, 2027")?.toISOString()).toBe("2027-01-31T00:00:00.000Z");
+    expect(legalDate("february 29, 2028")?.toISOString()).toBe("2028-02-29T00:00:00.000Z");
+    expect(legalDate(" May 1,2027 ")?.toISOString()).toBe("2027-05-01T00:00:00.000Z");
+  });
+
+  it("reads the date the app ships with", () => {
+    const date = legalDate(LEGAL_UPDATED);
+    expect(date).not.toBeNull();
+    expect(date!.getUTCHours()).toBe(0);
+  });
+
+  it("reads nothing that is not that form, or not a day", () => {
+    for (const text of ["", "2026-12-04", "4 December 2026", "Decembre 4, 2026", "December 4 2026", "February 30, 2027", "February 29, 2027", "June 31, 2027", "December, 2026"]) {
+      expect(legalDate(text), text).toBeNull();
+    }
+  });
+
+  it("is never left to Date.parse, which Hermes does not trust with that form", () => {
+    const src = readFileSync(path.resolve(import.meta.dirname, "..", "src/utils/legalDate.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(src).not.toMatch(/Date\.parse|new Date\(text\)|new Date\(updated\)/);
+  });
+});
+
+describe("whether the card is due", () => {
+  const updated = "December 4, 2026";
+
+  it("is due to a member let in before the change, until it is seen on this phone", () => {
+    expect(policyNewsDue({ approvedAt: "2026-11-02T10:00:00+00:00", seen: false, updated })).toBe(true);
+    expect(policyNewsDue({ approvedAt: "2026-12-03T23:59:59.999+00:00", seen: false, updated })).toBe(true);
+    expect(policyNewsDue({ approvedAt: "2026-11-02T10:00:00+00:00", seen: true, updated })).toBe(false);
+  });
+
+  it("is not for a member let in since: they agreed to it as it is", () => {
+    expect(policyNewsDue({ approvedAt: "2026-12-04T00:00:00+00:00", seen: false, updated })).toBe(false);
+    expect(policyNewsDue({ approvedAt: "2027-01-10T12:00:00+00:00", seen: false, updated })).toBe(false);
+  });
+
+  it("tells nobody anything without a date of approval, or a date that reads", () => {
+    expect(policyNewsDue({ approvedAt: null, seen: false, updated })).toBe(false);
+    expect(policyNewsDue({ approvedAt: undefined, seen: false, updated })).toBe(false);
+    expect(policyNewsDue({ approvedAt: "soon", seen: false, updated })).toBe(false);
+    expect(policyNewsDue({ approvedAt: "2026-11-02T10:00:00+00:00", seen: false, updated: "4/12/2026" })).toBe(false);
+  });
+});
+
+const root = path.resolve(import.meta.dirname, "..");
+function code(file: string): string {
+  return readFileSync(path.join(root, file), "utf8")
+    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+describe("the card", () => {
+  const card = code("src/components/PolicyNews.tsx");
+
+  it("says the two things that are new, in these words", () => {
+    expect(card).toContain('eyebrow="PRIVACY POLICY"');
+    expect(card).toContain('title="Two things are new."');
+    expect(card).toContain(
+      'body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."',
+    );
+    expect(card).not.toMatch(/!["'`]|Darkroom/);
+  });
+
+  it("opens the policy with Read it, and either button puts it away for this publication", () => {
+    expect(card).toMatch(/title="Read it"[\s\S]*?onPress=\{\(\) => \{\s*router\.push\("\/legal\/privacy"\);\s*markPolicyNewsSeen\(\);\s*\}\}/);
+    expect(card).toMatch(/<CardButton title="Close" hint="Puts this away\." quiet onPress=\{markPolicyNewsSeen\} \/>/);
+    expect(card).toContain('const FILE = "policy-news.json";');
+    // Kept by the publication's date: the next one is news again.
+    expect(card).toMatch(/\[LEGAL_UPDATED\]: true/);
+    expect(card).toMatch(/readDiskCache\(FILE, KEY, seenDates\)\?\.\[LEGAL_UPDATED\] === true/);
+  });
+
+  it("is due by the member's date of approval against LEGAL_UPDATED", () => {
+    expect(card).toMatch(/return policyNewsDue\(\{ approvedAt, seen: wasSeen, updated: LEGAL_UPDATED \}\);/);
+    expect(code("app/(tabs)/index.tsx")).toMatch(/const policyDue = usePolicyNews\(profile\?\.approved_at\);/);
+  });
+});

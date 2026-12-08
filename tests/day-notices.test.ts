@@ -1,0 +1,419 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { QueryClient } from "@tanstack/react-query";
+import type { LibrarySource, TimeRange } from "@/darkroom/types";
+
+/**
+ * On this day from this iPhone: off unless the member turns it on, worked
+ * out on the phone from the library's counts alone, scheduled as the
+ * phone's own notices for the fortnight ahead, and taken back when it is
+ * turned off or the member signs out. A day the server's own memory would
+ * arrive on is left to it.
+ */
+
+interface Scheduled {
+  identifier: string;
+  content: { title?: string; body?: string | null; data?: Record<string, unknown>; sound?: unknown };
+  trigger: { type: string; date: Date } | null;
+}
+
+const h = vi.hoisted(() => ({
+  platform: { OS: "ios" },
+  demo: false,
+  disk: new Map<string, unknown>(),
+  permission: "granted" as string,
+  access: "all" as "none" | "limited" | "all",
+  source: null as unknown,
+  scheduled: [] as Scheduled[],
+  prefsRead: 0,
+}));
+
+vi.mock("react-native", () => ({
+  Platform: h.platform,
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+}));
+vi.mock("expo-device", () => ({ isDevice: true }));
+vi.mock("@/lib/env", () => ({ isDemoMode: () => h.demo }));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
+vi.mock("@/darkroom/source", () => ({ darkroomSource: () => h.source }));
+vi.mock("@/utils/library", () => ({ libraryAccess: async () => h.access }));
+vi.mock("@/api/notifications", () => ({
+  DEFAULT_PREFS: { likes: true, comments: true, follows: true, tags: true, messages: true, posts: true, memories: true },
+  fetchNotificationPrefs: async () => {
+    h.prefsRead += 1;
+    return { likes: true, comments: true, follows: true, tags: true, messages: true, posts: true, memories: true };
+  },
+}));
+vi.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  getPermissionsAsync: async () => ({ status: h.permission, canAskAgain: true }),
+  getAllScheduledNotificationsAsync: async () => h.scheduled.map((s) => ({ ...s })),
+  cancelScheduledNotificationAsync: async (identifier: string) => {
+    h.scheduled = h.scheduled.filter((s) => s.identifier !== identifier);
+  },
+  scheduleNotificationAsync: async (request: Scheduled) => {
+    h.scheduled = [...h.scheduled.filter((s) => s.identifier !== request.identifier), request];
+    return request.identifier;
+  },
+  unregisterForNotificationsAsync: async () => undefined,
+}));
+vi.mock("@/utils/diskCache", () => ({
+  readDiskCache: (file: string, _key: string, parse: (raw: unknown) => unknown) => {
+    const raw = h.disk.get(file);
+    return raw === undefined ? null : parse(JSON.parse(JSON.stringify(raw)));
+  },
+  writeDiskCache: (file: string, _key: string, value: unknown) => void h.disk.set(file, JSON.parse(JSON.stringify(value))),
+  deleteDiskCache: (file: string) => void h.disk.delete(file),
+}));
+
+const { dayNoticeBody } = await import("@/memories/dayNoticeWords");
+const { readDaySwitch, writeDaySwitch } = await import("@/memories/daySwitch");
+const days = await import("@/memories/dayNotices");
+const { dayCount } = await import("@/darkroom/discovery");
+const kept = await import("@/utils/pushKept");
+
+/**
+ * A library of our own that answers counts and nothing else: a page asked
+ * for would be a photograph read.
+ */
+function library(photos: { at: Date; screenshot?: boolean }[]): LibrarySource & { pages: number; counts: number } {
+  const lib = {
+    pages: 0,
+    counts: 0,
+    count: async ({ from, to }: TimeRange, subtype?: "screenshot") => {
+      lib.counts += 1;
+      return photos.filter((p) => p.at.getTime() >= from && p.at.getTime() < to && (subtype !== "screenshot" || p.screenshot)).length;
+    },
+    page: async () => {
+      lib.pages += 1;
+      return { prints: [], hasNextPage: false };
+    },
+    oldest: async () => (photos.length ? Math.min(...photos.map((p) => p.at.getTime())) : null),
+  };
+  return lib;
+}
+
+const at = (y: number, m: number, d: number, hour = 12) => new Date(y, m - 1, d, hour);
+const many = (n: number, date: Date, extra: { screenshot?: boolean } = {}) =>
+  Array.from({ length: n }, (_, i) => ({ at: new Date(date.getTime() + i * 60_000), ...extra }));
+
+/** Six from 1 March over three years; two from 3 March (too few); three from 5 March and a screenshot; five from 8 March last year. */
+const PHOTOS = [
+  ...many(2, at(2019, 3, 1)),
+  ...many(2, at(2021, 3, 1)),
+  ...many(2, at(2023, 3, 1)),
+  ...many(2, at(2020, 3, 3)),
+  ...many(3, at(2018, 3, 5)),
+  ...many(1, at(2018, 3, 5, 18), { screenshot: true }),
+  ...many(5, at(2026, 3, 8)),
+  // This year's own 1 March is not "another year".
+  ...many(4, at(2027, 3, 1, 7)),
+];
+
+/** The query cache as the app holds it: the member's own posts and their preferences, when read. */
+function queries(entries: [unknown[], unknown][] = []): QueryClient {
+  const map = new Map(entries.map(([k, v]) => [JSON.stringify(k), v]));
+  return { getQueryData: (key: unknown[]) => map.get(JSON.stringify(key)) } as unknown as QueryClient;
+}
+
+const MORNING = at(2027, 3, 1, 8);
+const ids = () => h.scheduled.map((s) => s.identifier).sort();
+
+beforeEach(() => {
+  h.platform.OS = "ios";
+  h.demo = false;
+  h.disk.clear();
+  h.permission = "granted";
+  h.access = "all";
+  h.source = library(PHOTOS);
+  h.scheduled = [];
+  h.prefsRead = 0;
+  writeDaySwitch("u1", true);
+});
+
+describe("what a notice says", () => {
+  it("says how many, and the years, and nothing else", () => {
+    expect(dayNoticeBody(14, [2016, 2019, 2023])).toBe("14 photographs from this day in 2016, 2019 and 2023.");
+    expect(dayNoticeBody(5, [2019])).toBe("5 photographs from this day in 2019.");
+    expect(dayNoticeBody(4, [2023, 2019])).toBe("4 photographs from this day in 2019 and 2023.");
+  });
+});
+
+describe("the switch", () => {
+  it("is off for everyone until they turn it on, and kept for each member", () => {
+    h.disk.clear();
+    expect(readDaySwitch("u1")).toBe(false);
+    expect(readDaySwitch("")).toBe(false);
+    writeDaySwitch("u1", true);
+    expect(readDaySwitch("u1")).toBe(true);
+    expect(readDaySwitch("u2")).toBe(false);
+    writeDaySwitch("u2", true);
+    writeDaySwitch("u1", false);
+    expect(readDaySwitch("u1")).toBe(false);
+    expect(readDaySwitch("u2")).toBe(true);
+    expect(h.disk.get("day-notices-on.json")).toEqual({ u1: { v: 1, on: false }, u2: { v: 1, on: true } });
+  });
+});
+
+describe("the days counted", () => {
+  it("are today while it is before ten, and the days to today + 13, each at ten", () => {
+    const morning = days.noticeDays(MORNING);
+    expect(morning).toHaveLength(14);
+    expect(morning[0]).toEqual(at(2027, 3, 1, 10));
+    expect(morning[13]).toEqual(at(2027, 3, 14, 10));
+    const later = days.noticeDays(at(2027, 3, 1, 10));
+    expect(later).toHaveLength(13);
+    expect(later[0]).toEqual(at(2027, 3, 2, 10));
+    expect(later[12]).toEqual(at(2027, 3, 14, 10));
+  });
+
+  it("are counted from the library's counts alone, screenshots left out, no photograph read", async () => {
+    const lib = library(PHOTOS);
+    expect(await dayCount(lib, 2, 1, [2018, 2019, 2020, 2021, 2022, 2023, 2026])).toEqual({ total: 6, years: [2019, 2021, 2023] });
+    expect(await dayCount(lib, 2, 5, [2018, 2019])).toEqual({ total: 3, years: [2018] });
+    expect(await dayCount(lib, 2, 4, [2018, 2019])).toEqual({ total: 0, years: [] });
+    expect(lib.pages).toBe(0);
+  });
+});
+
+describe("the notices wanted", () => {
+  it("are the days with at least three photographs in the years before, at ten, opening the room on the day", async () => {
+    const lib = h.source as ReturnType<typeof library>;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+    const first = h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-01")!;
+    expect(first.content).toEqual({
+      title: "On this day",
+      body: "6 photographs from this day in 2019, 2021 and 2023.",
+      data: { kind: "day", route: "/darkroom?mode=on-this-day" },
+      sound: false,
+    });
+    expect(first.trigger).toEqual({ type: "date", date: at(2027, 3, 1, 10) });
+    expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.body).toBe("5 photographs from this day in 2026.");
+    // Counted, never read.
+    expect(lib.pages).toBe(0);
+  });
+
+  it("leaves out today once it is ten", async () => {
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 1, 10) });
+    expect(ids()).toEqual(["vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+  });
+
+  it("counts a day once: a later run counts only the new day, and lets go of the days gone by", async () => {
+    const first = h.source as ReturnType<typeof library>;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    const cached = () => (h.disk.get("day-notices.json") as Record<string, Record<string, unknown>>).u1;
+    expect(Object.keys(cached())).toHaveLength(14);
+    expect(cached()["03-01"]).toEqual({ total: 6, years: [2019, 2021, 2023] });
+    // The next morning: fourteen days again, thirteen of them counted already.
+    const next = library(PHOTOS);
+    h.source = next;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 2, 8) });
+    expect(Object.keys(cached()).sort()).toEqual(Array.from({ length: 14 }, (_, i) => `03-${String(i + 2).padStart(2, "0")}`));
+    expect(next.counts).toBeGreaterThan(0);
+    expect(next.counts * 3).toBeLessThan(first.counts);
+    // With nothing new to count, nothing is asked of the library at all.
+    const idle = library(PHOTOS);
+    h.source = idle;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 2, 9) });
+    expect(idle.counts).toBe(0);
+    expect(ids()).toEqual(["vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+  });
+
+  it("leaves a day to the server's own memory, when the member hears memories", async () => {
+    // One of their posts was taken on 5 March 2021 (UTC): the server's 15:00 memory comes that day.
+    const posts = [{ id: "p1", taken_at: "2021-03-05T12:00:00+00:00" }, { id: "p2", taken_at: null }];
+    await days.refreshDayNotices("u1", true, queries([[["user-posts", "u1"], posts]]), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-08"]);
+    // Read from the server only for a day one of their posts was taken on, and only once.
+    expect(h.prefsRead).toBe(1);
+    // With memories off, the day is this phone's to remind them of.
+    await days.refreshDayNotices(
+      "u1",
+      true,
+      queries([
+        [["user-posts", "u1"], posts],
+        [["notification-prefs", "u1"], { memories: false }],
+      ]),
+      { force: true, now: MORNING },
+    );
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+    expect(h.prefsRead).toBe(1);
+  });
+
+  it("does not leave a day to the server for a photograph taken this year", () => {
+    const posts = [{ taken_at: "2027-03-05T09:00:00+00:00" }];
+    expect(days.serverRemembers(at(2027, 3, 5, 10), posts)).toBe(false);
+    expect(days.serverRemembers(at(2028, 3, 5, 10), posts)).toBe(true);
+  });
+});
+
+describe("what keeps it from scheduling anything", () => {
+  const stale: Scheduled = { identifier: "vintage.day.2027-03-01", content: { body: "old" }, trigger: null };
+  const theirs: Scheduled = { identifier: "reminder.other", content: { body: "keep" }, trigger: null };
+
+  const conditions: [string, () => void][] = [
+    ["the switch off", () => writeDaySwitch("u1", false)],
+    ["a chosen few photographs shared", () => void (h.access = "limited")],
+    ["no access to the library", () => void (h.access = "none")],
+    ["notifications not allowed", () => void (h.permission = "denied")],
+    ["notifications never asked about", () => void (h.permission = "undetermined")],
+    ["the demo", () => void (h.demo = true)],
+    ["not an iPhone", () => void (h.platform.OS = "web")],
+  ];
+
+  for (const [name, set] of conditions) {
+    it(`${name}: nothing scheduled, and what was is taken back`, async () => {
+      h.scheduled = [stale, theirs];
+      set();
+      await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+      // On the web there is nothing to take back from.
+      expect(ids()).toEqual(name === "not an iPhone" ? ["reminder.other", "vintage.day.2027-03-01"] : ["reminder.other"]);
+    });
+  }
+
+  it("a member not let in: the same", async () => {
+    h.scheduled = [stale, theirs];
+    await days.refreshDayNotices("u1", false, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["reminder.other"]);
+  });
+
+  it("nothing at all while it is not yet known whether the member is let in", async () => {
+    h.scheduled = [stale, theirs];
+    await days.refreshDayNotices("u1", null, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["reminder.other", "vintage.day.2027-03-01"]);
+  });
+});
+
+describe("keeping the phone's notices in step", () => {
+  it("touches only vintage.day., takes back the unwanted, keeps the same, replaces the changed, adds the missing", async () => {
+    const keep: Scheduled = {
+      identifier: "vintage.day.2027-03-01",
+      content: { body: "6 photographs from this day in 2019, 2021 and 2023." },
+      trigger: { type: "date", date: at(2027, 3, 1, 10) },
+    };
+    h.scheduled = [
+      { identifier: "vintage.day.2027-02-20", content: { body: "gone" }, trigger: null },
+      keep,
+      { identifier: "vintage.day.2027-03-08", content: { body: "4 photographs from this day in 2026." }, trigger: null },
+      { identifier: "another.app.notice", content: { body: "theirs" }, trigger: null },
+      { identifier: "vintage.daylight", content: { body: "not ours either" }, trigger: null },
+    ];
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["another.app.notice", "vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08", "vintage.daylight"]);
+    // The one that said the same was left as it was, not scheduled again.
+    expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-01")).toBe(keep);
+    expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.body).toBe("5 photographs from this day in 2026.");
+  });
+
+  it("never schedules more than fourteen", async () => {
+    await days.reconcileDayNotices(
+      Array.from({ length: 20 }, (_, i) => ({ id: `vintage.day.x${i}`, at: at(2027, 3, 1 + i, 10), body: "3 photographs from this day in 2020." })),
+    );
+    expect(h.scheduled).toHaveLength(14);
+  });
+
+  it("runs once a local day for each way things stand, unless the switch has just changed", async () => {
+    const lib = library(PHOTOS);
+    h.source = lib;
+    await days.refreshDayNotices("u2", true, queries(), { now: MORNING });
+    expect(ids()).toEqual([]);
+    writeDaySwitch("u2", true);
+    await days.refreshDayNotices("u2", true, queries(), { now: MORNING });
+    expect(ids()).toHaveLength(3);
+    const counted = lib.counts;
+    h.scheduled = [];
+    await days.refreshDayNotices("u2", true, queries(), { now: at(2027, 3, 1, 9) });
+    expect(ids()).toEqual([]);
+    expect(lib.counts).toBe(counted);
+    await days.refreshDayNotices("u2", true, queries(), { now: at(2027, 3, 1, 9), force: true });
+    expect(ids()).toHaveLength(3);
+  });
+});
+
+describe("taking them back", () => {
+  it("on sign-out, ours alone, whatever else the phone has", async () => {
+    h.scheduled = [
+      { identifier: "vintage.day.2027-03-01", content: {}, trigger: null },
+      { identifier: "vintage.day.2027-03-05", content: {}, trigger: null },
+      { identifier: "another.app.notice", content: {}, trigger: null },
+    ];
+    await kept.pushAfterSignedOut();
+    expect(ids()).toEqual(["another.app.notice"]);
+    expect(kept.DAY_NOTICE_PREFIX).toBe("vintage.day.");
+    const src = code("src/utils/pushKept.ts");
+    const after = src.slice(src.indexOf("export async function pushAfterSignedOut"));
+    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
+  });
+
+  it("when Settings' switch is turned off", () => {
+    const settings = code("app/settings.tsx");
+    expect(settings).toMatch(/if \(!on\) \{\s*setDayOn\(false\);\s*writeDaySwitch\(userId, false\);\s*await cancelDayNotices\(\);\s*return;\s*\}/);
+  });
+
+  it("never throws, and leaves the web alone", async () => {
+    h.platform.OS = "web";
+    h.scheduled = [{ identifier: "vintage.day.2027-03-01", content: {}, trigger: null }];
+    await expect(kept.cancelDayNotices()).resolves.toBeUndefined();
+    expect(ids()).toEqual(["vintage.day.2027-03-01"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// In the source
+// ---------------------------------------------------------------------------
+
+const root = path.resolve(import.meta.dirname, "..");
+function code(file: string): string {
+  return readFileSync(path.join(root, file), "utf8")
+    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+describe("in the source", () => {
+  it("sends nothing anywhere from src/memories, and asks for nothing", () => {
+    const dir = path.join(root, "src/memories");
+    const files = readdirSync(dir).filter((f) => statSync(path.join(dir, f)).isFile() && /\.tsx?$/.test(f));
+    expect(files.sort()).toEqual(["dayNoticeWords.ts", "dayNotices.ts", "daySwitch.ts"]);
+    for (const f of files) {
+      const src = code(`src/memories/${f}`);
+      expect(src, f).not.toMatch(/\bfetch\(/);
+      expect(src, f).not.toMatch(/supabase/i);
+      expect(src, f).not.toMatch(/requestPermissionsAsync|requestAccess|askForNotices|presentPermissionsPickerAsync|chooseMorePhotos/);
+      expect(src, f).not.toMatch(/\.location\b|exif|getAssetInfoAsync|console\./i);
+    }
+  });
+
+  it("lives outside the room and the Post tab, which keep their own rules", () => {
+    expect(readdirSync(path.join(root, "src/darkroom"))).not.toContain("dayNotices.ts");
+    expect(readdirSync(path.join(root, "src/post"))).not.toContain("dayNotices.ts");
+  });
+
+  it("reads the library in the room's background line", () => {
+    expect(code("src/memories/dayNotices.ts")).toMatch(/const source = inBackground\(lib\);/);
+  });
+
+  it("is kept with the tabs, beside the push registration, and asks nothing of the profile before it is read", () => {
+    const layout = code("app/(tabs)/_layout.tsx");
+    const body = layout.slice(layout.indexOf("export default function TabsLayout("), layout.indexOf("function TabHeader("));
+    const day = body.indexOf('useDayNotices(session?.user?.id, profileLoaded ? profile?.status === "approved" : null);');
+    expect(day).toBeGreaterThan(body.indexOf("usePushRegistration("));
+    expect(day).toBeLessThan(body.indexOf("if (session === null) return"));
+  });
+
+  it("is offered in Settings after the notification preferences, off until turned on, with its own words", () => {
+    const settings = code("app/settings.tsx");
+    const row = settings.slice(settings.indexOf("{dayOffered ? ("));
+    expect(settings.indexOf("{dayOffered ? (")).toBeGreaterThan(settings.indexOf('["memories", "On this day", "One of your own, from this day in another year."]'));
+    expect(row).toContain("On this day from this iPhone");
+    expect(row.replace(/\s+/g, " ")).toContain(
+      "On the day, a reminder of photographs on this iPhone from that day in other years. Worked out on this iPhone; nothing about your library is sent.",
+    );
+    expect(row).toContain("Needs full access to your photo library.");
+    expect(settings).toMatch(/const \[dayOn, setDayOn\] = useState\(\(\) => readDaySwitch\(userId\)\);/);
+    // Turned on: notifications asked for first, from the member's own tap, and the switch stays off without them.
+    expect(settings).toMatch(/if \(status === "undetermined" && before\.canAskAgain\) status = await askForNotices\(userId\);[\s\S]*?if \(status !== "granted"\) return;\s*setDayOn\(true\);/);
+  });
+});
