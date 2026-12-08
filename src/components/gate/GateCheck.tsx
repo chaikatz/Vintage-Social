@@ -27,6 +27,8 @@ export function GateCheck({
         onPress={() => onChange(!checked)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
+        // The web export reads the state from here (react-native-web drops accessibilityState).
+        aria-checked={checked}
         accessibilityLabel={label}
         style={styles.row}
       >

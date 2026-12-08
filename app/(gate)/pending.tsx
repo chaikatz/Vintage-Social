@@ -120,9 +120,9 @@ export default function Pending() {
   // grants membership, or says why not. Above the redirect below with the
   // hooks, since the offer just after calls it.
   const takeUp = async (slug: string) => {
-    // The account was made without the question (an application, or an
-    // invitation refused after the account was made), so it is asked here,
-    // before an invitation makes it a member.
+    // 18 or over, asked here before an invitation makes this account a
+    // member, and recorded as said here: the account may have been made by
+    // a build that never asked (1.1), and this is the way it comes in.
     const adult = await new Promise<boolean>((resolve) =>
       showAlert("Before you join", "VINTAGE is for people aged 18 and over. Are you?", [
         { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
