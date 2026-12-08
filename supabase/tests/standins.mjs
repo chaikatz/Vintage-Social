@@ -5,9 +5,10 @@
  * PostgreSQL install, and 0017 creates both, so on a stock server the
  * policy tests stopped at 0017 and never reached anything after it. Where
  * the server running them has neither, a migration that creates one is
- * applied from a copy that makes, in its place, the one function the
- * migrations call from it (net.http_post, cron.schedule), with the same
- * name and arguments and no effect. Nothing else in the file changes, and
+ * applied from a copy that makes, in its place, the functions the
+ * migrations call from it (net.http_post, cron.schedule and, for a
+ * rollback, cron.unschedule), with the same names and arguments and no
+ * effect. Nothing else in the file changes, and
  * a server that has the real extension is given the real one.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -38,6 +39,9 @@ export function extensionStandIns(available) {
         "create schema if not exists cron;",
         "create or replace function cron.schedule(job_name text, schedule text, command text)",
         "returns bigint language sql as 'select 1::bigint';",
+        // For a migration's rollback, tried in a test: true, as pg_cron answers for a job it had.
+        "create or replace function cron.unschedule(job_name text)",
+        "returns boolean language sql as 'select true';",
       ].join("\n"),
     });
   }
