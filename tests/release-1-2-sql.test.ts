@@ -140,6 +140,9 @@ describe("0044-0049, each as every migration is written", () => {
       expect(statement, name).not.toMatch(/\bto\s+(anon|authenticated|public)\b/);
       if (name !== "removal_requests: admins read") expect(statement, name).toMatch(/as restrictive/);
       expect(statement.replace(/\(select auth\.uid\(\)\)/g, ""), name).not.toMatch(/auth\.uid\(\)/);
+      // The hidden house accounts, read once a statement (an InitPlan), never row by row.
+      expect(statement.replace(/\(select private\.house_hidden_from_me\(\)\)/g, ""), name).not.toMatch(/house_hidden_from_me/);
+      if (file === sql("0045") && table !== "profiles") expect(statement, name).toContain("(select private.house_hidden_from_me())");
     }
     expect(code(sql("0046"))).toContain(
       'create policy "removal_requests: admins read" on public.removal_requests\n  for select using ((select public.is_admin((select auth.uid()))));',

@@ -245,7 +245,7 @@ declare
 begin
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
-  execute 'explain (analyze, timing off, format json) ' || p_sql into v_plan;
+  execute 'explain (analyze, verbose, timing off, format json) ' || p_sql into v_plan;
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
   return v_plan;
@@ -265,6 +265,28 @@ as $fn$
     from n where j ->> 'Node Type' = 'Seq Scan' and j ->> 'Relation Name' = 'follows'
 $fn$;
 
+-- Where the plan calls private.house_hidden_from_me(): 'InitPlan' when
+-- some InitPlan calls it (verbose prints its Output), and how many other
+-- nodes name it. A call written without its (select ...) is printed by
+-- name in a scan's Filter and runs once a row; 0023's own policies give
+-- every one of these plans InitPlans of their own, so the word InitPlan
+-- alone proves nothing about this file.
+create or replace function tests.h45_house_reads(p_plan json)
+returns text
+language sql
+as $fn$
+  with recursive n(j) as (
+    select p_plan -> 0 -> 'Plan'
+    union all
+    select c from n, json_array_elements(coalesce(n.j -> 'Plans', '[]'::json)) c
+  ), named as (
+    select j ->> 'Parent Relationship' as rel from n
+     where (j::jsonb - 'Plans')::text ~ 'house_hidden_from_me'
+  )
+  select case when exists (select 1 from named where rel = 'InitPlan') then 'InitPlan' else '<none>' end
+         || ',' || (select count(*) from named where rel is distinct from 'InitPlan')::text || ' per row'
+$fn$;
+
 create temp table h45_plans (label text primary key, plan json);
 insert into h45_plans values
   ('Explore', tests.h45_plan(:'mo', format(
@@ -278,8 +300,8 @@ insert into h45_plans values
      'select * from public.comments where post_id = %L and removed_at is null order by created_at', :'p_hal')));
 
 insert into tests.results (name, expected, actual)
-select 'plan: ' || label || ' reads the hidden house accounts once (InitPlan)', 'true',
-       (plan::text ~ 'InitPlan')::text
+select 'plan: ' || label || ' reads the hidden house accounts once (an InitPlan), never row by row', 'InitPlan,0 per row',
+       tests.h45_house_reads(plan)
   from h45_plans order by label;
 insert into tests.results (name, expected, actual)
 select 'plan: ' || label || ' reads no whole table of follows', '<none>', tests.h45_seq_scans(plan)
