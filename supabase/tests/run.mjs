@@ -249,6 +249,7 @@ try {
     "19_blocks_messages_files_0040.sql",
     "20_member_number_0041.sql",
     "21_likes_0042.sql",
+    "22_push_0043.sql",
   ]) {
     if (res.status !== 0 || process.exitCode === 1) break;
     if (!existsSync(join(here, file))) continue;

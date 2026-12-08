@@ -73,11 +73,32 @@ or anywhere in the repository, and must never be.
   from outside with the anon key, with or without a made-up secret, is
   answered 401 "Not allowed".
 
+**Done on 8 December** (off the legacy keys, which stop working at the
+end of 2026):
+
+- Step 4, item 5: the `push` function is **version 4 on production**,
+  JWT check **off**, both files byte for byte the repository's. Its log
+  says "the database key is the project's secret key". A call from
+  outside with no secret, or a made-up one, is answered 401 "Not
+  allowed" by the function itself; a call with the hook's secret and no
+  key at all is answered 200.
+- `0043_push_without_the_legacy_key.sql` is applied on **production**,
+  after version 4: `push_event` sends the hook's secret and no key, and
+  its own call for the all-zero id is answered 200 ("already sent or
+  unknown"). Nobody but the database may call it, as before.
+
 **Still to do:**
 
 - A notice end to end: comment on one of your photographs from a second
-  account; it must arrive (the database's calls carry the secret
-  version 3 asks for).
+  account; it must arrive (the database's calls carry the secret alone,
+  which version 4 asks for).
+- Before 31 December, once nothing uses them: turn the legacy keys off
+  (Supabase → Vintage-Production → Project Settings → API Keys → Legacy
+  API keys → Disable). It can be turned back on. Before that: phones
+  still on builds up to 60 carry the legacy anon key and stop working
+  when it is off (expire those builds in TestFlight and ask anyone on
+  one to update), and your Mac's `.env.production` should hold the
+  publishable key. After it, send a notice end to end again.
 - A new build. The app's fixes from the final review (joining by
   invitation, notice taps, Places, the Memory Room's zoom and iCloud
   waits, failed pictures tried again, and the rest) reach phones only
@@ -383,7 +404,7 @@ On expo.dev → project **vintage** → **Environment variables**, filter
 | Name | Value |
 | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | `https://scfwowqsqrnzpknzurmm.supabase.co` |
-| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | the production anon key (Supabase → Vintage-Production → Project Settings → API) |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | the production **publishable** key, `sb_publishable_…` (Supabase → Vintage-Production → Project Settings → API Keys), not the legacy anon key (`eyJ…`), which stops working at the end of 2026. Vercel's Production setting of the same name holds the same key |
 | `EXPO_PUBLIC_INVITE_BASE` | `https://vintagesocial.app` |
 | `EXPO_PUBLIC_SUPPORT_EMAIL` | your address, from step 1 |
 
@@ -437,7 +458,11 @@ notice, and how to undo it. If you approve, in the merged branch:
    turn (it is safe to run twice).
    On production, which has had 0023–0040 since 9 November, the new
    files start at `0041_member_number_shown_by_choice.sql`: run it and
-   every later file, in number order. 0041 adds one column, false for
+   every later file, in number order, **except
+   `0043_push_without_the_legacy_key.sql`**, which waits for item 5: it
+   is run only after version 4 of the `push` function is live with the
+   JWT check off (run before it, every notification is turned away until
+   then). 0041 adds one column, false for
    every member (a member's number is then hidden until they choose to
    show it); its way back is the two lines at the end of its header.
    0042 adds one restrictive read policy on likes (a like is read by the
@@ -485,8 +510,8 @@ notice, and how to undo it. If you approve, in the merged branch:
 5. Redeploy the `push` function, which changed in the sweep. It is now
    **two files**, `index.ts` and `logic.ts` (`index.ts` imports
    `logic.ts`), so deploy it from the repository with:
-   `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm`
-   which uploads both. If you use the dashboard instead (Supabase →
+   `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+   which uploads both, with the platform's JWT check off (0043, below). If you use the dashboard instead (Supabase →
    **Edge Functions** → `push` → Code): replace `index.ts` with the
    repository's `supabase/functions/push/index.ts`, add a second file
    named `logic.ts` with the contents of `supabase/functions/push/logic.ts`,
@@ -507,6 +532,30 @@ notice, and how to undo it. If you approve, in the merged branch:
    secret and every call is refused until 0040 runs. Version 2 ignores the
    secret, so nothing stops between the two. Then comment on one of your
    photographs from a second account: the notice must arrive.
+   **From 0043, no legacy key** (version 4): Supabase's legacy anon and
+   service_role keys stop working at the end of 2026. Version 4 reads the
+   database with the project's secret key (`SUPABASE_SECRET_KEYS`, which
+   Supabase gives every function; the legacy service key only if the
+   project has none) and runs with the platform's JWT check **off**
+   (`--no-verify-jwt`, and `[functions.push] verify_jwt = false` in
+   `supabase/config.toml`): that check understands only the legacy keys,
+   and the hook's secret is what keeps everyone else out. 0043 makes the
+   database ask with the secret alone. Deploy version 4 **first**, then
+   run 0043: version 4 takes the database's calls with or without the
+   old key, and with 0043 run first the platform turns every call away
+   until version 4 is live. If you use the dashboard, turn off **Verify
+   JWT** in the function's details too. Before running 0043, check three
+   things: **Edge Functions** → `push` shows version 4 with JWT
+   verification off; its log says, once when it starts, "the database
+   key is the project's secret key" (not "no secret key, so the legacy
+   service key"); and a call with the secret and no key at all, as 0043
+   will send it, is answered 200 (a `net._http_response` row whose
+   content says "already sent or unknown" for the all-zero id). Then run
+   0043, and the same call through `push_event` must be answered 200 too.
+   The way back is in 0043's header: version 3 redeployed with
+   `--no-verify-jwt` takes 0043's calls as they are; once the legacy keys
+   are turned off there is no way back to version 3, which reads the
+   database with the legacy service key. Staging follows the same order.
 6. On a project whose house accounts are seeded after the migrations (a
    fresh project; production's are already there), run
    `0034_seed_thumbnails_at_a_standard_width.sql` again after
