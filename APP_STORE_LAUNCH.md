@@ -73,11 +73,32 @@ or anywhere in the repository, and must never be.
   from outside with the anon key, with or without a made-up secret, is
   answered 401 "Not allowed".
 
+**Done on 8 December** (off the legacy keys, which stop working at the
+end of 2026):
+
+- Step 4, item 5: the `push` function is **version 4 on production**,
+  JWT check **off**, both files byte for byte the repository's. Its log
+  says "the database key is the project's secret key". A call from
+  outside with no secret, or a made-up one, is answered 401 "Not
+  allowed" by the function itself; a call with the hook's secret and no
+  key at all is answered 200.
+- `0043_push_without_the_legacy_key.sql` is applied on **production**,
+  after version 4: `push_event` sends the hook's secret and no key, and
+  its own call for the all-zero id is answered 200 ("already sent or
+  unknown"). Nobody but the database may call it, as before.
+
 **Still to do:**
 
 - A notice end to end: comment on one of your photographs from a second
-  account; it must arrive (the database's calls carry the secret
-  version 3 asks for).
+  account; it must arrive (the database's calls carry the secret alone,
+  which version 4 asks for).
+- Before 31 December, once nothing uses them: turn the legacy keys off
+  (Supabase → Vintage-Production → Project Settings → API Keys → Legacy
+  API keys → Disable). It can be turned back on. Before that: phones
+  still on builds up to 60 carry the legacy anon key and stop working
+  when it is off (expire those builds in TestFlight and ask anyone on
+  one to update), and your Mac's `.env.production` should hold the
+  publishable key. After it, send a notice end to end again.
 - A new build. The app's fixes from the final review (joining by
   invitation, notice taps, Places, the Memory Room's zoom and iCloud
   waits, failed pictures tried again, and the rest) reach phones only
