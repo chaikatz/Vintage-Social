@@ -95,6 +95,12 @@ export function publicSharePage({ origin, token, photograph, unavailable = false
 
   const details = p ? detailLines(p) : [];
 
+  // Anyone who sees a photograph can ask for it to be removed, without an
+  // account: the removal form, with this link already in Where it is.
+  const report = token
+    ? `<a href="${escapeHtml(`/takedown?link=${encodeURIComponent(`/s/${token}`)}`)}">Report this photograph</a>`
+    : `<a href="/takedown">Report or remove</a>`;
+
   const body = p
     ? `
     <figure class="frame" style="aspect-ratio:${ratio}">${picture}</figure>
@@ -178,7 +184,7 @@ export function publicSharePage({ origin, token, photograph, unavailable = false
       <a class="have" href="/invite">I have an invitation</a>
     </section>
 
-    <div class="foot">Members only · Est. 2026<br><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></div>
+    <div class="foot">Members only · Est. 2026<br><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · ${report}</div>
   </main>
 </body>
 </html>`;

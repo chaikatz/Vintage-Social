@@ -42,6 +42,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/takedown",
+      "destination": "/api/takedown"
+    },
+    {
+      "source": "/support",
+      "destination": "/support.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/app.html"
     }

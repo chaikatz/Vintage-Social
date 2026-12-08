@@ -22,6 +22,14 @@ describe("the landing page", () => {
     expect(html).toMatch(/Members only · Est\. 2026/);
   });
 
+  it("links support and the removal form from the foot, on this site", () => {
+    expect(html).toContain('<a href="/support">Support</a>');
+    expect(html).toContain('<a href="/takedown">Report or remove</a>');
+    // Privacy and Terms keep their line; the two new links take one of their own, so neither wraps on a small phone.
+    expect(html).toContain('<div class="legal"><a href="/privacy">Privacy</a><span>·</span><a href="/terms">Terms</a></div>');
+    expect(html).toContain('<div class="legal"><a href="/support">Support</a><span>·</span><a href="/takedown">Report or remove</a></div>');
+  });
+
   it("stands the 3D V where the three prints lay, from this site's own scripts", () => {
     expect(html).toContain("<vintage-stage minimal");
     expect(html).not.toMatch(/landing\/(left|middle|right)\.jpg/);

@@ -26,6 +26,21 @@ export interface Backend {
    * log — it goes into one request body, to the database, and nowhere else.
    */
   mediaKey: string | null;
+  /**
+   * The website's key for `file_removal_request`, from the server-only
+   * REMOVAL_REQUEST_KEY. Like `mediaKey`: its SHA-256 is in the database,
+   * and the key goes into one request body, to the database, and nowhere
+   * else. Optional, so a Backend written without it is still one.
+   */
+  removalKey?: string | null;
+  /**
+   * The secret the removal form makes a connection code with, from the
+   * server-only REMOVAL_CLIENT_SECRET. It never leaves this server: not to
+   * the database, not to a reply, not to a log. Without it the database
+   * could not tell one sender from another, and with it nobody can turn a
+   * code back into an address.
+   */
+  clientSecret?: string | null;
 }
 
 export const TOKEN = /^[a-f0-9]{32}$/;
@@ -40,7 +55,9 @@ export function backend(env: Record<string, string | undefined> = process.env): 
   const url = env.EXPO_PUBLIC_SUPABASE_URL;
   const key = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   const mediaKey = env.SHARE_MEDIA_KEY?.trim() || null;
-  return url && key ? { url: url.replace(/\/+$/, ""), key, mediaKey } : null;
+  const removalKey = env.REMOVAL_REQUEST_KEY?.trim() || null;
+  const clientSecret = env.REMOVAL_CLIENT_SECRET?.trim() || null;
+  return url && key ? { url: url.replace(/\/+$/, ""), key, mediaKey, removalKey, clientSecret } : null;
 }
 
 /** One remote procedure call, as the anonymous role. Null when the server is not configured. */
