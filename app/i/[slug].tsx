@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { linkedCode } from "@/components/gate/door";
+import { useBackToTheCard } from "@/components/gate/useDoor";
 
 // A page at the door that breaks breaks only itself, not the whole app.
 // There is no header and no tab bar here, so the way back is on the page
@@ -17,8 +18,13 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * page can say who sent it. The code is taken in lower case, as the
  * database keeps it; one it could never take (an address mangled on its
  * way through a message) is dropped, and the card opens on its welcome.
+ * Tapped while the card is open, it goes back to that card, which moves
+ * on to the newer invitation (useBackToTheCard).
  */
 export default function InvitationLink() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  return <Redirect href={{ pathname: "/(gate)/invite", params: { slug: linkedCode(slug) } }} />;
+  const code = linkedCode(slug);
+  const cardOpen = useBackToTheCard(code);
+  if (cardOpen) return null;
+  return <Redirect href={{ pathname: "/(gate)/invite", params: { slug: code } }} />;
 }

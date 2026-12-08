@@ -62,6 +62,16 @@ export function linkedCode(slug: string | string[] | undefined): string {
   return code && !describeSlugProblem(code) ? code : "";
 }
 
+/**
+ * Whether the invitation card is already open in the stack a tapped link
+ * lands in (app/i/[slug].tsx, app/invite/[slug].tsx), under the link's own
+ * route or further down. Then the link goes back to that card with its
+ * code (useBackToTheCard), rather than opening a second one over it.
+ */
+export function cardOpenIn(routes: readonly { name: string }[] | undefined): boolean {
+  return Boolean(routes?.some((route) => route.name === "(gate)/invite"));
+}
+
 /** What the back mark needs of the router. */
 export interface DoorRouter {
   canGoBack(): boolean;
