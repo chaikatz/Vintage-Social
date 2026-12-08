@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { QUICK_REACTIONS } from "@/utils/commentReactions";
+import { NAMED_INVITATION, isNamedInvitation } from "@/utils/invitationRow";
 
 /**
  * Every member's name the app draws opens that member's page, and every
@@ -210,6 +211,54 @@ describe("names everywhere else", () => {
     expect(search).toMatch(/<SearchResult member=\{item\} onOpen=\{openMember\} \/>/);
     expect(search).toMatch(/onPress=\{\(\) => onOpen\(member\)\}/);
     expect(search).toMatch(/onPress=\{\(\) => openMember\(item\)\}/);
+  });
+});
+
+describe("a note that someone joined with your invitation", () => {
+  const actor = { id: "m1", username: "ben.ito", avatar_url: null };
+  const note = (message: string | null, by: typeof actor | null = actor, type = "moderation") => ({ type, actor: by, message });
+
+  it("names them when the database does, in each of its forms", () => {
+    // 0044's three forms, the new member its actor.
+    expect(isNamedInvitation(note("ben.ito joined VINTAGE on your invitation. You follow each other now."))).toBe(true);
+    expect(isNamedInvitation(note("ben.ito joined VINTAGE on your invitation and asked to follow you."))).toBe(true);
+    expect(isNamedInvitation(note("ben.ito joined VINTAGE on your invitation."))).toBe(true);
+    expect(NAMED_INVITATION.source).toBe("^\\S+ joined VINTAGE on your invitation\\b");
+  });
+
+  it("is any other note where it names nobody, or is not about an invitation", () => {
+    // Across a block: nobody named, no actor.
+    expect(isNamedInvitation(note("Someone joined VINTAGE on your invitation.", null))).toBe(false);
+    // The admins' notes, and the welcome.
+    expect(isNamedInvitation(note("Your photograph was removed for breaking the club's rules."))).toBe(false);
+    expect(isNamedInvitation(note("Welcome to VINTAGE. You and ana.k follow each other."))).toBe(false);
+    expect(isNamedInvitation(note(null))).toBe(false);
+    expect(isNamedInvitation(note("A note: ben.ito joined VINTAGE on your invitation."))).toBe(false);
+    expect(isNamedInvitation(note("ben.ito joined VINTAGE on your invitationally."))).toBe(false);
+    // Only a note from VINTAGE: a follow or a like that happened to read so is drawn as it is.
+    expect(isNamedInvitation(note("ben.ito joined VINTAGE on your invitation.", actor, "follow"))).toBe(false);
+  });
+
+  it("carries the new member's face, which opens their page; the words stay VINTAGE's", () => {
+    const activity = code("app/(tabs)/activity.tsx");
+    expect(activity).toMatch(/const namedInvitation = isNamedInvitation\(item\);/);
+    expect(activity).toMatch(
+      /\{isModeration && !namedInvitation \? \(\s*<View style=\{styles\.moderationDot\} \/>\s*\) : item\.actor \? \(\s*<Pressable\s+onPress=\{\(\) => openMember\(item\.actor!\.username\)\}\s*accessibilityRole="button"\s*accessibilityLabel=\{`\$\{item\.actor\.username\}’s profile`\}\s*>\s*<Avatar path=\{item\.actor\.avatar_url\} username=\{item\.actor\.username\} size=\{40\} \/>\s*<\/Pressable>/,
+    );
+    // The line itself is as it was: "VINTAGE " and the note, with no second name drawn before it.
+    expect(activity).toMatch(/\{!isModeration && item\.actor \? \(/);
+    expect(activity).toMatch(/<Text style=\{styles\.actor\}>VINTAGE <\/Text>\s*\)\}\s*\{line\(item\)\}/);
+    expect(activity).toMatch(/case "follow_request":\s+return "asked to follow you\.";/);
+  });
+
+  it("over a list that holds a like, a comment or a follow, the offer to hear about them as they happen", () => {
+    const activity = code("app/(tabs)/activity.tsx");
+    expect(activity).toMatch(
+      /const hearable = \(activity\.data \?\? \[\]\)\.some\(\(a\) => a\.type === "like" \|\| a\.type === "comment" \|\| a\.type === "follow"\);/,
+    );
+    expect(activity).toMatch(/ListHeaderComponent=\{hearable && userId \? <NoticeOffer userId=\{userId\} moment="activity" \/> : null\}/);
+    expect(activity.match(/<NoticeOffer\b/g)).toHaveLength(1);
+    expect(activity).toMatch(/^import \{ NoticeOffer \} from "@\/components\/NoticeOffer";$/m);
   });
 });
 
