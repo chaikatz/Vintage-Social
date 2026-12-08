@@ -281,7 +281,7 @@ export type ReportRow = {
   resolved_by: string | null;
   resolved_at: string | null;
   created_at: string;
-  /** When what it names must be gone by (0046): set for an intimate image, a day after it was received. */
+  /** When what it names must be gone by (0046): set for an intimate image, 48 hours after the report or request was received. */
   remove_by?: string | null;
   /** When the admins were last reminded of it (0046). */
   reminded_at?: string | null;
