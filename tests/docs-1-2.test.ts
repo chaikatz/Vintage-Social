@@ -82,6 +82,9 @@ describe("the Privacy Policy for 1.2", () => {
     expect(indexOf("## If you are not a member") + 2).toBe(indexOf("## Changes and contact"));
     expect(policy[indexOf("## If you are not a member") + 1]).toMatch(/^If something on VINTAGE shows you, or is your work, you can ask us to remove it at vintagesocial\.app\/takedown, without an account\./);
     expect(policy[indexOf("## If you are not a member") + 1]).toContain("it cannot be turned back into your address");
+    // The daily purge deletes connection codes older than two days, so one can last nearly three.
+    expect(policy[indexOf("## If you are not a member") + 1]).toContain("we keep for no more than three days a code made from part of your connection’s address");
+    expect(PRIVACY_POLICY).not.toContain("for two days");
     // (h) Where it is kept.
     expect(policy[indexOf("## Where it is kept") + 1]).toContain(
       "Invitation pages, and the form for asking us to remove something, are hosted on Vercel; requests made with the form are kept with Supabase.",

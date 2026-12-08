@@ -86,7 +86,7 @@ VINTAGE is for people aged 18 and over. From version 1.2, the application and th
 
 ## If you are not a member
 
-If something on VINTAGE shows you, or is your work, you can ask us to remove it at vintagesocial.app/takedown, without an account. The form asks for your name and email address, so that we can answer you, where it is, and what it shows. A person reads every request. Only admins see it. We use your address only to write to you about it. The member who posted it is told it was removed, never who asked. We keep the request for a year after we receive it, as the record of what was done, and then delete it. To tell a person from a flood of automatic requests, we keep for two days a code made from part of your connection’s address with a secret only our website holds; it cannot be turned back into your address.
+If something on VINTAGE shows you, or is your work, you can ask us to remove it at vintagesocial.app/takedown, without an account. The form asks for your name and email address, so that we can answer you, where it is, and what it shows. A person reads every request. Only admins see it. We use your address only to write to you about it. The member who posted it is told it was removed, never who asked. We keep the request for a year after we receive it, as the record of what was done, and then delete it. To tell a person from a flood of automatic requests, we keep for no more than three days a code made from part of your connection’s address with a secret only our website holds; it cannot be turned back into your address.
 
 ## Changes and contact
 
