@@ -306,8 +306,8 @@ describe("the tokens, where they are used", () => {
         expect(sw, f).toContain(`thumbColor={${value} ? colors.paperRaised : colors.knob}`);
       }
     }
-    // Settings' three (Private account, Show my member number, the notifications' one) and Post's.
-    expect(seen).toBe(4);
+    // Settings' four (Private account, Show my member number, the notifications' one, On this day from this iPhone) and Post's.
+    expect(seen).toBe(5);
   });
 
   it("sets the shutter's ink only on the shutter, and the camera's on a photograph", () => {

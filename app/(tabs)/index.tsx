@@ -10,6 +10,9 @@ import { EditorialPendingCard } from "@/components/feed/EditorialPendingCard";
 import { PendingPostCard } from "@/components/PendingPostCard";
 import { NewPostsTag } from "@/components/NewPostsTag";
 import { EmptyState } from "@/components/EmptyState";
+import { FirstThree, useFirstThree } from "@/components/FirstThree";
+import { NoticeOffer, useNoticeOffer } from "@/components/NoticeOffer";
+import { PolicyNews, usePolicyNews } from "@/components/PolicyNews";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PostSkeleton } from "@/components/Skeleton";
 import { fetchFeedPage, nextFeedCursor, type FeedCursor } from "@/api/posts";
@@ -62,11 +65,23 @@ function flattenPages(pages: PostWithAuthor[][] | undefined): PostWithAuthor[] {
  * could become where the next page starts, and would be offered to likes
  * and comments that cannot exist yet. When one is posted, the feed
  * gets the real row and the card steps aside for it.
+ *
+ * Under them, at most one note to the member, the most pressing first:
+ * what is new in the Privacy Policy, then, once they have posted, the
+ * offer to hear when someone likes it, then Your first three.
  */
 export default function Home() {
   const router = useRouter();
-  const { session, refreshProfile } = useSession();
+  const { session, profile, refreshProfile } = useSession();
   const userId = session?.user?.id ?? "";
+
+  // The one note under the posts on their way up (above). The offer is
+  // looked for only when the policy's news is not in its place, so an
+  // offer is never started, and counted, behind it.
+  const policyDue = usePolicyNews(profile?.approved_at);
+  const offerUp = useNoticeOffer(userId, !policyDue && (profile?.post_count ?? 0) >= 1);
+  const firstThree = useFirstThree(userId, profile);
+  const firstThreeShown = !policyDue && !offerUp && firstThree != null;
 
   // The outbox lives outside React, so the profile re-read that moves the
   // post count is lent to it from here.
@@ -326,10 +341,19 @@ export default function Home() {
     [FeedCard, counted, userId, likeCountFor, isLiked, toggleLike, onOpenComments, onShare, onOpenLikes, commentsFor, onCommentLongPress, more, openProfile, visibleId, focused],
   );
 
+  // At most one note to the member, under the posts on their way up.
+  const note = policyDue ? (
+    <PolicyNews />
+  ) : offerUp ? (
+    <NoticeOffer userId={userId} moment="first-post" />
+  ) : firstThreeShown ? (
+    <FirstThree userId={userId} done={firstThree.done} />
+  ) : null;
+
   // Only one clip plays at a time. A pending one may when it is the
   // topmost and no card of the feed has taken the screen.
   const header =
-    pending.length > 0 ? (
+    pending.length > 0 || note ? (
       <View>
         {pending.map((p, i) => (
           <PendingCard
@@ -341,6 +365,7 @@ export default function Home() {
             onOpenProfile={(username) => router.push(`/user/${username}`)}
           />
         ))}
+        {note}
       </View>
     ) : null;
 
@@ -385,7 +410,8 @@ export default function Home() {
             </>
           ) : feed.isError ? (
             <LoadFailed what="your feed" onRetry={() => feed.refetch()} />
-          ) : pending.length > 0 ? null : (
+          ) : pending.length > 0 || firstThreeShown ? null : (
+            // A new member's first three, above, stands in its place while it is shown.
             <EmptyState
               title="A quiet start"
               body="Follow a few members from Search and their photographs will appear here, newest first."

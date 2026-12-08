@@ -1,10 +1,10 @@
-import React, { useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useCallback, useRef, useState } from "react";
+import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
 import { Screen } from "@/components/Screen";
@@ -29,7 +29,12 @@ import {
   updateNotificationPrefs,
   type NotificationPrefs,
 } from "@/api/notifications";
-import { pushSupported, registerForPush } from "@/utils/push";
+import { askForNotices, noticePermission, pushSupported, registerForPush, type NoticeStatus } from "@/utils/push";
+import { cancelDayNotices } from "@/utils/pushKept";
+import { onReturnFromBackground } from "@/utils/appReturn";
+import { libraryAccess, type LibraryAccess } from "@/utils/library";
+import { readDaySwitch, writeDaySwitch } from "@/memories/daySwitch";
+import { refreshDayNotices } from "@/memories/dayNotices";
 import { deleteMyAccount } from "@/api/account";
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from "@/config/launch";
 import { createSettingWriter } from "@/components/settingWriter";
@@ -143,6 +148,80 @@ export default function Settings() {
     setPrefsEdit(next);
     if (on) registerAfterSave.current = true;
     prefsWriter.set(next);
+  };
+
+  // What the phone says of notices, and, while On this day from this iPhone
+  // is on, of the photo library: read each time Settings comes to the front
+  // and on each return to the app (from iPhone Settings, say). Only read:
+  // the phone is asked about notices from the member's own tap, and about
+  // the library never from here.
+  const approvedRef = useRef(profile?.status === "approved");
+  approvedRef.current = profile?.status === "approved";
+  // On this day from this iPhone is offered where it can work: an iPhone that can be sent notices.
+  const dayOffered = Platform.OS === "ios" && pushSupported();
+  const [notices, setNotices] = useState<{ status: NoticeStatus; canAskAgain: boolean } | null>(null);
+  const [library, setLibrary] = useState<LibraryAccess | null>(null);
+  const libraryRef = useRef<LibraryAccess | null>(null);
+  const [dayOn, setDayOn] = useState(() => readDaySwitch(userId));
+  const readPhone = useCallback(() => {
+    void noticePermission().then(setNotices);
+    if (!dayOffered || !readDaySwitch(userIdRef.current)) return;
+    void libraryAccess().then((access) => {
+      const came = libraryRef.current !== null && libraryRef.current !== "all" && access === "all";
+      libraryRef.current = access;
+      setLibrary(access);
+      // Full access has just been given in iPhone Settings: the notices need not wait for tomorrow.
+      if (came) void refreshDayNotices(userIdRef.current, approvedRef.current, queryClient, { force: true });
+    });
+  }, [dayOffered, queryClient]);
+  useFocusEffect(
+    useCallback(() => {
+      readPhone();
+      return onReturnFromBackground(readPhone);
+    }, [readPhone]),
+  );
+  const asking = useRef(false);
+  const turnOnNotices = async () => {
+    if (!userId || asking.current) return;
+    asking.current = true;
+    try {
+      await askForNotices(userId);
+    } catch (err) {
+      showAlert("Couldn’t turn on notifications", errorMessage(err, "Nothing changed. Try again in a moment."));
+    } finally {
+      asking.current = false;
+      setNotices(await noticePermission());
+    }
+  };
+  // On: notifications first, asked here only if the phone never has been
+  // (the member's own tap); not allowed, the switch stays off and the line
+  // under Notifications says why. Off: every such notice taken back.
+  const toggleDay = async (on: boolean) => {
+    if (!userId || asking.current) return;
+    asking.current = true;
+    try {
+      if (!on) {
+        setDayOn(false);
+        writeDaySwitch(userId, false);
+        await cancelDayNotices();
+        return;
+      }
+      const before = await noticePermission();
+      let status = before.status;
+      if (status === "undetermined" && before.canAskAgain) status = await askForNotices(userId);
+      setNotices(await noticePermission());
+      if (status !== "granted") return;
+      setDayOn(true);
+      writeDaySwitch(userId, true);
+      const access = await libraryAccess();
+      libraryRef.current = access;
+      setLibrary(access);
+    } catch (err) {
+      showAlert("Couldn’t change that", errorMessage(err, "Try again in a moment."));
+    } finally {
+      asking.current = false;
+      void refreshDayNotices(userId, approvedRef.current, queryClient, { force: true });
+    }
   };
 
   // A private account is private the moment the switch says so, as the
@@ -430,6 +509,23 @@ export default function Settings() {
             <Text style={styles.prefsFailed}>Couldn’t load these. Tap to try again.</Text>
           </Pressable>
         ) : null}
+        {notices?.status === "undetermined" && notices.canAskAgain ? (
+          <Pressable
+            onPress={() => void turnOnNotices()}
+            accessibilityRole="button"
+            accessibilityHint="Asks to send you notifications."
+            hitSlop={8}
+          >
+            <Text style={styles.phoneLink}>Turn on notifications</Text>
+          </Pressable>
+        ) : notices?.status === "denied" ? (
+          <>
+            <Text style={styles.phoneSays}>Notifications are off for VINTAGE in iPhone Settings.</Text>
+            <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link" hitSlop={8}>
+              <Text style={styles.phoneLink}>Open Settings</Text>
+            </Pressable>
+          </>
+        ) : null}
       </View>
       {(
         [
@@ -457,6 +553,32 @@ export default function Settings() {
           />
         </View>
       ))}
+      {dayOffered ? (
+        <View style={styles.prefRow}>
+          <View style={styles.settingText}>
+            <Text style={styles.prefLabel}>On this day from this iPhone</Text>
+            <Text style={styles.prefHint}>
+              On the day, a reminder of photographs on this iPhone from that day in other years. Worked out on this
+              iPhone; nothing about your library is sent.
+            </Text>
+            {dayOn && library !== null && library !== "all" ? (
+              <>
+                <Text style={styles.phoneSays}>Needs full access to your photo library.</Text>
+                <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link" hitSlop={8}>
+                  <Text style={styles.phoneLink}>Open Settings</Text>
+                </Pressable>
+              </>
+            ) : null}
+          </View>
+          <Switch
+            value={dayOn}
+            onValueChange={(on) => void toggleDay(on)}
+            accessibilityLabel="On this day from this iPhone"
+            trackColor={{ true: colors.accent, false: colors.borderStrong }}
+            thumbColor={dayOn ? colors.paperRaised : colors.knob}
+          />
+        </View>
+      ) : null}
 
       <View style={styles.divider} />
 
@@ -650,6 +772,8 @@ const styles = StyleSheet.create({
   prefRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg, marginTop: spacing.md },
   prefLabel: { fontSize: 14, color: colors.ink },
   prefHint: { ...type.caption, fontSize: 12, marginTop: 1 },
+  phoneSays: { ...type.caption, fontSize: 12, marginTop: spacing.sm },
+  phoneLink: { fontSize: 13, color: colors.accent, marginTop: spacing.xs, paddingVertical: 2 },
   subSetting: { marginTop: spacing.xl },
   choices: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   choice: {

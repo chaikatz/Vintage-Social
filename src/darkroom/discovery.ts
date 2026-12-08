@@ -520,6 +520,30 @@ export async function onThisDay(
 }
 
 /**
+ * How many photographs one calendar day holds in each of these years,
+ * screenshots and lost dates left out, and which of the years hold any:
+ * counts alone, no photograph read, so nothing of the library is known
+ * but how many. `month` counts from 0, as Date does; the 29th of February
+ * is the 28th in a common year, as On This Day reads it. For the notices
+ * this iPhone schedules for itself (src/memories/dayNotices.ts), which ask
+ * in whichever line they are handed.
+ */
+export async function dayCount(
+  source: LibrarySource,
+  month: number,
+  day: number,
+  years: number[],
+): Promise<{ total: number; years: number[] }> {
+  const lib = laneOf(source);
+  const list = [...new Set(years)].filter((y) => Number.isInteger(y)).sort((a, b) => a - b);
+  const counts = await Promise.all(list.map((year) => photographs(lib, around(anniversary(year, month, day), 0))));
+  return {
+    total: counts.reduce((a, b) => a + b, 0),
+    years: list.filter((_, k) => counts[k] > 0),
+  };
+}
+
+/**
  * Whether the room opens on On This Day: the day itself, not the week
  * around it, holds at least three moments. The same three that stop
  * On This Day from reaching further, so the two can never disagree.

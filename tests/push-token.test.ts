@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   deletedAllOf: [] as string[],
   deleteAllFails: false,
   unregistered: 0,
+  /** The notices this phone has scheduled for itself, by identifier. */
+  scheduled: [] as string[],
   // The keychain auth keeps the session in, and what the auth server says to a refresh.
   keychain: new Map<string, string>(),
   refresh: "refused" as "refused" | "online",
@@ -106,6 +108,10 @@ vi.mock("expo-notifications", () => ({
   unregisterForNotificationsAsync: async () => {
     h.unregistered += 1;
   },
+  getAllScheduledNotificationsAsync: async () => h.scheduled.map((identifier) => ({ identifier, content: {}, trigger: null })),
+  cancelScheduledNotificationAsync: async (identifier: string) => {
+    h.scheduled = h.scheduled.filter((id) => id !== identifier);
+  },
 }));
 vi.mock("@/api/notifications", () => ({
   registerPushToken: async (_user: string, token: string) => {
@@ -156,6 +162,7 @@ beforeEach(() => {
   h.deletedAllOf = [];
   h.deleteAllFails = false;
   h.unregistered = 0;
+  h.scheduled = [];
 });
 
 describe("signing out on this phone", () => {
@@ -234,6 +241,19 @@ describe("a session that ended elsewhere", () => {
     await push.pushAfterSignedOut();
     expect(h.unregistered).toBe(1);
     expect(h.disk.size).toBe(0);
+  });
+
+  it("takes back the member's On this day notices, and only those, whether or not a token is left", async () => {
+    h.scheduled = ["vintage.day.2026-12-09", "vintage.day.2026-12-11", "someone-else"];
+    const push = await launch();
+    await push.pushAfterSignedOut();
+    expect(h.scheduled).toEqual(["someone-else"]);
+    expect(h.unregistered).toBe(0);
+    h.scheduled = ["vintage.day.2026-12-10"];
+    await push.registerForPush("u1");
+    await push.pushAfterSignedOut();
+    expect(h.scheduled).toEqual([]);
+    expect(h.unregistered).toBe(1);
   });
 
   it("does nothing after a sign-out that already removed it", async () => {
