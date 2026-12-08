@@ -18,8 +18,8 @@ const pages = readdirSync(path.join(root, "app/admin"))
   .map((f) => `app/admin/${f}`);
 
 describe("every admin page", () => {
-  it("is found (the dashboard and the three under it)", () => {
-    expect(pages.sort()).toEqual(["app/admin/applications.tsx", "app/admin/index.tsx", "app/admin/members.tsx", "app/admin/reports.tsx"]);
+  it("is found (the dashboard and the four under it)", () => {
+    expect(pages.sort()).toEqual(["app/admin/applications.tsx", "app/admin/growth.tsx", "app/admin/index.tsx", "app/admin/members.tsx", "app/admin/reports.tsx"]);
   });
 
   for (const file of pages) {
@@ -62,6 +62,7 @@ describe("an alert about something that did not happen", () => {
   const files = [
     "app/admin/index.tsx",
     "app/admin/applications.tsx",
+    "app/admin/growth.tsx",
     "app/admin/members.tsx",
     "app/admin/reports.tsx",
     "app/(gate)/pending.tsx",
@@ -106,6 +107,14 @@ describe("an alert about something that did not happen", () => {
     expect(src).not.toMatch(/\.data \?\? 0\}/);
     expect(src).toContain('sub: countLine(pendingApps, (n) => `${n} waiting for review`),');
     expect(src).toContain('sub: countLine(openReports, (n) => `${n} open`),');
+    // Growth: its own words where the database cannot count (before 0049) or will not say (under five).
+    expect(src).toContain('{ icon: "trending-up" as const, title: "Growth", sub: growthLine, href: "/admin/growth" },');
+    expect(src).toMatch(
+      /const growthLine =\s*growth\.data === null\s*\? "Growth needs migration 0049"\s*: growth\.data\?\.actives\.week === null\s*\? "Fewer than 5 active this week"\s*: countLine\(\{ data: growth\.data\?\.actives\.week \?\? undefined, isError: growth\.isError \}, \(n\) => `\$\{n\} active this week`\);/,
+    );
+    // The default allowance is suggested only once it is read: production's is 10, and a 5 was offered for it.
+    expect(src).toContain('defaultQuota.data != null ? String(defaultQuota.data) : "…",');
+    expect(src).not.toMatch(/defaultQuota\.data \?\? \d/);
     expect(src).toMatch(
       /function countLine\([\s\S]*?\): string \{\s*if \(count\.data != null\) return say\(count\.data\);\s*return count\.isError \? "Couldn’t count them just now" : "\\u00a0";\s*\}/,
     );
@@ -125,6 +134,14 @@ describe("an alert about something that did not happen", () => {
     expect(src).toContain("`The ${MEMBERS_READ} newest. Search to find anyone else.`");
     expect(src).toContain("`The ${MEMBERS_READ} newest that match. Type more to find anyone else.`");
     expect(src).toContain("ListFooterComponent={more ? <Text style={styles.more}>{more}</Text> : null}");
+  });
+
+  it("Growth says what did not happen when pulled down, and a first read that failed says so with Try again", () => {
+    const src = code("app/admin/growth.tsx");
+    expect(src).toMatch(
+      /growth\s*\.refetch\(\{ throwOnError: true \}\)\s*\.catch\(\(err\) => showAlert\("Couldn’t refresh Growth", errorMessage\(err, "Nothing changed\. Try again in a moment\."\)\)\);/,
+    );
+    expect(src).toMatch(/growth\.isError \? \(\s*<LoadFailed what="Growth" onRetry=\{\(\) => growth\.refetch\(\)\} \/>/);
   });
 
   it("a list that could not be read says so, with Try again, on every admin page that has one", () => {

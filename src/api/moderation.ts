@@ -8,6 +8,7 @@ import type {
   CommentRow,
   ModerationActionRow,
   ProfileRow,
+  RemovalRequestRow,
   ReportRow,
   ReportStatus,
   ReportTargetType,
@@ -29,9 +30,17 @@ export const REPORT_REASONS = [
   "Harassment or abuse",
   "Not their own work",
   "Explicit or unsafe content",
+  "Intimate image shared without consent",
   "Spam or scam",
   "Something else",
 ] as const;
+
+/**
+ * The reason that starts the 48-hour clock: a report filed with it is due
+ * two days after it is filed (0046, report_takes_the_clock), as a removal
+ * request for an intimate image is two days after it is received.
+ */
+export const INTIMATE_REASON: (typeof REPORT_REASONS)[number] = "Intimate image shared without consent";
 
 export async function submitReport(input: ReportInput): Promise<void> {
   if (isDemoMode()) {
@@ -143,31 +152,59 @@ export interface ReportWithRefs extends ReportRow {
   comment?: ReportedComment | null;
   /** For a member report: who, by name, to open their profile. */
   member?: Pick<ProfileRow, "id" | "username"> | null;
+  /** For a removal request from the website's form (0046): the request itself, as it was sent. */
+  removal_request?: RemovalRequestRow | null;
 }
+
+/**
+ * What a report is read with: the reporter's name; for a reported comment
+ * its words, the photograph it is on and who wrote it; for a reported
+ * member their name; for a removal request the request as it was sent.
+ */
+const REPORT_SELECT =
+  "*, reporter:profiles!reports_reporter_id_fkey(id, username)" +
+  ", comment:comments!reports_comment_id_fkey(id, body, post_id, removed_at, author:profiles!comments_author_id_fkey(id, username))" +
+  ", member:profiles!reports_profile_id_fkey(id, username)" +
+  ", removal_request:removal_requests!reports_removal_request_id_fkey(id, reference, kind, received_at, remove_by, email, name, acting_for, relationship, locations, description, work, suspect)";
 
 /**
  * Admin: reports, a page at a time. With each, the reporter's name, and
  * for a reported comment its words, the photograph it is on and who wrote
  * it, and for a reported member their name: an admin used to remove a
- * comment without seeing it, and open a member by id. A reference the
- * admin cannot read (a comment deleted since) comes back empty.
+ * comment without seeing it, and open a member by id. A removal request
+ * comes with the request as it was sent. A reference the admin cannot
+ * read (a comment deleted since) comes back empty.
  */
 export async function fetchReports(status: ReportStatus, after: AdminCursor | null = null): Promise<ReportWithRefs[]> {
   if (isDemoMode()) return demoPageOf(demo.demoFetchReports(status), status, after);
 
   const ascending = OLDEST_FIRST.has(status);
-  const query = supabase
-    .from("reports")
-    .select(
-      "*, reporter:profiles!reports_reporter_id_fkey(id, username)" +
-        ", comment:comments!reports_comment_id_fkey(id, body, post_id, removed_at, author:profiles!comments_author_id_fkey(id, username))" +
-        ", member:profiles!reports_profile_id_fkey(id, username)",
-    )
-    .eq("status", status);
+  const query = supabase.from("reports").select(REPORT_SELECT).eq("status", status);
   const { data, error } = await pageAfter(query, "created_at", "id", after, ascending)
     .order("created_at", { ascending })
     .order("id", { ascending })
     .limit(ADMIN_PAGE_SIZE);
+  if (error) throw error;
+  return (data ?? []) as unknown as ReportWithRefs[];
+}
+
+/**
+ * Admin: the open reports that must be acted on by a time (remove_by,
+ * 0046), the nearest deadline first: an intimate image, from the website's
+ * form or reported in the app. Read on their own, so one is never left on
+ * a page of the queue not yet read. A plain read, with what each report is
+ * read with in the queue.
+ */
+export async function fetchDueReports(): Promise<ReportWithRefs[]> {
+  if (isDemoMode()) return demo.demoFetchReports("open").filter((r) => r.remove_by);
+
+  const { data, error } = await supabase
+    .from("reports")
+    .select(REPORT_SELECT)
+    .eq("status", "open")
+    .not("remove_by", "is", null)
+    .order("remove_by", { ascending: true })
+    .limit(20);
   if (error) throw error;
   return (data ?? []) as unknown as ReportWithRefs[];
 }

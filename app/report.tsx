@@ -7,7 +7,7 @@ import { Screen } from "@/components/Screen";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
 import { colors, radii, spacing, type } from "@/theme";
-import { REPORT_REASONS, submitReport } from "@/api/moderation";
+import { INTIMATE_REASON, REPORT_REASONS, submitReport } from "@/api/moderation";
 import { useSession } from "@/providers/SessionProvider";
 import { removePostEverywhere } from "@/utils/postCache";
 import type { ReportTargetType } from "@/types/db";
@@ -114,12 +114,15 @@ export default function Report() {
           <Text style={[styles.reasonText, reason === r && styles.reasonTextSelected]}>{r}</Text>
         </Pressable>
       ))}
+      {/* The 48-hour clock starts when this reason is sent (0046), as the Terms promise. */}
+      {reason === INTIMATE_REASON ? <Text style={styles.clock}>We act on this within 48 hours.</Text> : null}
       <View style={styles.detailsWrap}>
         <TextField
           label="Anything else? (optional)"
           value={details}
           onChangeText={setDetails}
           multiline
+          maxLength={1000}
         />
       </View>
       <Button title="Send report" onPress={submit} loading={busy} disabled={!reason} />
@@ -142,4 +145,5 @@ const styles = StyleSheet.create({
   reasonText: { fontSize: 14, color: colors.inkSoft },
   reasonTextSelected: { color: colors.ink, fontWeight: "600" },
   detailsWrap: { marginTop: spacing.md },
+  clock: { ...type.caption, color: colors.ink, marginTop: spacing.xs },
 });
