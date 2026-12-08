@@ -18,7 +18,15 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
   terms: "Terms of Use",
 };
 
-export const LEGAL_UPDATED = "December 4, 2026";
+/**
+ * The day this text goes live on the web: for release 1.2, the day of the
+ * website deploy in APP_STORE_LAUNCH.md step 4 ("Release 1.2", item 5),
+ * which comes before the app is released. If that day moves, change this
+ * date, the two dates APP_STORE_LAUNCH.md holds to it, and run
+ * npm run build:legal, in one commit. Keep the form "Month D, YYYY": the
+ * Privacy Policy card for existing members reads it (src/utils/legalDate.ts).
+ */
+export const LEGAL_UPDATED = "December 14, 2026";
 
 export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for photographs. This policy says what we collect, why, and what you can do about it.
 
@@ -28,6 +36,8 @@ Account details. Your email address and a password (stored as a hash by our auth
 
 Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, who sent you — are read by a person who decides on your membership. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.
 
+Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club; the app shows it only to the two of you. You and the member who invited you follow each other, unless that member’s account is private, when your follow is a request they answer. Either of you can unfollow.
+
 What you post. Photographs and short films you publish, the filter you chose, your caption, the place you choose and the point on the map it stands for, the members you tag, your likes and comments, who you follow, and the messages you send to other members.
 
 Capture dates. With your permission, VINTAGE reads the date a photograph or film was taken from the file you choose, so the date stamp says when the shutter fired.
@@ -36,15 +46,19 @@ Places. A place on a post is always one you choose: you type it, or you pick it 
 
 Your photo library, in the Memory Room and on the Post tab. If you allow it, the Memory Room and the Post tab show you photographs already on your phone so you can find one worth posting. It chooses them by the date each was taken and by what your library records about each one, such as its size and whether it is a screenshot — never by place, and never by looking at what is in the picture. It does not look through your Hidden album. The Post tab shows your newest photographs first; it reads them on your phone while the tab is open and writes nothing down about them except which ones you post, in the list below. Nothing about your library — not the photographs, their dates, or how many there are — is sent to us or to anyone else; for the photograph you are posting, Places above says what is read and where it goes. So that it does not repeat itself, the Memory Room keeps a short list on your phone of the library’s own identifiers and when each was added: photographs you looked at, for up to two months; photographs you posted from either, for a year; and photographs you set aside, until you put them back. It also keeps where you left off, which it offers back for twelve hours. For the photographs you set aside and those around where you left off, it keeps the date each was taken and its size as well, so it can show them again. It also notes which VINTAGE account the list belongs to. The list is deleted when you sign out. If you are signed out some other way, for example from another device, it is deleted the next time the app hears from VINTAGE that you were, and always before anyone else who signs in on this phone could see it. “Forget what the Memory Room has shown me” in Settings clears what it has shown you and where you left off, but keeps the photographs you set aside. Like the rest of the app’s data on your phone, the list can be included in your phone’s own backup. When a photograph is kept in iCloud, iOS brings a screen-sized copy from your own iCloud account to show it, as Photos does; VINTAGE downloads the photograph itself only when you open it to post. Only a photograph you choose to post is uploaded.
 
+On this day reminders. From version 1.2, if you turn on “On this day from this iPhone” in Settings and allow notifications, VINTAGE looks in your photo library on this iPhone, when you open the app, for photographs taken on the coming days in earlier years, by their dates alone, and asks iOS to remind you on those days. It needs full access to your library and is off until you turn it on. A reminder says how many photographs there are and from which years, and shows none of them. Nothing about your library is sent to us or to anyone else to make it. Turning it off, or signing out, cancels the reminders already set.
+
 Device token. If you allow notifications, a token that lets us send them to your phone, and the phone’s make and model. It is deleted when you sign out.
 
 Sharing outside VINTAGE. When you share a photograph outside the app, we note that you began a share or made a link, and the format and paper you chose, and we note when someone opens the link’s page or asks to join from it. Only admins see these notes; they tell the club whether prints sent out bring anyone to the door.
+
+Opening the app. From version 1.2, the first time each day that you open VINTAGE, we note the date against your account, and nothing else: not the time, how long you stay, or what you look at. These notes are used only to count how many members use the club each day, week and month. Admins see only those totals, never who, and a total smaller than five is not shown. Each note is deleted after a year, and all of them with your account.
 
 Diagnostics. Our hosting providers keep ordinary server logs (such as IP address and request time) to run the service.
 
 ## What we do not do
 
-We do not sell your information. We do not show advertising. We do not use your photographs to train anything. We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one. We add nothing to it unless you choose Save Image or Save Video in the share sheet.
+We do not sell your information. We do not show advertising. We do not use your photographs to train anything. We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one. We add nothing to it unless you choose Save Image or Save Video in the share sheet. We do not read your clipboard, except when you tap Paste beside Invitation in the iPhone app (from version 1.2): then VINTAGE reads what you copied, once, on your phone, and keeps only the invitation in it.
 
 ## Who can see what
 
@@ -52,19 +66,27 @@ VINTAGE is members-only. Your profile and photographs are visible to approved me
 
 A link you make with Share outside VINTAGE shows that one photograph or film, with its place, its date and your username, to anyone who has the link, even if your account is private. It works until you turn the link off or delete the photograph.
 
+A photograph the admins remove leaves the club at once, and its file is moved where no member can reach it. It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account.
+
 ## Where it is kept
 
-Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages are hosted on Vercel.
+Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages, and the form for asking us to remove something, are hosted on Vercel; requests made with the form are kept with Supabase.
 
 ## Your choices
 
 As a member you can edit your profile, delete any photograph or comment you posted, remove yourself from a tag, turn each kind of notification off, block another member, and delete your account — all from within the app. Deleting your account removes your profile, photographs, comments, likes, follows, tags, messages, application and share links. The reports you filed are kept without your account attached. Each holds only what was reported and the reason and note you gave, so that it can still be acted on after you leave. The notes about your shares outside VINTAGE are kept without your account attached. Some records may persist in backups for a limited period.
 
+Photographs the admins removed are the one exception: see “Who can see what”.
+
 If your application is still waiting or was not accepted, or your membership is suspended, the app opens on a screen that says so. Delete my account on that screen, confirmed twice, deletes your account and everything listed above with it. You can also write to the support address from your account’s email and we will delete your account for you.
 
 ## Children
 
-VINTAGE is for people aged 18 and over. We do not knowingly accept members under 18.
+VINTAGE is for people aged 18 and over. From version 1.2, the application and the invitation each ask you to confirm that you are before your account is made, and we keep that you did, and when, with your account. We do not knowingly accept members under 18. If we learn that an account belongs to someone under 18, we suspend it and delete it.
+
+## If you are not a member
+
+If something on VINTAGE shows you, or is your work, you can ask us to remove it at vintagesocial.app/takedown, without an account. The form asks for your name and email address, so that we can answer you, where it is, and what it shows. A person reads every request. Only admins see it. We use your address only to write to you about it. The member who posted it is told it was removed, never who asked. We keep the request for a year after we receive it, as the record of what was done, and then delete it. To tell a person from a flood of automatic requests, we keep for no more than three days a code made from part of your connection’s address with a secret only our website holds; it cannot be turned back into your address.
 
 ## Changes and contact
 
@@ -74,9 +96,9 @@ export const TERMS_OF_USE = `These terms are the agreement between you and VINTA
 
 ## Membership
 
-VINTAGE is by application or invitation. Membership can be declined, waitlisted, suspended or ended by the club's admins, and you can leave at any time by deleting your account. Each member is issued a permanent membership number; it is never reassigned.
+VINTAGE is by application or invitation. Membership can be declined, waitlisted, suspended or ended by the club's admins, and you can leave at any time by deleting your account. Each member is issued a permanent membership number; it is never reassigned. You must be 18 or over to apply or to accept an invitation, and from version 1.2 the app asks you to confirm it. If we learn that a member is under 18, we suspend the account and delete it.
 
-Some accounts are the club's own house accounts. They show public-domain and licensed photographs so that the club is not empty when you arrive. They also follow, like and comment on one another's photographs: those likes and comments were made by script, not written by people. They are not members, and no one answers from them.
+Some accounts are the club's own house accounts. They show public-domain and licensed photographs. Only members who already follow them see them. They also follow, like and comment on one another's photographs: those likes and comments were made by script, not written by people. They are not members, and no one answers from them.
 
 ## Your photographs
 
@@ -86,11 +108,19 @@ You keep every right to what you post. You give VINTAGE the permission needed to
 
 VINTAGE is a quiet place, and it has no tolerance for objectionable content or for abuse of other members. Do not post content that is unlawful, hateful, harassing, sexually explicit, violent, or that reveals someone's private information. Do not impersonate others, spam, or promote. Do not post other people's work as your own.
 
-Anyone can report a photograph, comment or member from within the app. Reports are read by people, not machines. The admins may remove content, warn, suspend or remove a member for breaking these terms, and act on reports within 24 hours of receiving them. You can block any member; once blocked, neither of you sees the other's content.
+Anyone can report a photograph, comment or member from within the app. Someone who is not a member can ask for something to be removed at vintagesocial.app/takedown. Reports are read by people, not machines. The admins may remove content, warn, suspend or remove a member for breaking these terms. They act on reports and removal requests within 24 hours of receiving them, and remove an intimate image shared without consent no later than 48 hours after a valid request. You can block any member; once blocked, neither of you sees the other's content.
+
+## Intimate images shared without consent
+
+If an intimate image of you, or of someone you are authorized to act for, is on VINTAGE without consent, ask us to remove it at vintagesocial.app/takedown (no account needed) or write to the support address. Say where it is (a share link, a username, or a description), how to reach you, that you believe in good faith it was shared without consent, and sign with your name. We remove it as soon as we can and no later than 48 hours after we receive a valid request, and remove the identical copies we know of. The member who posted it is told it was removed, not who asked.
+
+## Copyright
+
+If you believe something on VINTAGE infringes your copyright, send a notice at vintagesocial.app/takedown or write to the support address. We remove what a valid notice identifies and tell the member who posted it, who may send a counter-notice. We end the membership of members who repeatedly infringe.
 
 ## Invitations
 
-Members may invite others with their invitation link. An invitation is spent when someone joins through it. Invitations are for people you know; sharing them publicly may lead to their withdrawal.
+Members may invite others with their invitation link. An invitation is spent when someone joins through it. When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow. Invitations are for people you know; sharing them publicly may lead to their withdrawal.
 
 ## The service
 

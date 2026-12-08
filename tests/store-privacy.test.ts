@@ -74,7 +74,7 @@ const COLLECTED: Record<string, { policy: string[]; purpose: string; label: stri
   CoarseLocation: { policy: ["bio and city"], purpose: "AppFunctionality", label: "Coarse Location" },
   UserID: { policy: ["the name and username you choose"], purpose: "AppFunctionality", label: "User ID" },
   DeviceID: { policy: ["Device token."], purpose: "AppFunctionality", label: "Device ID" },
-  ProductInteraction: { policy: ["Sharing outside VINTAGE."], purpose: "Analytics", label: "Product Interaction" },
+  ProductInteraction: { policy: ["Sharing outside VINTAGE.", "Opening the app."], purpose: "Analytics", label: "Product Interaction" },
 };
 const PURPOSE_LABEL: Record<string, string> = { AppFunctionality: "App Functionality", Analytics: "Analytics" };
 

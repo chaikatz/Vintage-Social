@@ -346,8 +346,11 @@ number, and reinstating it does not issue a new one.
 
 The first **10,000** are founding members, permanently. The cut-off is on
 the number rather than a date or a flag, so it cannot drift — member 9,999
-is founding whether they joined on the first day or the last. Profiles show
-`FOUNDING MEMBER · NO. 00027`.
+is founding whether they joined on the first day or the last. Profiles say
+`MEMBER`, and show the number (`MEMBER · NO. 00027`) only for a member who
+turns on "Show my member number" in Settings (0041). "Founding member"
+appears only in the welcome note a new member receives ("Welcome to
+VINTAGE. You are founding member no. 00027.").
 
 The column is system-controlled. The `profiles: update own` policy pins
 `member_no` and `invited_by` to their stored values alongside `role`,
@@ -355,7 +358,11 @@ The column is system-controlled. The `profiles: update own` policy pins
 writing to their profile.
 
 `invited_by` records who nominated them, permanently, at the moment of
-joining — even if that member later leaves.
+joining — even if that member later leaves. From 1.2 the app shows it only
+on the two members' views of each other ("Invited you", "Joined with your
+invitation"). Any member's app could still read it through the API
+(`src/api/profiles.ts` reads `select("*")`), so it is never called private:
+the Privacy Policy calls it part of the membership record.
 
 ## Membership model
 
@@ -365,14 +372,30 @@ New users never land in the app directly:
    optional inviter, and "Why do you want to join VINTAGE?". The account is
    created in `applied` status; the app shows a pending screen only.
 2. **Admin review** — the dashboard (Profile → shield icon) lets admins
-   approve, waitlist or reject. Approval grants 3 invitation codes.
-3. **Invites** — a member's code (format `ABCD-1234`) admits a new user
-   immediately, and the new member receives their own codes.
+   approve, waitlist or reject. Approval grants the default allowance of
+   invitations: `app_settings.default_invite_quota` (read through
+   `default_invite_quota()`, set on the dashboard; 0016 seeds it at 5, and
+   it is 10 on production).
+3. **Invitations** — each member has one link,
+   `https://vintagesocial.app/i/<ending>`, whose ending is 3–64 characters
+   (lowercase letters, numbers and hyphens; see `INVITES.md`). Someone who
+   joins through it is approved at once by `redeem_invite_link`, the app's
+   one join path, and it spends one of the inviter's invitations. From
+   0044 the inviter and the new member follow each other; if the inviter's
+   account is private, the new member's follow is a request the inviter
+   answers, and nothing is filed across a block. The inviter's Activity
+   names who joined.
+
+From 1.2 both doors (Apply, and the invitation) ask the person to confirm
+they are 18 or over, and the waiting room asks again before an invitation
+is taken up there; the server keeps that they did, and when
+(`age_attestations`, 0048), with the account. It is not enforced for
+older builds, which cannot ask.
 
 Statuses: `applied → waitlisted/approved/rejected`, plus `suspended`.
 Everything is enforced server-side: RLS only exposes social data to
 `approved` members, and all privileged transitions run through
-`security definer` RPCs (`decide_application`, `redeem_invite`,
+`security definer` RPCs (`decide_application`, `redeem_invite_link`,
 `admin_set_suspension`, …).
 
 ## The filter engine
@@ -504,6 +527,30 @@ first-visit page was passed and Contents opened. Sign-out deletes all of
 it; Settings' "Forget what the Memory Room has shown me" deletes all but
 the shelf. The privacy policy (`src/legal/documents.ts`, `npm run
 build:legal`) says exactly this.
+
+Release 1.2 adds three more things the policy names, each worded "from
+version 1.2" there, because the policy goes on the web before the app is
+released:
+
+- **Paste beside Invitation** (iPhone only). The clipboard is read only
+  when it is tapped: on iOS 16 and later through the system Paste control,
+  which asks nothing; on iOS 15 from a printed Paste. Only the invitation
+  in it is kept. Whether there is text to paste is checked with
+  `hasStringAsync`, which on iOS never reads it; on the web the control is
+  not drawn at all, because the browser's check reads the contents
+  (`src/components/gate/PasteInvitation.tsx`).
+- **On this day from this iPhone**, a switch in Settings, off by default.
+  With it on, notifications allowed and full access to the library, the
+  phone counts photographs by capture date for the next 14 days and
+  schedules local reminders that give a count and the years and show no
+  photograph (`src/memories/`). Nothing about the library is sent. It
+  skips the days the server's own memory of a posted photograph would
+  notify, and it is cancelled when switched off or on sign-out.
+- **Presence.** The first time each UTC day the app is opened, the date
+  (not the time) is noted against the account (`member_days`, 0049). It
+  is used only for the admins' Growth totals, and any total under five is
+  withheld; each row is deleted after 366 days, and all of them with the
+  account.
 
 POST, the word right under each photograph, hands it to the ordinary
 editor (`app/compose.tsx`) with its capture date; there is no second
@@ -848,6 +895,14 @@ remove content — every action is a deliberate human decision recorded in
 `moderation_actions`. **Nothing bans or removes automatically**, and no AI
 judgment is involved anywhere.
 
+From 1.2 anyone, member or not, can ask for something to be removed at
+`/takedown` on the website (intimate images, copyright, other; 0046). Each
+request is one report in the same queue, with a 48-hour clock for
+intimate images (an in-app report with the reason "Intimate image shared
+without consent" gets the same clock). A photograph the admins remove has
+its files moved to a private bucket (0047, push version 5). The procedures
+are in [`SAFETY_OPERATIONS.md`](SAFETY_OPERATIONS.md).
+
 ## Requires credentials / external configuration
 
 The launch checklist, with every step only the owner can take, is
@@ -880,15 +935,21 @@ these need accounts or values that are intentionally not in this repo:
 6. **The web** — Vercel serves the landing page, `/privacy`, `/terms` and
    `/support.html` from `public/` (`npm run build:legal` writes the last
    three from `src/legal/documents.ts`), plus the invitation and share
-   pages (`api/`). Server-only values (`SHARE_MEDIA_KEY`,
-   `VINTAGE_INSTALL_URL`) live in Vercel's settings.
+   pages (`api/`), and from 1.2 the removal form (`/takedown`) and
+   `/support`. Server-only values (`SHARE_MEDIA_KEY`,
+   `VINTAGE_INSTALL_URL`, and from 1.2 `REMOVAL_REQUEST_KEY` and
+   `REMOVAL_CLIENT_SECRET`) live in Vercel's settings, and so do
+   `APPLE_TEAM_ID` and `APPLE_BUNDLE_ID`: the association file
+   (`/.well-known/apple-app-site-association`) answers 404 until
+   `APPLE_TEAM_ID` is set.
 
 ## Known first-pass limitations
 
 - Video filter rendering: filter is stored, original footage is shown.
   Follow-up: server-side transcode (e.g. an edge function + ffmpeg worker).
 - Storage buckets are public-read with unguessable paths; flip to signed
-  URLs for fully private media.
+  URLs for fully private media. From 0047 a removed photograph's files
+  leave them for the private `held` bucket.
 - Seed media uses `picsum.photos` placeholder URLs (the client passes
   absolute URLs through), so the demo needs network access; real uploads
   go to Storage.
@@ -899,7 +960,8 @@ these need accounts or values that are intentionally not in this repo:
 ## Setup notes (September 2026 pass)
 
 - **Migration `0016_invitations_and_places.sql`** — applied to staging and production. Adds `app_settings`
-  (admin-only read; `default_invite_quota` = 5), `redeem_invite_link(p_slug)` (returns a reason:
+  (admin-only read; `default_invite_quota` seeded at 5, and 10 on production since, set on the admin
+  dashboard: the allowance approval grants), `redeem_invite_link(p_slug)` (returns a reason:
   `joined` / `already_member` / `unknown` / `own` / `closed`; atomic, retry-safe), the admin RPCs
   `admin_set_invite_quota(profile, n)` and `admin_set_default_invite_quota(n)`, and `posts.place_id`.
   Approved members who held fewer than five invitations were raised to five.
@@ -1012,7 +1074,7 @@ these need accounts or values that are intentionally not in this repo:
   everywhere**: it is uploaded under a fresh key (`{uid}/avatar-{time}.jpg`) rather than overwritten in
   place, so no cache between the bucket and the screen can hold the old face; the previous file is
   removed best-effort. **The print's credit says MEMBER** for every number (`@chai · MEMBER NO. 00027`);
-  the founding designation stays on the profile. **The timeline's pinch never moves the page**: the line
+  the founding designation stayed on the profile then (since 0041 the profile says MEMBER too). **The timeline's pinch never moves the page**: the line
   grows from its top and about the fingers sideways only, so the profile and its counts stay put.
 - **No film is a choice.** The tray begins with "None" — the photograph as it was taken — and starts
   there. It is a real stock in `presets.ts` (`NO_FILTER_ID`, neutral adjustments, no artifacts), so the
@@ -1118,6 +1180,7 @@ these need accounts or values that are intentionally not in this repo:
   tested. In the browser there is no geocoder, so places are the words as written.
 - **Share card label** now reads, top to bottom on the right: PLACE (wraps to two lines, never
   truncated) · LONG DATE · `@name · FOUNDING MEMBER NO. 00027` (or `MEMBER NO. 10001`, or `@name`
-  alone when no number has been assigned). Missing fields are omitted, never printed as "undefined".
+  alone when no number has been assigned; later the print said MEMBER for every number, and since 0041
+  it shows the number only for a member who chose to). Missing fields are omitted, never printed as "undefined".
   The app icon sits small in the card's bottom-left corner, on stills and on branded films alike (on a
   Story page it is raised clear of Instagram's reply bar).

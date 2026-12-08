@@ -5,6 +5,13 @@
 > no Supabase project) and none of its blockers or steps apply any more. The
 > one current launch checklist is [`APP_STORE_LAUNCH.md`](APP_STORE_LAUNCH.md).
 > Kept for history only.
+>
+> Some of what it says the app does is no longer so. Profiles say MEMBER,
+> and show the number only for a member who chooses to (0041), so nobody's
+> profile reads FOUNDING MEMBER; "founding member" is only in the welcome
+> note. Invitations are links, not `ABCD-1234` codes. From release 1.2,
+> who invited whom is shown to those two members, the two follow each
+> other on joining, and both doors ask for 18 or over.
 
 
 ## 1. Verdict
@@ -100,7 +107,8 @@ photo library and EXIF capture dates, which the policy has to describe.
 - **Membership number shows on the profile only.** Not in the feed byline, not
   in search results. Deliberate; revisit if members want it more visible.
 - **`invited_by` is recorded but never displayed.** The data is there for
-  later attribution work; nothing surfaces it yet.
+  later attribution work; nothing surfaces it yet. (From 1.2 the app shows
+  it, only on the two members' views of each other.)
 - **The waitlist screen does not refresh by itself.** An approved applicant has
   to press "Check status" or reopen the app.
 - **Suspension is reversible; there is no hard delete of a member.** Suspending
