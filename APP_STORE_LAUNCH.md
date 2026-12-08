@@ -632,7 +632,8 @@ each file's header first; it says what the file changes, what members
 notice, and how to undo it (the ways back are below as well). Do it on
 staging (`omvezsrkjizxdfeogccw`) first, then on production, in this
 order and not in number order. Each item waits until the one before it
-has answered as it should.
+has answered as it should. The commands below name production; on
+staging put `omvezsrkjizxdfeogccw` in their place.
 
 1. **Push version 5.** From the merged branch, in the project folder:
    `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
@@ -655,11 +656,11 @@ has answered as it should.
    **Sensitive**: only the server reads it); in the SQL Editor open
    `16_removal_request_key.sql`, put the same key in place of
    `PASTE_KEY_HERE`, **Run**, and do not save the file with the key in
-   it. Then make a second, different value the same way →
-   `REMOVAL_CLIENT_SECRET` on Vercel, the same way. It stays on Vercel
-   only, never in the database: the form makes the connection code with
-   it, and nobody with the database can turn that code back into an
-   address.
+   it. Then make a second, different value in the same way and add it
+   on Vercel as `REMOVAL_CLIENT_SECRET`, also Sensitive. That one stays
+   on Vercel only, never in the database: the form makes the connection
+   code with it, and nobody with the database can turn that code back
+   into an address.
 4. **`0046_removal_requests_reach_the_admins.sql`**, in the SQL Editor.
    Nothing calls it until the website in item 5.
 5. **The website, with the 1.2 Privacy Policy and Terms.** This is the
@@ -694,9 +695,9 @@ has answered as it should.
    Growth counts activation for members who join from that day on; until
    it is set, Growth says activation "Starts on release day."
 
-**Rollbacks.** Each migration's header has its way back; the lines below
-are taken from those headers (if one ever differs, the header is right).
-Run SQL in the SQL Editor.
+**Rollbacks.** Each migration's header has its way back, and the lines
+below say the same; if one ever differs from its header, the header is
+right. Run SQL in the SQL Editor.
 
 - **Push version 5:**
   1. Drop 0047's trigger first (below): version 4 answers `hold` with

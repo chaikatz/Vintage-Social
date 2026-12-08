@@ -87,9 +87,10 @@ receipt (the Terms promise action on reports and removal requests within
 
 - When the request named a share link or a `/post/` link, the card has
   **View** and **Remove the photograph**. Removing tells the member who
-  posted it only "Removed after report: Intimate image shared without
-  consent", never who asked. The card then reads "Removed" and stays
-  open, so copies can be found.
+  posted it only that it was removed, and why ("One of your posts was
+  removed by the admins: Removed after report: Intimate image shared
+  without consent"), never who asked. The card then reads "Removed" and
+  stays open, so copies can be found.
 - Otherwise use **Choose a photograph**: type the member's username (the
   card fills in the first @name the request gives), tap the photograph in
   their grid, and confirm "Remove this photograph?".
@@ -197,8 +198,8 @@ accurate and the sender is the owner or authorized to act for them
   is no 48-hour clock, but act within 24 hours, as the Terms say). Then
   tell the member, by email from support@vintagesocial.app with "Copyright
   removed" (section 7). Their email is in Supabase → Authentication →
-  Users. The app itself tells them only "Removed after report: Copyright
-  notice".
+  Users. The app itself tells them only "One of your posts was removed by
+  the admins: Removed after report: Copyright notice".
 - Incomplete: reply with "Need more".
 
 **Counter-notice.** A member may answer with a counter-notice: their
@@ -246,7 +247,9 @@ when anything was restored; and each CyberTipline report number.
 
 - When the admins remove a photograph, its files move to the private
   `held` bucket. No member can reach them, and neither can anyone holding
-  their old address.
+  their old address. (Check once on staging that the old address stops
+  answering after a removal: a copy the network's cache keeps may last a
+  little while.)
 - Each has a row in `held_files`. It is kept 90 days (`keep_until`) by
   default. `preserve = true` keeps it for the law, past that: release
   never touches a preserved row (section 3 sets it, with a year).
