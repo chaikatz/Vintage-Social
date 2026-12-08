@@ -96,6 +96,20 @@ export async function stopReceiving(filed: boolean): Promise<void> {
  */
 export const DAY_NOTICE_PREFIX = "vintage.day.";
 
+/** How many times this launch has taken On this day's notices back. */
+let dayNoticesTakenBack = 0;
+
+/**
+ * How many times this launch has taken On this day's notices back, counted
+ * as each taking back begins. A run that was counting the library when the
+ * number moved (the member signed out, or turned the switch off) schedules
+ * nothing, and a day's run done before it moved is not taken as done
+ * (src/memories/dayNotices.ts).
+ */
+export function dayNoticeGeneration(): number {
+  return dayNoticesTakenBack;
+}
+
 /**
  * Take back every On this day notice scheduled on this phone, and no
  * other: when the member turns the switch off, when what they need is no
@@ -105,6 +119,8 @@ export const DAY_NOTICE_PREFIX = "vintage.day.";
  * taken back on the next run.
  */
 export async function cancelDayNotices(): Promise<void> {
+  // Before anything is awaited, so a run under way sees it at once.
+  dayNoticesTakenBack += 1;
   if (Platform.OS === "web") return;
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();

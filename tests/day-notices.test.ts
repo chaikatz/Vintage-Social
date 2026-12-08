@@ -27,6 +27,9 @@ const h = vi.hoisted(() => ({
   source: null as unknown,
   scheduled: [] as Scheduled[],
   prefsRead: 0,
+  posts: [] as { id?: string; taken_at: string | null }[],
+  postsRead: 0,
+  postsFail: false,
 }));
 
 vi.mock("react-native", () => ({
@@ -43,6 +46,13 @@ vi.mock("@/api/notifications", () => ({
   fetchNotificationPrefs: async () => {
     h.prefsRead += 1;
     return { likes: true, comments: true, follows: true, tags: true, messages: true, posts: true, memories: true };
+  },
+}));
+vi.mock("@/api/posts", () => ({
+  fetchUserPosts: async () => {
+    h.postsRead += 1;
+    if (h.postsFail) throw new Error("no signal");
+    return h.posts;
   },
 }));
 vi.mock("expo-notifications", () => ({
@@ -94,6 +104,21 @@ function library(photos: { at: Date; screenshot?: boolean }[]): LibrarySource & 
   return lib;
 }
 
+/** The same library, its counts held until let go: a run still counting. */
+function held(photos: { at: Date; screenshot?: boolean }[]) {
+  const lib = library(photos);
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  let asked = 0;
+  const count = lib.count;
+  lib.count = async (range, subtype) => {
+    asked += 1;
+    await gate;
+    return count(range, subtype);
+  };
+  return { lib, open, asked: () => asked };
+}
+
 const at = (y: number, m: number, d: number, hour = 12) => new Date(y, m - 1, d, hour);
 const many = (n: number, date: Date, extra: { screenshot?: boolean } = {}) =>
   Array.from({ length: n }, (_, i) => ({ at: new Date(date.getTime() + i * 60_000), ...extra }));
@@ -114,7 +139,14 @@ const PHOTOS = [
 /** The query cache as the app holds it: the member's own posts and their preferences, when read. */
 function queries(entries: [unknown[], unknown][] = []): QueryClient {
   const map = new Map(entries.map(([k, v]) => [JSON.stringify(k), v]));
-  return { getQueryData: (key: unknown[]) => map.get(JSON.stringify(key)) } as unknown as QueryClient;
+  return {
+    getQueryData: (key: unknown[]) => map.get(JSON.stringify(key)),
+    fetchQuery: async ({ queryKey, queryFn }: { queryKey: unknown[]; queryFn: () => Promise<unknown> }) => {
+      const key = JSON.stringify(queryKey);
+      if (!map.has(key)) map.set(key, await queryFn());
+      return map.get(key);
+    },
+  } as unknown as QueryClient;
 }
 
 const MORNING = at(2027, 3, 1, 8);
@@ -129,6 +161,9 @@ beforeEach(() => {
   h.source = library(PHOTOS);
   h.scheduled = [];
   h.prefsRead = 0;
+  h.posts = [];
+  h.postsRead = 0;
+  h.postsFail = false;
   writeDaySwitch("u1", true);
 });
 
@@ -205,12 +240,12 @@ describe("the notices wanted", () => {
     await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
     const cached = () => (h.disk.get("day-notices.json") as Record<string, Record<string, unknown>>).u1;
     expect(Object.keys(cached())).toHaveLength(14);
-    expect(cached()["03-01"]).toEqual({ total: 6, years: [2019, 2021, 2023] });
+    expect(cached()["2027-03-01"]).toEqual({ total: 6, years: [2019, 2021, 2023] });
     // The next morning: fourteen days again, thirteen of them counted already.
     const next = library(PHOTOS);
     h.source = next;
     await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 2, 8) });
-    expect(Object.keys(cached()).sort()).toEqual(Array.from({ length: 14 }, (_, i) => `03-${String(i + 2).padStart(2, "0")}`));
+    expect(Object.keys(cached()).sort()).toEqual(Array.from({ length: 14 }, (_, i) => `2027-03-${String(i + 2).padStart(2, "0")}`));
     expect(next.counts).toBeGreaterThan(0);
     expect(next.counts * 3).toBeLessThan(first.counts);
     // With nothing new to count, nothing is asked of the library at all.
@@ -240,12 +275,76 @@ describe("the notices wanted", () => {
     );
     expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
     expect(h.prefsRead).toBe(1);
+    // Their posts were at hand: none read from the server.
+    expect(h.postsRead).toBe(0);
+  });
+
+  it("reads their own posts once when the cache holds none (a cold launch), and still leaves the server's day to it", async () => {
+    h.posts = [{ id: "p1", taken_at: "2021-03-05T12:00:00+00:00" }];
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-08"]);
+    expect(h.postsRead).toBe(1);
+    expect(h.prefsRead).toBe(1);
+    // A member who does not hear memories costs no read of their posts.
+    await days.refreshDayNotices("u1", true, queries([[["notification-prefs", "u1"], { memories: false }]]), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+    expect(h.postsRead).toBe(1);
+  });
+
+  it("schedules nothing when their posts cannot be read, and tries again on the next return the same day", async () => {
+    writeDaySwitch("u3", true);
+    h.posts = [{ taken_at: "2021-03-05T12:00:00+00:00" }];
+    h.postsFail = true;
+    await days.refreshDayNotices("u3", true, queries(), { now: MORNING });
+    expect(ids()).toEqual([]);
+    h.postsFail = false;
+    await days.refreshDayNotices("u3", true, queries(), { now: at(2027, 3, 1, 9) });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-08"]);
   });
 
   it("does not leave a day to the server for a photograph taken this year", () => {
     const posts = [{ taken_at: "2027-03-05T09:00:00+00:00" }];
     expect(days.serverRemembers(at(2027, 3, 5, 10), posts)).toBe(false);
     expect(days.serverRemembers(at(2028, 3, 5, 10), posts)).toBe(true);
+  });
+
+  it("leaves the server the day its 15:00 UTC memory arrives on the phone's clock, the next day from UTC+9 eastwards", () => {
+    const tz = process.env.TZ;
+    const posts = [{ taken_at: "2021-03-05T12:00:00+00:00" }];
+    const remembers = (zone: string, d: number) => {
+      process.env.TZ = zone;
+      return days.serverRemembers(at(2027, 3, d, 10), posts);
+    };
+    try {
+      // 15:00 UTC on 5 March is midnight going into 6 March in Tokyo, 04:00 on 6 March in Auckland.
+      expect([remembers("Asia/Tokyo", 5), remembers("Asia/Tokyo", 6)]).toEqual([false, true]);
+      expect([remembers("Pacific/Auckland", 5), remembers("Pacific/Auckland", 6)]).toEqual([false, true]);
+      // West of that, the same day: 20:30 in Kolkata, 07:00 in Los Angeles.
+      expect([remembers("Asia/Kolkata", 5), remembers("Asia/Kolkata", 6)]).toEqual([true, false]);
+      expect([remembers("America/Los_Angeles", 5), remembers("America/Los_Angeles", 6)]).toEqual([true, false]);
+      // An earlier year, by the year of the UTC date the server sends on.
+      process.env.TZ = "Asia/Tokyo";
+      expect(days.serverRemembers(at(2021, 3, 6, 10), posts)).toBe(false);
+      expect(days.serverRemembers(at(2022, 3, 6, 10), posts)).toBe(true);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+
+  it("never takes a count made for the same day of an earlier year, nor one kept by month and day alone", async () => {
+    // Counted a year ago, before 2026's photographs; and one kept as the counts once were.
+    h.disk.set("day-notices.json", {
+      u1: { "2026-03-08": { total: 0, years: [] }, "03-05": { total: 0, years: [] }, "2027-03-02": { total: 0, years: [] } },
+    });
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+    expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.body).toBe("5 photographs from this day in 2026.");
+    const cached = Object.keys((h.disk.get("day-notices.json") as Record<string, Record<string, unknown>>).u1).sort();
+    expect(cached).toEqual(Array.from({ length: 14 }, (_, i) => `2027-03-${String(i + 1).padStart(2, "0")}`));
+    expect(days.parseTallies({ "03-01": { total: 1, years: [2020] }, "2027-03-01": { total: 1, years: [2020] } })).toEqual({
+      "2027-03-01": { total: 1, years: [2020] },
+    });
   });
 });
 
@@ -361,6 +460,60 @@ describe("taking them back", () => {
     const src = code("src/utils/pushKept.ts");
     const after = src.slice(src.indexOf("export async function pushAfterSignedOut"));
     expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
+  });
+
+  it("on a sign-out while the library is still being counted: nothing scheduled for the member who left", async () => {
+    const { lib, open, asked } = held(PHOTOS);
+    h.source = lib;
+    const run = days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(0));
+    await kept.pushAfterSignedOut();
+    open();
+    await run;
+    expect(ids()).toEqual([]);
+  });
+
+  it("on a sign-out that comes while they are being scheduled: what was scheduled is taken back", async () => {
+    const Notifications = await import("expo-notifications");
+    const real = Notifications.scheduleNotificationAsync;
+    let signedOut: Promise<void> | null = null;
+    const meanwhile = vi.spyOn(Notifications, "scheduleNotificationAsync").mockImplementation(async (request) => {
+      signedOut ??= kept.pushAfterSignedOut();
+      return real(request);
+    });
+    try {
+      await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+      await signedOut;
+    } finally {
+      meanwhile.mockRestore();
+    }
+    expect(signedOut).not.toBeNull();
+    expect(ids()).toEqual([]);
+  });
+
+  it("and scheduled again when the member signs in again the same day", async () => {
+    writeDaySwitch("u4", true);
+    await days.refreshDayNotices("u4", true, queries(), { now: MORNING });
+    expect(ids()).toHaveLength(3);
+    await kept.pushAfterSignedOut();
+    expect(ids()).toEqual([]);
+    // The tabs again, after signing in: not forced.
+    await days.refreshDayNotices("u4", true, queries(), { now: at(2027, 3, 1, 9) });
+    expect(ids()).toHaveLength(3);
+  });
+
+  it("and when they sign in again before the run under way at the sign-out has finished", async () => {
+    writeDaySwitch("u5", true);
+    const { lib, open, asked } = held(PHOTOS);
+    h.source = lib;
+    const first = days.refreshDayNotices("u5", true, queries(), { now: MORNING });
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(0));
+    await kept.pushAfterSignedOut();
+    const again = days.refreshDayNotices("u5", true, queries(), { now: MORNING });
+    expect(again).not.toBe(first);
+    open();
+    await again;
+    expect(ids()).toHaveLength(3);
   });
 
   it("when Settings' switch is turned off", () => {
