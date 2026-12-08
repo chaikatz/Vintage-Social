@@ -915,18 +915,20 @@ these need accounts or values that are intentionally not in this repo:
   `notification_prefs` (both member-own under RLS), `activity.pushed_at` / `posts.notified_at`
   (once-only stamps), the `pg_net` + `pg_cron` extensions, triggers that hand every new activity row
   and every new post to the `push` edge function, and a daily `vintage-memories` job (15:00 UTC).
-- **Edge function `supabase/functions/push`** — deployed to both projects (JWT verified). Sends
+- **Edge function `supabase/functions/push`** — deployed to both projects. Sends
   likes (at most one per member per half hour), comments (with the words), follows and requests,
   tags, messages, welcome notes, "someone you follow posted", and one "N years ago today" a day,
   each honouring the member's toggles in Settings → Notifications. Dead tokens are retired
   automatically. The hook it is called through is the `push_hook` row in `app_settings`
-  (`{"url": ".../functions/v1/push", "key": "<anon key>", "secret": "<push secret>"}`), set per
-  project and never committed. The secret is made by the database (0040: a trigger gives the hook
+  (`{"url": ".../functions/v1/push", "secret": "<push secret>"}`; a `"key"` left from before 0043
+  is no longer read), set per project and never committed. The secret is made by the database (0040: a trigger gives the hook
   one whenever it is written without one, keeping the one it had), and a restrictive read policy
   keeps the hook from the API, admins included. The
-  database sends it in an `x-push-secret` header, and the function (version 3) reads it from
-  `app_settings` with its service key and refuses any call without it (APP_STORE_LAUNCH.md,
-  step 4, item 5).
+  database sends it in an `x-push-secret` header and, from 0043, no key at all; the function
+  (version 4, deployed with `--no-verify-jwt`, since the platform's JWT check understands only
+  the legacy keys that stop working at the end of 2026) reads it from `app_settings` with the
+  project's secret key (`SUPABASE_SECRET_KEYS`) and refuses any call without it
+  (APP_STORE_LAUNCH.md, step 4, item 5).
 - **iOS delivery needs an APNs key in EAS**: run `npx eas-cli credentials --platform ios` on the Mac,
   choose the production build profile → *Push Notifications* → set up a key. Without it tokens are
   filed but Apple delivers nothing. `expo-notifications` is native, so this is a full EAS build.

@@ -322,8 +322,9 @@ delete from g_calls;
 select public.push_event('memories', null);
 \o
 insert into tests.results (name, expected, actual) values
-  ('push_event sends it in x-push-secret, beside the key', 'Bearer anon-key|the hook''s secret|application/json',
-   (select (headers->>'Authorization') || '|' ||
+  -- And, since 0043, no key beside it (supabase/tests/22_push_0043.sql).
+  ('push_event sends it in x-push-secret, and no key since 0043', 'none|the hook''s secret|application/json',
+   (select coalesce(headers->>'Authorization', 'none') || '|' ||
            case when headers->>'x-push-secret' = (select s from g_secret) then 'the hook''s secret' else coalesce(headers->>'x-push-secret', 'none') end || '|' ||
            (headers->>'Content-Type')
       from g_calls order by seq desc limit 1)),
@@ -387,7 +388,8 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from public.app_settings where key <> 'push_hook' and value ? 'secret'));
 
 -- With no secret at all (as before this file: the trigger off), push_event
--- sends what 0017 sent.
+-- sent what 0017 sent; since 0043 it asks nothing, as the function would
+-- admit nothing (supabase/tests/22_push_0043.sql).
 alter table public.app_settings disable trigger app_settings_push_hook_secret;
 update public.app_settings set value = value - 'secret' where key = 'push_hook';
 delete from g_calls;
@@ -396,8 +398,8 @@ select public.push_event('memories', null);
 \o
 alter table public.app_settings enable trigger app_settings_push_hook_secret;
 insert into tests.results (name, expected, actual) values
-  ('without a secret, the headers are as they were', 'Bearer anon-key|-',
-   (select (headers->>'Authorization') || '|' || coalesce(headers->>'x-push-secret', '-') from g_calls order by seq desc limit 1));
+  ('without a secret, nothing is asked since 0043', '0',
+   (select count(*)::text from g_calls));
 
 update public.app_settings set value = value || '{"secret": "s3cret-for-the-test"}' where key = 'push_hook';
 

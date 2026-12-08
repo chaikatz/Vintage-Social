@@ -67,7 +67,7 @@ describe("0041, as a file", () => {
 
   it("is proven by the policy harness, after 0040's test, and checked by verify script 12, row 69", () => {
     const runner = read("supabase/tests/run.mjs");
-    expect(runner).toMatch(/"19_blocks_messages_files_0040\.sql",\s+"20_member_number_0041\.sql",\s+("21_likes_0042\.sql",\s+)?\]\) \{/);
+    expect(runner).toMatch(/"19_blocks_messages_files_0040\.sql",\s+"20_member_number_0041\.sql",\s+("21_likes_0042\.sql",\s+)?("22_push_0043\.sql",\s+)?\]\) \{/);
     // Every row the verify script has, 0042's row 70 too (tests/likes-own-0042.test.ts).
     expect(runner).toMatch(/rows\.length !== 70/);
     const test = read("supabase/tests/20_member_number_0041.sql");
