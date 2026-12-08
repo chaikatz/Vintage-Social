@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { CommonActions, StackActions, StackRouter, type ParamListBase, type StackNavigationState } from "@react-navigation/routers";
 import { describe, expect, it } from "vitest";
-import { arrivalUpdate, invitationCarried, linkedCode } from "@/components/gate/door";
-import { waitingNotice } from "@/components/gate/waitingRoom";
+import { arrivalUpdate, cardOpenIn, invitationCarried, linkedCode } from "@/components/gate/door";
+import { awaitsApproval, awaitsDecision, waitingNotice } from "@/components/gate/waitingRoom";
 import { code, root } from "./helpers/screenSource";
 
 /**
@@ -50,8 +51,8 @@ describe("an invitation's web address in the app", () => {
     const target = /<Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: [^}]+\} \}\} \/>/;
     expect(scheme).toMatch(target);
     expect(link).toMatch(target);
-    expect(link).toMatch(/const \{ slug \} = useLocalSearchParams<\{ slug: string \}>\(\);/);
-    expect(link).toContain("params: { slug: linkedCode(slug) }");
+    expect(link).toMatch(/const \{ slug \} = useLocalSearchParams<\{ slug: string \}>\(\);\s*const code = linkedCode\(slug\);/);
+    expect(link).toContain("params: { slug: code }");
   });
 
   it("carries the code in lower case, and nothing the database could not take", () => {
@@ -76,7 +77,8 @@ describe("an invitation's web address in the app", () => {
 
   it("still has the not-found fallback, and nothing reads the domain's links in a native intent", () => {
     expect(code("app/+not-found.tsx")).toContain('slug ? <Redirect href={{ pathname: "/(gate)/invite", params: { slug } }} /> : <Redirect href="/" />');
-    expect(() => readFileSync(path.join(root, "app/+native-intent.tsx"), "utf8")).toThrow();
+    // expo-router takes +native-intent with any source ending.
+    expect(readdirSync(path.join(root, "app")).filter((name) => /^\+native-intent\./.test(name))).toEqual([]);
   });
 });
 
@@ -108,7 +110,7 @@ describe("the invitation card's Accept", () => {
     expect(form.indexOf(box)).toBeGreaterThan(form.indexOf('label="Password"'));
     expect(form.slice(form.indexOf(box))).toMatch(/^<GateCheck[^>]*\/>\s*<\/View>\s*$/);
     // Its words link nowhere: the two documents are linked once, under Accept.
-    expect(box).not.toMatch(/legal/);
+    expect(code("src/components/gate/GateCheck.tsx")).not.toMatch(/legal|router\.push|accessibilityRole="link"/);
 
     const apply = code("app/(gate)/apply.tsx");
     expect(apply).toMatch(
@@ -218,42 +220,129 @@ describe("a second invitation tapped while the card is open", () => {
   });
 });
 
+type Stack = StackNavigationState<ParamListBase>;
+
+describe("an invitation tapped while the card is already open", () => {
+  it("finds the card anywhere beneath the link's route, and nowhere else", () => {
+    expect(cardOpenIn([{ name: "(gate)/landing" }, { name: "(gate)/invite" }, { name: "i/[slug]" }])).toBe(true);
+    expect(cardOpenIn([{ name: "(gate)/landing" }, { name: "(gate)/invite" }, { name: "legal/[doc]" }, { name: "invite/[slug]" }])).toBe(true);
+    expect(cardOpenIn([{ name: "i/[slug]" }])).toBe(false);
+    expect(cardOpenIn([{ name: "(gate)/landing" }, { name: "invite/[slug]" }])).toBe(false);
+    expect(cardOpenIn(undefined)).toBe(false);
+  });
+
+  it("goes back to that card, which is handed the new code, where a redirect laid a second card over it", () => {
+    // The app's one stack (app/_layout.tsx), run by the installed router.
+    const router = StackRouter({});
+    const options = { routeNames: ["(gate)/landing", "(gate)/invite", "i/[slug]", "invite/[slug]"], routeParamList: {}, routeGetIdList: {} };
+    let state = router.getInitialState(options) as Stack;
+    state = router.getStateForAction(state, CommonActions.navigate({ name: "(gate)/invite", params: { slug: "chai-katz" } }), options) as Stack;
+    const card = state.routes[1];
+    // The newer link, as the app's linking hands it on: its own route, over the card.
+    state = router.getStateForAction(state, CommonActions.navigate({ name: "i/[slug]", params: { slug: "june-nakamura" } }), options) as Stack;
+    expect(cardOpenIn(state.routes)).toBe(true);
+
+    // <Redirect> is router.replace: a second card, and the first still open beneath it.
+    const redirected = router.getStateForAction(state, StackActions.replace("(gate)/invite", { slug: "june-nakamura" }), options) as Stack;
+    expect(redirected.routes.map((r) => r.name)).toEqual(["(gate)/landing", "(gate)/invite", "(gate)/invite"]);
+
+    // router.dismissTo is POP_TO: the same card, its route given the new code.
+    const back = router.getStateForAction(state, StackActions.popTo("(gate)/invite", { slug: "june-nakamura" }), options) as Stack;
+    expect(back.routes.map((r) => r.name)).toEqual(["(gate)/landing", "(gate)/invite"]);
+    expect(back.routes[1].key).toBe(card.key);
+    expect(back.routes[1].params).toEqual({ slug: "june-nakamura" });
+    // Which the card takes as a newer link (its effect on params.slug, above).
+    expect(arrivalUpdate({ code: "chai-katz", arrivedWith: "chai-katz" }, (back.routes[1].params as { slug: string }).slug)).toEqual({
+      code: "june-nakamura",
+      arrivedWith: "june-nakamura",
+    });
+  });
+
+  it("is how both link routes land: back to an open card, else the redirect they always made", () => {
+    const hook = code("src/components/gate/useDoor.ts");
+    expect(hook).toMatch(/export function useBackToTheCard\(code: string\): boolean \{/);
+    expect(hook).toContain("const open = cardOpenIn(navigation.getState()?.routes);");
+    expect(hook).toMatch(
+      /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(open\) router\.dismissTo\(\{ pathname: "\/\(gate\)\/invite", params: \{ slug: code \} \}\);\s*\}, \[open, code, router\]\),\s*\);\s*return open;/,
+    );
+    expect(code("app/i/[slug].tsx")).toMatch(
+      /const cardOpen = useBackToTheCard\(code\);\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: code \} \}\} \/>;/,
+    );
+    expect(code("app/invite/[slug].tsx")).toMatch(
+      /const cardOpen = useBackToTheCard\(slug \?\? ""\);\s*if \(cardOpen\) return null;\s*return <Redirect href=\{\{ pathname: "\/\(gate\)\/invite", params: \{ slug: slug \?\? "" \} \}\} \/>;/,
+    );
+  });
+});
+
 describe("Tell me when I’m in", () => {
-  it("is offered only on a phone that can be pushed to and has not been asked, and may be", () => {
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: true }, null)).toBe("ask");
-    expect(waitingNotice(false, { status: "undetermined", canAskAgain: true }, null)).toBeNull();
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: false }, null)).toBeNull();
-    expect(waitingNotice(true, { status: "granted", canAskAgain: true }, null)).toBeNull();
-    expect(waitingNotice(true, { status: "denied", canAskAgain: false }, null)).toBeNull();
-    expect(waitingNotice(true, { status: "unsupported", canAskAgain: false }, null)).toBeNull();
-    expect(waitingNotice(true, null, null)).toBeNull();
-  });
-
-  it("says a notice will come after a yes, and is gone for good after a no", () => {
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: true }, "granted")).toBe("told");
-    expect(waitingNotice(true, { status: "granted", canAskAgain: true }, "granted")).toBe("told");
-    // Turned off in Settings since: the line would no longer be true.
-    expect(waitingNotice(true, { status: "denied", canAskAgain: false }, "granted")).toBeNull();
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: true }, "denied")).toBeNull();
-    expect(waitingNotice(true, { status: "denied", canAskAgain: false }, "denied")).toBeNull();
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: true }, "unsupported")).toBeNull();
-    // A request that came to nothing leaves it offered.
-    expect(waitingNotice(true, { status: "undetermined", canAskAgain: true }, "undetermined")).toBe("ask");
-  });
-
+  const undetermined = { status: "undetermined", canAskAgain: true } as const;
+  const granted = { status: "granted", canAskAgain: true } as const;
+  const denied = { status: "denied", canAskAgain: false } as const;
   const pending = code("app/(gate)/pending.tsx");
+
+  it("is offered only on a phone that can be pushed to and has not been asked, and may be", () => {
+    expect(waitingNotice(true, undetermined, null, false)).toBe("ask");
+    expect(waitingNotice(false, undetermined, null, false)).toBeNull();
+    expect(waitingNotice(true, { status: "undetermined", canAskAgain: false }, null, false)).toBeNull();
+    expect(waitingNotice(true, granted, null, false)).toBeNull();
+    expect(waitingNotice(true, denied, null, false)).toBeNull();
+    expect(waitingNotice(true, { status: "unsupported", canAskAgain: false }, null, false)).toBeNull();
+    expect(waitingNotice(true, null, null, false)).toBeNull();
+  });
+
+  it("says a notice will come only once the token is filed, and is gone for good after a no", () => {
+    expect(waitingNotice(true, undetermined, "granted", true)).toBe("told");
+    // A yes whose filing failed promises nothing; the filing is tried again on the next return.
+    expect(waitingNotice(true, undetermined, "granted", false)).toBeNull();
+    // Allowed before, or signed back in: filed as the screen opens, and said once it is.
+    expect(waitingNotice(true, granted, null, false)).toBeNull();
+    expect(waitingNotice(true, granted, null, true)).toBe("told");
+    // Turned off in Settings since: the line would no longer be true.
+    expect(waitingNotice(true, denied, "granted", true)).toBeNull();
+    expect(waitingNotice(true, denied, null, true)).toBeNull();
+    expect(waitingNotice(true, undetermined, "denied", false)).toBeNull();
+    expect(waitingNotice(true, denied, "denied", false)).toBeNull();
+    expect(waitingNotice(true, undetermined, "unsupported", false)).toBeNull();
+    // A request that came to nothing leaves it offered.
+    expect(waitingNotice(true, undetermined, "undetermined", false)).toBe("ask");
+  });
+
+  it("is only for an application with the admins, never an account with none", () => {
+    expect(awaitsApproval("applied")).toBe(true);
+    expect(awaitsApproval("waitlisted")).toBe(true);
+    for (const state of ["none", "rejected", "suspended", "approved"] as const) {
+      expect(awaitsApproval(state), state).toBe(false);
+    }
+    // Check status is still there for "none"; the notice, which no decision could send, is not.
+    expect(awaitsDecision("none")).toBe(true);
+    expect(pending).toContain(
+      "const notices = awaitsApproval(status) ? waitingNotice(pushSupported(), noticeRead, noticeAnswer, noticeFiled) : null;",
+    );
+    expect(pending).toContain("const applicant = awaitsApproval(status) ? session?.user?.id : undefined;");
+    expect(pending.indexOf("const status = waitingRoomState(")).toBeLessThan(pending.indexOf("const applicant ="));
+  });
 
   it("reads the phone's answer without asking, as the screen opens and each time the app comes back, above the redirect", () => {
     expect(pending).toMatch(
-      /React\.useEffect\(\(\) => \{\s*if \(!pushSupported\(\)\) return;[\s\S]*?noticePermission\(\)[\s\S]*?read\(\);\s*const sub = AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) read\(\);\s*\}\);/,
+      /React\.useEffect\(\(\) => \{\s*if \(!pushSupported\(\) \|\| !applicant\) return;[\s\S]*?noticePermission\(\)[\s\S]*?read\(\);\s*const sub = AppState\.addEventListener\("change", \(state\) => \{\s*if \(state === "active"\) read\(\);\s*\}\);[\s\S]*?\}, \[applicant, fileNotices\]\);/,
     );
     expect(pending.indexOf("noticePermission()")).toBeLessThan(pending.indexOf("if (session === null) return <Redirect"));
-    expect(pending).toContain("const notices = waitingNotice(pushSupported(), noticeRead, noticeAnswer);");
   });
 
-  it("asks iOS with the tap itself, and says plainly when it could not", () => {
+  it("files the token wherever the phone allows notices, once, and knows whether it was filed", () => {
+    // Signed back in (sign-out takes the row away), or on a phone that allowed
+    // VINTAGE's notices before: nobody asks, and nothing else files it for an applicant.
+    expect(pending).toMatch(/setNoticeRead\(now\);\s*if \(now\.status === "granted"\) void fileNotices\(applicant\);/);
     expect(pending).toMatch(
-      /const tellMe = async \(\) => \{\s*const userId = session\?\.user\?\.id;\s*if \(!userId\) return;\s*setAskingNotices\(true\);\s*try \{\s*setNoticeAnswer\(await askForNotices\(userId\)\);\s*\} catch \(err\) \{\s*showAlert\("Couldn’t turn on notices", errorMessage\(err, "Nothing changed\. Try again in a moment\."\)\);/,
+      /const done = registerForPush\(userId\)\s*\.catch\(\(\) => null\)\s*\.then\(\(token\) => \{\s*if \(!token && filing\.current\?\.userId === userId\) filing\.current = null;\s*setNoticeFiled\(Boolean\(token\)\);\s*return Boolean\(token\);/,
+    );
+    expect(pending.match(/registerForPush\(/g)).toHaveLength(1);
+    expect(pending.indexOf("const fileNotices = React.useCallback(")).toBeLessThan(pending.indexOf("if (session === null) return <Redirect"));
+  });
+
+  it("asks iOS with the tap itself, says a notice will come only once the token is filed, and says plainly when it could not", () => {
+    expect(pending).toMatch(
+      /const tellMe = async \(\) => \{\s*const userId = session\?\.user\?\.id;\s*if \(!userId\) return;\s*setAskingNotices\(true\);\s*try \{\s*const answer = await askForNotices\(userId\);\s*if \(answer === "granted"\) await fileNotices\(userId\);\s*setNoticeAnswer\(answer\);\s*\} catch \(err\) \{\s*showAlert\("Couldn’t turn on notices", errorMessage\(err, "Nothing changed\. Try again in a moment\."\)\);/,
     );
     expect(pending.match(/askForNotices\(/g)).toHaveLength(1);
   });
