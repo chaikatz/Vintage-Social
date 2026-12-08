@@ -74,7 +74,7 @@ const page = (title, eyebrow, body, foot) => `<!doctype html>
 </html>
 `;
 
-const LEGAL_FOOT = `<a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a>`;
+const LEGAL_FOOT = `<a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a> · <a href="/support">Support</a> · <a href="/takedown">Report or remove</a>`;
 
 /** The two documents as the web serves them. */
 export function renderLegalPages(src) {
@@ -93,7 +93,13 @@ export function isSupportEmail(value) {
 
 /**
  * The support page: a person to write to, and the three things members
- * most often need, said the way the app says them.
+ * most often need, said the way the app says them; then how anyone, member
+ * or not, asks for something to be removed, in the Terms' own words.
+ *
+ * The copyright paragraph has a slot for the designated agent the DMCA asks
+ * for (SAFETY_OPERATIONS.md, section 4). It is an HTML comment, so nothing
+ * shows until the owner writes the agent's details in its place here and
+ * runs npm run build:legal.
  */
 export function renderSupportPage(email) {
   const address = (email ?? "").trim();
@@ -108,6 +114,10 @@ export function renderSupportPage(email) {
     `<h2>Delete your account</h2>`,
     `<p>Profile → Settings → Delete account, then confirm twice. Your profile, photographs, comments, likes, follows, tags, messages, application and share links are removed. The reports you filed stay, without your account attached, so that they can still be acted on. You do not need to write to us first.</p>`,
     `<p>If your application is still waiting or was not accepted, or your membership is suspended, the app opens on a screen that says so. Tap Delete my account there and confirm twice: your account is deleted in the same way. Or write to the address above from your account’s email and we will delete your account for you.</p>`,
+    `<h2>Ask us to remove something</h2>`,
+    `<p>If an intimate image of you, or of someone you are authorized to act for, is on VINTAGE without consent, ask us to remove it with the <a href="/takedown">removal form</a>. You do not need an account, and a person reads every request. Say where it is (a share link, a username, or a description), how to reach you, that you believe in good faith it was shared without consent, and sign with your name. We remove it as soon as we can and no later than 48 hours after we receive a valid request, and remove the identical copies we know of. The member who posted it is told it was removed, not who asked. Writing to the address above is just as good.</p>`,
+    `<p>Copyright. If you believe something on VINTAGE infringes your copyright, send a notice with the <a href="/takedown?kind=copyright">same form</a> or write to the address above. We remove what a valid notice identifies and tell the member who posted it, who may send a counter-notice. We end the membership of members who repeatedly infringe.</p>`,
+    `<!-- OWNER: designated agent. Once one is registered with the Copyright Office, replace this comment with a paragraph giving the agent's name, postal address, phone and email, then run npm run build:legal. -->`,
     `<h2>Your privacy</h2>`,
     `<p>What VINTAGE keeps and why is in the <a href="/privacy">Privacy Policy</a>; the rules of the club are in the <a href="/terms">Terms of Use</a>.</p>`,
   ].join("\n");
