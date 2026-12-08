@@ -24,6 +24,19 @@ describe("the Terms a member agrees to", () => {
     expect(terms).toContain("you agree to them when you apply for membership or accept an invitation");
     for (const phrase of ["report", "block", "within 24 hours", "remove content", "suspend"]) expect(terms).toContain(phrase);
   });
+
+  it("say who may join, and how anyone asks for a removal, on the clocks the procedure keeps (1.2)", () => {
+    expect(TERMS_OF_USE).toContain("You must be 18 or over to apply or to accept an invitation");
+    expect(TERMS_OF_USE).toContain("Someone who is not a member can ask for something to be removed at vintagesocial.app/takedown.");
+    expect(TERMS_OF_USE).toContain(
+      "They act on reports and removal requests within 24 hours of receiving them, and remove an intimate image shared without consent no later than 48 hours after a valid request.",
+    );
+    expect(TERMS_OF_USE).toContain("We remove it as soon as we can and no later than 48 hours after we receive a valid request, and remove the identical copies we know of.");
+    expect(TERMS_OF_USE).toContain("We end the membership of members who repeatedly infringe.");
+    // The clock the Terms promise is the one the procedure works to.
+    const ops = readFileSync(path.join(root, "SAFETY_OPERATIONS.md"), "utf8").replace(/\s+/g, " ");
+    expect(ops).toContain("no later than 48 hours after it receives a valid request");
+  });
 });
 
 describe("the web copies of the documents", () => {
@@ -40,6 +53,30 @@ describe("the web copies of the documents", () => {
     expect(policy).toContain("Sharing outside VINTAGE.");
     expect(policy).toContain("make and model");
     expect(policy).toContain("where your photographs live online");
+  });
+
+  it("link the support page and the removal form from every page's foot", () => {
+    const pages = renderLegalPages(read("src/legal/documents.ts"));
+    for (const html of [pages.privacy, pages.terms, renderSupportPage("help@vintagesocial.app")]) {
+      expect(html).toContain('<a href="/support">Support</a> · <a href="/takedown">Report or remove</a>');
+    }
+  });
+
+  it("say what 1.2 adds, each app-side practice from version 1.2", () => {
+    const policy = PRIVACY_POLICY;
+    for (const opening of [
+      "On this day reminders. From version 1.2,",
+      "Opening the app. From version 1.2,",
+      "We do not read your clipboard, except when you tap Paste beside Invitation in the iPhone app (from version 1.2)",
+      "Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club;",
+      "A photograph the admins remove leaves the club at once",
+      "Photographs the admins removed are the one exception: see “Who can see what”.",
+      "VINTAGE is for people aged 18 and over. From version 1.2,",
+      "## If you are not a member",
+      "Invitation pages, and the form for asking us to remove something, are hosted on Vercel;",
+    ]) {
+      expect(policy, opening).toContain(opening);
+    }
   });
 });
 
@@ -72,6 +109,23 @@ describe("the support page", () => {
     expect(read("app/comments.tsx")).toMatch(/<Pressable[^>]*\bonLongPress=\{/);
     expect(read("app/comments.tsx")).toMatch(/showCommentMenu\(comment, \{ userId, isAdmin \}, /);
     expect(read("src/utils/commentMenu.ts")).toContain('"Report comment"');
+  });
+
+  it("tells anyone how to ask for a removal, before Your privacy, with the agent's slot hidden until it is filled", () => {
+    const html: string = renderSupportPage("help@vintagesocial.app");
+    const ask = html.indexOf("<h2>Ask us to remove something</h2>");
+    expect(ask).toBeGreaterThan(0);
+    expect(ask).toBeLessThan(html.indexOf("<h2>Your privacy</h2>"));
+    const part = html.slice(ask, html.indexOf("<h2>Your privacy</h2>"));
+    expect(part).toContain('<a href="/takedown">removal form</a>');
+    expect(part).toContain("no later than 48 hours after we receive a valid request");
+    expect(part).toContain("Writing to the address above is just as good.");
+    expect(part).toContain("<p>Copyright. ");
+    // The designated agent's slot is a comment: nothing shows until the owner fills it in.
+    expect(part).toMatch(/<!-- OWNER: designated agent[^>]*-->/);
+    expect(part.replace(/<!--[\s\S]*?-->/g, "")).not.toContain("OWNER");
+    // Still one mailto, the support address, which the script reads back.
+    expect(html.match(/href="mailto:/g)?.length).toBe(1);
   });
 
   it("when committed, is the current rendering of its own address", () => {
@@ -276,5 +330,8 @@ describe("the house accounts", () => {
     const said = paragraph(TERMS_OF_USE, "Some accounts are the club's own house accounts.");
     expect(said).toContain("public-domain and licensed photographs");
     expect(said).toContain("They are not members, and no one answers from them.");
+    // 0045: only their followers see them, and the Terms no longer say they fill the club.
+    expect(said).toContain("Only members who already follow them see them.");
+    expect(said).not.toContain("so that the club is not empty");
   });
 });
