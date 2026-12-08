@@ -460,7 +460,7 @@ describe("the push function's redeploy", () => {
     expect(read("supabase/functions/push/index.ts")).toMatch(/from "\.\/logic\.ts"/);
     const step = flat(between(doc(), "### Step 4", "### Step 5"));
     expect(step).toContain("It is now **two files**, `index.ts` and `logic.ts`");
-    expect(step).toContain("`npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm` which uploads both");
+    expect(step).toContain("`npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt` which uploads both");
     expect(step).toContain("add a second file named `logic.ts` with the contents of `supabase/functions/push/logic.ts`");
     expect(step).toContain("must show **version 2 or higher, with both files**");
     // It used to offer the dashboard as if the function were one file.
