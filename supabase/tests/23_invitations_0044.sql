@@ -13,6 +13,7 @@
 begin;
 
 create temp table i44_start as select coalesce(max(seq), 0) as seq from tests.results;
+create temp table i44_seq as select last_value, is_called from public.member_no_seq;
 
 -- What a caller is answered (null: a signed-out visitor): the first column
 -- of the first row, '-' for nothing, or the error's own words.
@@ -249,6 +250,11 @@ insert into tests.results (name, expected, actual) values
               join pg_proc p on p.proname = u.proname join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
              where md5(p.prosrc) <> u.src), '<none>')),
   ('and all three are there to compare', '3', (select count(*)::text from i44_untouched));
+
+-- The numbers the joins drew, given back (a rollback does not).
+\o /dev/null
+select setval('public.member_no_seq', last_value, is_called) from i44_seq;
+\o
 
 \pset border 2
 select r.seq, r.name, r.expected, r.actual,
