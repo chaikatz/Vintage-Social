@@ -14,17 +14,18 @@ How to read it:
   every one is filled in, the procedure is incomplete. Replace the words
   after `OWNER: ` with the answer and keep the marker, so the next reader
   can see what was decided.
-- In SQL, `<id>` and `<username>` stand for the case in hand. In the
-  templates, words in braces, like `{reference}`, are filled in for each
-  reply.
-- This file is in the repository. Never write a key, a password, or a
-  person's request or address into it.
+- In SQL, `<id>` and `<username>` stand for the case in hand, and
+  `<your username>` for the admin running it. In the templates, words in
+  braces, like `{reference}`, are filled in for each reply.
+- This file is in the repository. Never write a key, a password, a phone
+  number, or a person's request or address into it.
 
 ## 1. Who is on duty
 
-- OWNER: the admins on duty, each with a name and a phone number
-- OWNER: the backup, with a name and a phone number, who acts when the
-  person on duty cannot within the day
+- An admin is on duty every day, with a backup who acts when the person
+  on duty cannot within the day. Their names and phone numbers are kept
+  in the duty roster, outside this repository.
+- OWNER: where the duty roster, with names and phone numbers, is kept (never in this repository)
 - At least one admin's iPhone has VINTAGE's notifications on at all
   times: "A report is waiting." is how a request arrives. Check it once a
   week (iPhone Settings → Notifications → Vintage → Allow Notifications),
@@ -142,18 +143,38 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
 
 - Do not download, copy, forward or screenshot it, not even to show
   another admin or counsel. Look only as far as you must to decide.
-- Remove it, as in section 2. Its files move to the private store.
-- Then hold it for a year rather than 90 days, in the SQL Editor:
+- Remove it in the SQL Editor, never with a card's Remove buttons or
+  Choose a photograph: those tell its member it was removed after a
+  report, and why. This removes it with no note to anyone, and its files
+  still move to the private store (section 5):
 
   ```sql
-  update public.held_files set preserve = true, keep_until = now() + interval '1 year' where post_id = '<id>';
+  update public.posts set removed_at = now(), removed_by = (select id from public.profiles where username = '<your username>') where id = '<id>' and removed_at is null;
   ```
 
   To find the photograph's id, by the member's username:
 
   ```sql
-  select p.id, p.created_at, p.removed_at from public.posts p join public.profiles a on a.id = p.author_id where a.username = '<username>' and p.removed_at is not null order by p.removed_at desc;
+  select p.id, p.created_at, p.removed_at from public.posts p join public.profiles a on a.id = p.author_id where a.username = '<username>' order by p.created_at desc;
   ```
+
+  Then close the open reports about it, which also tells no one:
+
+  ```sql
+  update public.reports set status = 'resolved', resolution_note = 'Handled', resolved_by = (select id from public.profiles where username = '<your username>'), resolved_at = now() where post_id = '<id>' and status = 'open';
+  ```
+
+  A request from the form that did not name the photograph keeps its
+  card: close it with **Mark handled**.
+- Hold it for a year rather than 90 days, at once:
+
+  ```sql
+  update public.held_files set preserve = true, keep_until = now() + interval '1 year' where post_id = '<id>';
+  ```
+
+  The year counts from the day the CyberTipline report is submitted (18
+  U.S.C. §2258A(h)). If the report goes in on a later day, run the same
+  line again that day. **Confirm with counsel.**
 
 - Report it through the CyberTipline's portal for electronic service
   providers, as soon as reasonably possible: the account (username, email,
@@ -184,8 +205,10 @@ has, and carries out, a policy of ending the accounts of repeat infringers
 - OWNER: agent name, address, phone, email, registration date
 - Publish them on the support page: in `scripts/build-legal.mjs`, replace
   the HTML comment that starts `<!-- OWNER: designated agent` with a
-  paragraph giving the agent's name, postal address, phone and email; run
-  `npm run build:legal`; commit; redeploy the web (`npx vercel --prod`).
+  paragraph that starts `<p>Designated agent: ` and gives the agent's
+  name, postal address, phone and email (the email as plain words, not a
+  link); run `npm run build:legal`; commit; redeploy the web
+  (`npx vercel --prod`). The tests accept the comment or that paragraph.
 
 **A notice.** It comes from the form (kind: copyright) or by email. A valid
 notice has a signature; the work; what on VINTAGE infringes it and where;
@@ -251,11 +274,29 @@ when anything was restored; and each CyberTipline report number.
   answering after a removal: a copy the network's cache keeps may last a
   little while.)
 - Each has a row in `held_files`. It is kept 90 days (`keep_until`) by
-  default. `preserve = true` keeps it for the law, past that: release
-  never touches a preserved row (section 3 sets it, with a year).
+  default. `preserve = true` keeps it for the law: release never touches
+  a preserved row, whatever its `keep_until` (section 3 sets it, with a
+  year). So a preserved row is let go by hand, in the monthly routine
+  below; nothing else ever clears it.
 - Deleting a member's account does not delete their held files: they are
   kept until `keep_until`, as the Privacy Policy says.
-- Once a month, release what is due, in the SQL Editor:
+- Once a month, in the SQL Editor, first list the preserved photographs
+  whose year has passed:
+
+  ```sql
+  select post_id, keep_until from public.held_files where preserve and released_at is null and keep_until < now();
+  ```
+
+  For each, ask counsel whether it is still under a legal hold (for
+  example, because law enforcement asked for it to be kept longer). When
+  counsel confirms one is not, let the release delete it:
+
+  ```sql
+  update public.held_files set preserve = false where post_id = '<id>';
+  ```
+
+  **Confirm with counsel.** One that must stay longer keeps `preserve`,
+  with a new `keep_until` counsel gives. Then release what is due:
 
   ```sql
   select public.push_event('release', null);

@@ -13,6 +13,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const file = path.join(root, "SAFETY_OPERATIONS.md");
 const doc = () => readFileSync(file, "utf8");
 const flat = (s: string) => s.replace(/^> ?/gm, "").replace(/\s+/g, " ");
+const read0030 = () => readFileSync(path.join(root, "supabase/migrations/0030_removed_once.sql"), "utf8");
 const section = (n: number) => {
   const text = doc();
   const from = text.indexOf(`\n## ${n}. `);
@@ -83,20 +84,50 @@ describe("SAFETY_OPERATIONS.md", () => {
   it("leaves every owner fill-in marked OWNER: , and no other kind of blank", () => {
     const text = doc();
     for (const m of text.matchAll(/OWNER/g)) expect(text.slice(m.index!, m.index! + 7)).toBe("OWNER: ");
-    for (const fill of [
-      "OWNER: the admins on duty",
-      "OWNER: the backup",
-      "OWNER: ESP registration status and account",
-      "OWNER: contacts",
-      "OWNER: agent name, address, phone, email, registration date",
-      "OWNER: the number of valid notices that ends a membership",
-      "OWNER: where the records are kept",
-    ]) {
-      expect(text, fill).toContain(fill);
+    // Each fill-in is a list item that starts with the marker, which stays when it is filled in, so this
+    // counts the slots, not their placeholder words. Past "How to read it", the only other OWNER is
+    // section 4's name for the support page's slot.
+    for (const line of text.slice(text.indexOf("\n## ")).split("\n").filter((l) => l.includes("OWNER"))) {
+      if (!line.startsWith("- OWNER: ")) expect(line, line).toContain("`<!-- OWNER: designated agent`");
     }
+    const fills = (n: number) => section(n).split("\n").filter((l) => l.startsWith("- OWNER: ")).length;
+    // 1: where the duty roster is kept; 3: ESP registration, contacts; 4: the agent, the repeat-infringer
+    // number, where the records are kept; 5: who releases held files each month.
+    expect({ 1: fills(1), 3: fills(3), 4: fills(4), 5: fills(5) }).toEqual({ 1: 1, 3: 2, 4: 3, 5: 1 });
+    expect(text.split("\n").filter((l) => l.startsWith("- OWNER: "))).toHaveLength(7);
     expect(text).not.toMatch(/\bTODO\b|\bTBD\b|\bFIXME\b|\bXXX\b|\?\?\?|_{3,}|\[fill/i);
-    // The support page has the agent's slot the procedure tells the owner to fill.
-    expect(readFileSync(path.join(root, "scripts/build-legal.mjs"), "utf8")).toContain("<!-- OWNER: designated agent");
+    // The support page has the agent's slot the procedure tells the owner to fill, or, once filled, the
+    // paragraph section 4 says to put in its place.
+    expect(readFileSync(path.join(root, "scripts/build-legal.mjs"), "utf8")).toMatch(/<!-- OWNER: designated agent|<p>Designated agent: /);
+    expect(flat(section(4))).toContain("paragraph that starts `<p>Designated agent: `");
+  });
+
+  it("keeps people's names and phone numbers out of the repository", () => {
+    // The slot asks where the roster is kept, not who is on it; its words go once it is filled in.
+    const duty = flat(section(1));
+    expect(duty).toContain("Their names and phone numbers are kept in the duty roster, outside this repository.");
+    expect(duty).not.toMatch(/OWNER: the admins on duty|OWNER: the backup/);
+    expect(flat(doc())).toContain("Never write a key, a password, a phone number, or a person's request or address into it.");
+  });
+
+  it("removes child sexual abuse material without telling its member, and lets a legal hold go only by hand", () => {
+    const csam = flat(section(3));
+    // The card's buttons send the author a note with the reason (0030), so this one is removed in SQL, which 0047's trigger still holds.
+    expect(csam).toContain("never with a card's Remove buttons or Choose a photograph");
+    expect(csam).toContain(
+      "update public.posts set removed_at = now(), removed_by = (select id from public.profiles where username = '<your username>') where id = '<id>' and removed_at is null;",
+    );
+    expect(csam).not.toContain("as in section 2");
+    expect(csam.indexOf("update public.posts set removed_at = now()")).toBeLessThan(csam.indexOf("update public.held_files set preserve = true"));
+    expect(csam).toContain("The year counts from the day the CyberTipline report is submitted");
+    expect(read0030()).toContain("'One of your posts was removed by the admins: ' || p_note");
+    // Release never reads keep_until on a preserved row, so the monthly routine lets one go before releasing.
+    const held = flat(section(5));
+    const due = "select post_id, keep_until from public.held_files where preserve and released_at is null and keep_until < now();";
+    const letGo = "update public.held_files set preserve = false where post_id = '<id>';";
+    expect(held).toContain(due);
+    expect(held).toContain(letGo);
+    expect(held.indexOf(letGo)).toBeLessThan(held.indexOf("select public.push_event('release', null);"));
   });
 
   it("replies only from the support address, and never says who asked", () => {

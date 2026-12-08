@@ -121,8 +121,9 @@ describe("the support page", () => {
     expect(part).toContain("no later than 48 hours after we receive a valid request");
     expect(part).toContain("Writing to the address above is just as good.");
     expect(part).toContain("<p>Copyright. ");
-    // The designated agent's slot is a comment: nothing shows until the owner fills it in.
-    expect(part).toMatch(/<!-- OWNER: designated agent[^>]*-->/);
+    // The designated agent's slot is a comment: nothing shows until the owner fills it in, with the
+    // paragraph SAFETY_OPERATIONS.md section 4 describes in its place.
+    expect(part).toMatch(/<!-- OWNER: designated agent[^>]*-->|<p>Designated agent: [^]*?<\/p>/);
     expect(part.replace(/<!--[\s\S]*?-->/g, "")).not.toContain("OWNER");
     // Still one mailto, the support address, which the script reads back.
     expect(html.match(/href="mailto:/g)?.length).toBe(1);

@@ -98,8 +98,10 @@ export function isSupportEmail(value) {
  *
  * The copyright paragraph has a slot for the designated agent the DMCA asks
  * for (SAFETY_OPERATIONS.md, section 4). It is an HTML comment, so nothing
- * shows until the owner writes the agent's details in its place here and
- * runs npm run build:legal.
+ * shows until the owner writes the agent's details in its place here, as a
+ * paragraph that starts “Designated agent: ”, and runs npm run build:legal.
+ * The agent's email is plain words, not a link: the page's one mailto is
+ * the support address, which supportAddressIn reads back.
  */
 export function renderSupportPage(email) {
   const address = (email ?? "").trim();
@@ -117,7 +119,7 @@ export function renderSupportPage(email) {
     `<h2>Ask us to remove something</h2>`,
     `<p>If an intimate image of you, or of someone you are authorized to act for, is on VINTAGE without consent, ask us to remove it with the <a href="/takedown">removal form</a>. You do not need an account, and a person reads every request. Say where it is (a share link, a username, or a description), how to reach you, that you believe in good faith it was shared without consent, and sign with your name. We remove it as soon as we can and no later than 48 hours after we receive a valid request, and remove the identical copies we know of. The member who posted it is told it was removed, not who asked. Writing to the address above is just as good.</p>`,
     `<p>Copyright. If you believe something on VINTAGE infringes your copyright, send a notice with the <a href="/takedown?kind=copyright">same form</a> or write to the address above. We remove what a valid notice identifies and tell the member who posted it, who may send a counter-notice. We end the membership of members who repeatedly infringe.</p>`,
-    `<!-- OWNER: designated agent. Once one is registered with the Copyright Office, replace this comment with a paragraph giving the agent's name, postal address, phone and email, then run npm run build:legal. -->`,
+    `<!-- OWNER: designated agent. Once one is registered with the Copyright Office, replace this comment with a paragraph that starts “Designated agent: ” and gives the agent's name, postal address, phone and email (the email as plain words, not a link), then run npm run build:legal. -->`,
     `<h2>Your privacy</h2>`,
     `<p>What VINTAGE keeps and why is in the <a href="/privacy">Privacy Policy</a>; the rules of the club are in the <a href="/terms">Terms of Use</a>.</p>`,
   ].join("\n");
