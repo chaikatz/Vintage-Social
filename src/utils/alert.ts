@@ -90,9 +90,16 @@ export function showPrompt(
     return;
   }
   if (Platform.OS === "ios") {
-    Alert.prompt(title, message, (value) => {
-      if (value && value.trim()) onSubmit(value.trim());
-    });
+    // The default goes in the field, as the browser's prompt has it.
+    Alert.prompt(
+      title,
+      message,
+      (value) => {
+        if (value && value.trim()) onSubmit(value.trim());
+      },
+      "plain-text",
+      fallbackValue,
+    );
     return;
   }
   // Android has no Alert.prompt; confirm sending the provided default text.

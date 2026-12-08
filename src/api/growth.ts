@@ -49,16 +49,23 @@ export const DEMO_GROWTH: Growth = {
       { username: "tomas.lindqvist", joined: 2 },
     ],
   },
-  activation: { cohort: 11, activated: 6, rate: 0.55, mutual_5: 7, posts_3: 6, days_3: null },
+  // Those who joined from 9 Nov to a week ago: joined_30d less joined_7d. Each
+  // one activated met all three rules, so no rule's count is below theirs.
+  activation: { cohort: 8, activated: 5, rate: 0.63, mutual_5: 7, posts_3: 6, days_3: 7 },
   actives: {
     day: null,
     week: 21,
     month: 37,
+    // Eight Monday weeks, oldest first, as admin_growth gives them; none counted before presence_since.
     weekly: [
+      { week_start: "2026-10-19", actives: null },
+      { week_start: "2026-10-26", actives: null },
+      { week_start: "2026-11-02", actives: null },
       { week_start: "2026-11-09", actives: null },
       { week_start: "2026-11-16", actives: 12 },
       { week_start: "2026-11-23", actives: 19 },
       { week_start: "2026-11-30", actives: 21 },
+      { week_start: "2026-12-07", actives: 14 },
     ],
   },
   posting: { week_actives: 21, week_posted: 9, week_share: 0.43, month_actives: 37, month_posted: 22, month_share: 0.59 },

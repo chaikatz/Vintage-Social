@@ -142,6 +142,33 @@ describe("fetchGrowth (admin_growth, 0049)", () => {
     }
   });
 
+  it("gives demo counts that could all be true at once, as admin_growth would give them", () => {
+    const { members, activation, actives, posting } = DEMO_GROWTH;
+    // Eight Monday weeks, oldest first, ending with the week of as_of.
+    expect(actives.weekly).toHaveLength(8);
+    const starts = actives.weekly.map((w) => new Date(`${w.week_start}T00:00:00Z`));
+    for (const [i, d] of starts.entries()) {
+      expect(d.getUTCDay(), actives.weekly[i].week_start).toBe(1);
+      if (i > 0) expect(d.getTime() - starts[i - 1].getTime()).toBe(7 * 86400000);
+    }
+    const asOf = new Date(DEMO_GROWTH.as_of).getTime();
+    expect(asOf - starts[7].getTime()).toBeGreaterThanOrEqual(0);
+    expect(asOf - starts[7].getTime()).toBeLessThan(7 * 86400000);
+    // Activation's cohort joined between presence_since and a week ago, so within the last 30 days but not the last 7.
+    const a = activation!;
+    expect(a.cohort).toBeLessThanOrEqual(members.joined_30d - members.joined_7d);
+    // An activated member met all three rules, and a count given is five or more.
+    for (const n of [a.mutual_5, a.posts_3, a.days_3]) {
+      expect(n).not.toBeNull();
+      expect(n!).toBeGreaterThanOrEqual(a.activated!);
+      expect(n!).toBeLessThanOrEqual(a.cohort);
+    }
+    expect(a.activated!).toBeGreaterThanOrEqual(5);
+    expect(a.rate).toBe(Math.round((a.activated! / a.cohort) * 100) / 100);
+    expect(posting.week_share).toBe(Math.round((posting.week_posted! / posting.week_actives!) * 100) / 100);
+    expect(posting.month_share).toBe(Math.round((posting.month_posted! / posting.month_actives!) * 100) / 100);
+  });
+
   it("is null where the database has no such function", async () => {
     h.answer = { data: null, error: missing };
     await expect(fetchGrowth()).resolves.toBeNull();
