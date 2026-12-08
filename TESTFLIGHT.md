@@ -9,7 +9,7 @@ Connect access. Nothing below asks you to paste a secret anywhere.
 | Bundle ID | `com.vintage.social` |
 | Display name (home screen) | `Vintage` |
 | App Store Connect listing | `Vintage Social` |
-| Version | `1.0.0` |
+| Version | `1.2.0` (`app.json`; 1.1.0 is build 64) |
 | Build number | managed by EAS (`appVersionSource: remote`, `autoIncrement: true`) |
 | Production profile | `distribution: store`, `environment: production`, `EXPO_PUBLIC_DEMO_MODE=0` |
 | EAS project | `7d93bd28-2dec-4e7f-8f05-dc2f8c2ecd5f` (owner `chaikatz`) |
@@ -109,7 +109,10 @@ try them on the phone.
 The database changes of the sweep (step 4 of section 2 there: every
 migration from 0023 up, then verify script 12, then the `push` function's
 redeploy, two files) are worth applying before anyone new joins, not only
-before review: 0038 stops any member making themselves an accepted
+before review. Release 1.2's (0044 to 0049, and version 5 of the `push`
+function) are the exception: they go in the order of "Release 1.2" in that
+step, with the website between them, never in number order on production.
+Of the sweep's: 0038 stops any member making themselves an accepted
 follower of a private account (and so seeing its photographs), and lets
 a private member's Accept and Decline work. Both hold for the build
 already in TestFlight too, because the database decides them. 0038 needs

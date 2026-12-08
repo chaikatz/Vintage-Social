@@ -6,29 +6,52 @@ when someone actually joins — not when you send it. A link you shared into a
 group chat and nobody used costs you nothing.
 
 ```
-https://<your-domain>/i/chai
-```
-
-## Do I need a domain?
-
-**No.** Vercel gives every project a free `*.vercel.app` hostname, and the
-invitation link works there exactly as it would anywhere else:
-
-```
 https://vintagesocial.app/i/chai
 ```
 
-Everything in this document works on that hostname. A domain is worth buying
-later, for two reasons and no others:
+## Where a link goes
 
-- it reads better in a message from a friend, and
-- **universal links** — tapping the link opening the app directly rather than
-  a web page first — require a domain you control. `*.vercel.app` cannot serve
-  the Apple association file at the apex, so that one upgrade waits.
+The links are on `vintagesocial.app`, the club's own domain, served by
+Vercel. A tap opens one of two things.
 
-Nothing else is blocked. Buy the domain when you want it; the links you have
-already sent keep working, and you can point the app at the new host by
-changing one environment variable.
+- **The app, when it is installed (1.2 and later).** This is a universal
+  link: `app.json` asks for `applinks:vintagesocial.app` in
+  `ios.associatedDomains` (and `webcredentials:vintagesocial.app`, so iOS
+  offers to fill in and save the password), and the site answers with the
+  Apple association file at `/.well-known/apple-app-site-association`
+  (`api/aasa.ts`), naming the app and `/i/*`. The app's route
+  `app/i/[slug].tsx` takes the code to the invitation card, filled in.
+  The association file answers 404 until `APPLE_TEAM_ID` is set on Vercel,
+  on purpose, so Apple never caches a broken association; until then, and
+  on builds before 1.2, a tap opens the web page. Share links (`/s/*`)
+  always stay on the web.
+- **The web page, without the app** (`api/invite.ts`). It names the
+  inviter and has **Copy invitation**. Once the install URL is set (below),
+  **Get started** copies the invitation and then opens the App Store, and
+  the note says to choose “I have an invitation” and paste it into
+  Invitation, or enter the code: true of 1.1 and 1.2 alike. “I already have
+  VINTAGE” opens `vintage://invite/<code>`. A link that is spent, or that
+  nobody has, says so and offers Apply for membership instead.
+
+On the iPhone, from 1.2, the invitation card has **Paste** under Invitation
+while the field is empty: the system's own Paste control on iOS 16 and later,
+which asks nothing, and a printed Paste on iOS 15. The clipboard is read only
+when it is tapped, and only the invitation in it is kept. On the web it is not
+drawn at all (`src/components/gate/PasteInvitation.tsx`).
+
+## Joining
+
+The app has one join path: `redeem_invite_link`
+(`0016_invitations_and_places.sql`, redefined by
+`0044_invitations_make_a_pair.sql`). It approves the new member, issues
+their number, spends one of the inviter's invitations, and, from 0044, makes
+the two follow each other. If the inviter's account is private, the new
+member's follow is a request the inviter answers; across a block nothing is
+filed. The inviter's Activity names who joined (“… joined VINTAGE on your
+invitation.”), and the app shows “Invited you” and “Joined with your
+invitation” only on the two members' views of each other. From 1.2 the card
+asks the new member to confirm they are 18 or over before the account is
+made.
 
 ## The pieces
 
@@ -38,9 +61,12 @@ changing one environment variable.
 | `app/invites.tsx` | a member's own link: copy, send, rename the suffix, replace it |
 | `app/(gate)/invite.tsx` | the joining side, which names the inviter before you fill anything in |
 | `app/invite/[slug].tsx` | the `vintage://invite/<slug>` deep link |
-| `api/invite.ts` | the web page a stranger lands on, with real link-preview tags |
+| `app/i/[slug].tsx` | the universal link, `https://vintagesocial.app/i/<slug>` opened in the app (1.2) |
+| `src/components/gate/PasteInvitation.tsx` | Paste beside Invitation, iPhone only (1.2) |
+| `supabase/migrations/0044_invitations_make_a_pair.sql` | `redeem_invite_link` with the pair's follows and the named note |
+| `api/invite.ts` | the web page a stranger lands on, with real link-preview tags, Copy invitation and Get started |
 | `public/invite-card.png` | the 1200×630 card that shows in iMessage — cream, the name in the corner, the V, "By invitation" |
-| `api/aasa.ts` | the Apple association file, once there is a domain |
+| `api/aasa.ts` | the Apple association file: `/i/*` and webcredentials, 404 until `APPLE_TEAM_ID` is set |
 
 ## Why the page is server-rendered
 
@@ -98,28 +124,34 @@ thirty-two letter alphabet, about sixty bits, and is not guessable at all.
    as a signed-out visitor does. The service-role key is never used here and
    must not be set.
 
-3. **Point the app at the host** by setting `EXPO_PUBLIC_INVITE_BASE`, e.g.
-   `https://vintage-social.vercel.app`. Without it the app falls back to
-   `vintage://invite/<slug>`, which works but cannot be sent to someone who
-   does not have the app yet.
+3. **Point the app at the host** by setting `EXPO_PUBLIC_INVITE_BASE` to
+   `https://vintagesocial.app` in the EAS production environment. Without it
+   the app falls back to `vintage://invite/<slug>`, which works but cannot be
+   sent to someone who does not have the app yet.
 
-4. **Optional, once there is a public TestFlight link:** set
-   `VINTAGE_INSTALL_URL` on Vercel to the TestFlight join URL. The page then
-   offers "Get started" to someone without the app instead of telling them to
-   ask the member who invited them.
+4. **The install URL, once 1.1 is live on the App Store:** set
+   `VINTAGE_INSTALL_URL` on Vercel to the App Store address,
+   `https://apps.apple.com/app/id6808026151`, and redeploy. The page then
+   offers “Get started” and Safari's App Store banner to someone without the
+   app. It is only ever the App Store address: the page is for people who
+   are not testers, so never a TestFlight link and never a vercel.app
+   address. Until it is set the page says the app is in private testing.
 
-5. **Optional, once there is a domain:** set `APPLE_TEAM_ID` and
-   `APPLE_BUNDLE_ID` on Vercel to turn on the association file at
-   `/.well-known/apple-app-site-association`, and add the matching associated
-   domain to the iOS build. Until `APPLE_TEAM_ID` is set that route returns
-   404 on purpose, so Apple never caches a broken association.
+5. **Universal links:** set `APPLE_TEAM_ID` on Vercel (and `APPLE_BUNDLE_ID`
+   only if the bundle is not `com.vintage.social`), and redeploy, before 1.2
+   reaches phones. The association file then answers 200, as
+   application/json, with `/i/*` and webcredentials; 1.2's `app.json`
+   already carries the matching `associatedDomains`. Until `APPLE_TEAM_ID`
+   is set that route returns 404 on purpose, so Apple never caches a broken
+   association.
 
 ## Checking it after deploy
 
 ```sh
-curl -sI https://<host>/invite-card.png | head -3          # 200, image/png
-curl -s  https://<host>/i/<your-slug> | grep -o 'og:image[^>]*'
-curl -s -o /dev/null -w '%{http_code}\n' https://<host>/i/no-such-link   # 404
+curl -sI https://vintagesocial.app/invite-card.png | head -3          # 200, image/png
+curl -s  https://vintagesocial.app/i/<your-slug> | grep -o 'og:image[^>]*'
+curl -s -o /dev/null -w '%{http_code}\n' https://vintagesocial.app/i/no-such-link   # 404
+curl -s https://vintagesocial.app/.well-known/apple-app-site-association   # 404 until APPLE_TEAM_ID; then /i/* and webcredentials
 ```
 
 Then paste your own link into iMessage and look at the bubble. That is the

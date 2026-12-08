@@ -77,12 +77,17 @@ there, tighten the rule, and re-run `--clean` rather than the full query.
 
 ## What the accounts are
 
-House accounts, flagged `is_house` in the database. They post, they can be
-followed and searched, and they cannot sign in — the auth rows carry no
-password. They never take a membership number: migration `0011` makes
-`assign_member_no` refuse them before it touches the sequence, so the first
-real invitation is still `NO. 00002`. `npm run test:rls` asserts it.
+House accounts, flagged `is_house` in the database. They post, and
+they cannot sign in — the auth rows carry no password. Since
+`0045_house_accounts_for_their_followers.sql` they are seen only by members
+who already follow them, and by admins (and the review account, through
+`private.house_viewers`): anyone else finds none of their photographs,
+comments, follows or profiles in Explore, Search or anywhere, and cannot
+newly follow one (a member who blocked one keeps its profile in Blocked
+members, to unblock it). They never take a membership number: migration `0011`
+makes `assign_member_no` refuse them before it touches the sequence, so the
+first real invitation is still `NO. 00002`. `npm run test:rls` asserts it.
 
-They are also, plainly, not people. Members will follow them and comment at
+They are also, plainly, not people. Members who follow them may comment at
 them and nothing will answer. `supabase/production/README.md` has the
 one-line rollback for when that stops being a trade worth making.

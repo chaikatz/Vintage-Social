@@ -314,6 +314,21 @@ permanent change and none of the experiment.
 
 ## Taking it out of a branch that has it
 
+**On `claude/release-1.2`, or any branch cut from it, do not run the
+checkout line below.** Release 1.2 carries its own work in files that
+line takes back to `claude/product-polish`'s: `app/(tabs)/index.tsx`,
+`app/settings.tsx`, `app/(gate)/invite.tsx` and `app.json` among them,
+and also `app/(tabs)/_layout.tsx`, `app/(tabs)/activity.tsx`,
+`app/user/[username].tsx`, `app/admin/reports.tsx`,
+`src/components/TagPicker.tsx`, `src/components/ProfileHeader.tsx` and
+`e2e/launch-test.mjs`. Checking them out would remove the 18 or over box,
+Paste, the notice cards, the profile ties and the removal queue along with
+the experiment. There, revert the editorial commits instead (`git revert`
+each one, newest first; where a revert conflicts, keep release 1.2's side
+and take out only the experiment's lines described below), then run the
+tests. The `git diff` check at the end of this section does not hold on
+1.2; the `git grep` check does.
+
 From the repository root, on the branch to clean:
 
 ```bash
