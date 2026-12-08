@@ -36,7 +36,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function get(slug: string) {
+async function get(slug: string, host = "vintage.example") {
   let status = 0;
   let body = "";
   const headers: Record<string, string> = {};
@@ -50,7 +50,7 @@ async function get(slug: string) {
       body = b;
     },
   };
-  const req = { query: { slug }, headers: { "x-forwarded-host": "vintage.example" } };
+  const req = { query: { slug }, headers: { "x-forwarded-host": host } };
   // The handler's Vercel types are wider than the two fields it reads.
   await handler(req as never, res as never);
   return { status, body, headers };
@@ -254,10 +254,17 @@ describe("the invitation page", () => {
   });
 
   it("escapes what it copies and what the banner hands the app", async () => {
+    // The copied link and the banner's app-argument are built from the
+    // visitor's host, so that is where the hostile value goes in.
     process.env.VINTAGE_INSTALL_URL = 'https://apps.apple.com/app/id6808026151?x="><b>';
-    const { body } = await get("chai");
+    const { body } = await get("chai", 'vintage.example"><b>');
     expect(body).not.toContain('"><b>');
-    expect(body).toContain("&quot;&gt;&lt;b&gt;");
+    const link = "https://vintage.example&quot;&gt;&lt;b&gt;/i/chai";
+    expect(body).toContain(`<button class="copy" type="button" data-copy="${link}">Copy invitation</button>`);
+    expect(body).toContain(
+      `<a class="cta" href="https://apps.apple.com/app/id6808026151?x=&quot;&gt;&lt;b&gt;" data-copy="${link}">Get started</a>`,
+    );
+    expect(body).toContain(`<meta name="apple-itunes-app" content="app-id=6808026151, app-argument=${link}">`);
   });
 
   it("links the removal form from the foot, beside the documents", async () => {
