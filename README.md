@@ -359,8 +359,11 @@ writing to their profile.
 
 `invited_by` records who nominated them, permanently, at the moment of
 joining — even if that member later leaves. From 1.2 the app shows it only
-on the two members' views of each other ("Invited you", "Joined with your
-invitation"). Any member's app could still read it through the API
+to those two members: on their views of each other ("Invited you", "Joined
+with your invitation"), and in the inviter's Invitations, which lists who
+joined with theirs. Admins' Growth names up to five members whose
+invitations brought in the most new members in the last 30 days, with
+how many, never whom. Any member's app could still read it through the API
 (`src/api/profiles.ts` reads `select("*")`), so it is never called private:
 the Privacy Policy calls it part of the membership record.
 
@@ -383,13 +386,14 @@ New users never land in the app directly:
    one join path, and it spends one of the inviter's invitations. From
    0044 the inviter and the new member follow each other; if the inviter's
    account is private, the new member's follow is a request the inviter
-   answers, and nothing is filed across a block. The inviter's Activity
-   names who joined.
+   answers. Across a block no follow is filed, and the inviter's note
+   names nobody ("Someone joined VINTAGE on your invitation."); otherwise
+   the inviter's Activity names who joined.
 
 From 1.2 both doors (Apply, and the invitation) ask the person to confirm
 they are 18 or over, and the waiting room asks again before an invitation
-is taken up there; the server keeps that they did, and when
-(`age_attestations`, 0048), with the account. It is not enforced for
+is taken up there; the server keeps that they did, when, and at which
+door (`age_attestations`, 0048), with the account. It is not enforced for
 older builds, which cannot ask.
 
 Statuses: `applied → waitlisted/approved/rejected`, plus `suspended`.
@@ -545,7 +549,10 @@ released:
   schedules local reminders that give a count and the years and show no
   photograph (`src/memories/`). Nothing about the library is sent. It
   skips the days the server's own memory of a posted photograph would
-  notify, and it is cancelled when switched off or on sign-out.
+  notify (while the member hears memories), and the reminders are
+  cancelled when switched off or on sign-out. The counts it made, with
+  their years, are kept for each member in the cache folder
+  (`day-notices.json`), and neither of those deletes them.
 - **Presence.** The first time each UTC day the app is opened, the date
   (not the time) is noted against the account (`member_days`, 0049). It
   is used only for the admins' Growth totals, and any total under five is

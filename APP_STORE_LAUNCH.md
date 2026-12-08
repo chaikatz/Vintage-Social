@@ -186,6 +186,9 @@ anywhere yet. Before 1.2 is submitted:
   association file answers 404 until it is set (section 1, "The web").
   A redeploy before "Release 1.2" item 5 is made from
   `claude/release-1.1`, never from the merged 1.2 branch.
+- Step 8's build is made from the merged 1.2 branch, whose `app.json`
+  says `1.2.0` (neither branch step 8 names has 1.2 in it); in step 9 the
+  version is `1.2.0`.
 - Paste the review notes in section 4 again. They now say what a new
   account sees, the "I am 18 or over" box, Paste, when notifications are
   asked for and the removal form.
@@ -211,7 +214,7 @@ anywhere yet. Before 1.2 is submitted:
 | What you test on TestFlight | branch `claude/editorial-feed-preview`: `claude/product-polish` plus the removable "Editorial" feed (offered in Settings as "Editorial"; "(Preview)" was taken off on 9 November) |
 | `claude/product-polish` | `ae28ca6`: classic dark mode (a black page, white type), the Memory Room printed on the app's own page with the signature line under each photograph and CONTENTS as a tab, the invitation card's shadow |
 | Launch sweep | branches `r12-room`, `r12-stability`, `r12-media`, `r12-flows`, `r12-backend`, `r12-store` merge into `claude/product-polish`, then into the preview branch. A second round fixes what the first handed on; its door part (the two review blockers, the admin pages, unknown addresses) is branch `r13-door` |
-| App version | `1.0.0` (`app.json`) |
+| App version | `1.0.0` for the first submission; `1.1.0` is build 64; the merged 1.2 branch's `app.json` says `1.2.0` |
 | Build number | kept by EAS (`appVersionSource: remote`, `autoIncrement: true`); each production build adds one |
 | Bundle ID | `com.vintage.social` |
 | Name on the home screen | `Vintage` |
@@ -294,7 +297,7 @@ anywhere yet. Before 1.2 is submitted:
 | `https://vintagesocial.app/` | 200, the landing page. `http://` redirects (308) to `https://` |
 | `/privacy`, `/terms` | 200, **but the 22 October text** ("Last updated October 22, 2026", and it still says "Darkroom"). The repository's text is dated 8 November. Fixed by redeploying the web (step 3) |
 | `/support.html` | 200, **but it is not a support page yet**: any address the web does not know is answered with the app's web shell (title "Vintage", no contact details). It becomes the support page only after step 1 (the file is committed) and step 3 (the web is redeployed). Do not enter the Support URL in App Store Connect (step 9) before then |
-| `/i/applereview` | 200, the invitation page (since 3 December: "no longer open"; the review invitation has a new, random code) |
+| `/i/applereview` | 200, the invitation page (since 3 December 404, "This invitation is no longer open.": the review invitation has a new, random code, and no link has this ending) |
 | `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials. Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.2 reaches phones: 1.2's `associatedDomains` asks for this file |
 | `/support`, `/takedown` | from 1.2's website (step 4, "Release 1.2", item 5): `/support` is the support page, `/takedown` the form anyone can use to ask for a removal. Before it, both answer with the app's web page |
 
@@ -694,7 +697,9 @@ branch, which would put the 1.2 text and `/takedown` live too early.
      R-…", the admins' phones are told "A report is waiting.", and
      Profile → shield → Reports has it. Then mark it handled (1.2:
      **Mark handled**; build 64: **Dismiss**).
-   - Your invitation page (`/i/<your code>`) has **Copy invitation**.
+   - Your invitation page (`/i/<your code>`) has **Copy invitation**
+     while you have invitations left (a spent link offers Apply for
+     membership instead).
 6. **0044, 0045, 0047, 0048 and 0049**, each by itself in the SQL
    Editor, in that order. Run 0045 only if item 2 still reads ok. After
    0045, an account that follows no house account finds none in Explore
@@ -903,7 +908,7 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
    - Support URL: `https://vintagesocial.app/support.html` (only once
      step 3 shows your address on it)
    - Marketing URL: `https://vintagesocial.app`
-   - Version: `1.0.0`. Copyright: `© 2026` and the owner's legal name.
+   - Version: `1.0.0` (for 1.2, `1.2.0`, as `app.json` says). Copyright: `© 2026` and the owner's legal name.
    - **Build**: pick the build from step 8.
    - **App Review Information**: Sign-in required **on**. User name
      `appreview@vintagesocial.app`, password from step 6. Your name, phone
@@ -1024,8 +1029,8 @@ On this day from this iPhone (off unless the member turns it on) also
 counts photographs on the phone by their dates and sends nothing. Paste
 beside Invitation reads the clipboard only when tapped, and keeps only the
 invitation. The "I am 18 or over" box (1.2) keeps only that it was ticked,
-and when, with the account: no age and no date of birth, so it adds no
-type.
+when, and at which door (applying, an invitation, or the waiting room),
+with the account: no age and no date of birth, so it adds no type.
 
 **Tracking: No.** No advertising, no data brokers, no IDFA.
 
@@ -1101,8 +1106,10 @@ prints it). App Store Connect takes 4,000 characters for the notes. The version 
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.2,
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
 asked for and the removal form: it is 3,982 characters with REVIEW-CODE as written, so it
-fits with a code of up to 29 characters (the 1.1 text, 3,926 characters, is this file as it
-was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+fits with a code of up to 29 characters. The review code `10_reviewer_account.sql` draws
+(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,983; a code
+renamed in the app can be up to 64, so check its length if it was (the 1.1 text, 3,926
+characters, is this file as it was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
@@ -1210,8 +1217,9 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 2. Privacy, then Terms: both open, dated December 14, 2026, and come back.
 
 **Joining**
-3. Apply for membership with a throwaway email. It lands on Application
-   received. Check status says it is still waiting. Sign out.
+3. Apply for membership with a throwaway email (on 1.2, tick "I am 18
+   or over." too). It lands on Application received. Check status says
+   it is still waiting. Sign out.
 4. On your own phone: Profile → shield → Applications → Approve (this
    gives the throwaway account a permanent membership number). On the
    applicant: within 30 seconds (or on Check status) it goes in.
@@ -1226,11 +1234,12 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    your name forward", never with "That invitation isn’t one we know"
    (this is the screen the review notes send Apple to). Type an
    invitation: once you stop typing, it names who sent it. Then a new
-   email. Under
+   email (and, on 1.2, tick "I am 18 or over."). Under
    Accept the invitation the screen says "By accepting you agree to the
    Terms of Use and Privacy Policy"; tap Terms of Use, it opens, come back
    (Guideline 1.2) → Accept the invitation. Straight into Home, with the
-   next member number. This spends one of the inviter's invitations and a
+   next member number (from 0044, following the inviter and followed
+   back, unless the inviter's account is private: check 31). This spends one of the inviter's invitations and a
    permanent membership number, which is never reissued, whichever
    invitation you use. Delete this account afterwards in step 20 if you
    like; its number stays spent.
@@ -1361,7 +1370,9 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     "The web"). With 1.2 installed, tap an invitation link in Messages or
     Notes: VINTAGE opens on the invitation card with the code in it, not
     Safari. The same link opened in Safari shows the page, with Copy
-    invitation, which says to paste it into Invitation.
+    invitation; once `VINTAGE_INSTALL_URL` is set (step 10) it also has
+    Get started, and says to paste it into Invitation. Until then it says
+    VINTAGE is in private testing.
 30. The waiting room's Tell me when I’m in. Apply with a throwaway email
     on a phone where VINTAGE has never asked about notifications: under
     Check status, Tell me when I’m in. Tap it: iOS asks at once. Allow:
@@ -1377,7 +1388,10 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     asked to follow you.", which opens Requests, and no second one for
     the request.
 32. Notifications. Install 1.2 fresh and sign in: iOS asks nothing on
-    entry. After the first post, Home shows a NOTICES card, "Hear when
+    entry. An account let in before the Privacy Policy's date first finds
+    a PRIVACY POLICY card on Home, "Two things are new.", with Read it and
+    Close. Once that is put away, and once the account has posted (at
+    once, for one that already has), Home shows a NOTICES card, "Hear when
     someone likes it.", with one button, Continue, and no other way out;
     Continue → iOS asks. On a phone not yet asked, Settings has Turn on
     notifications, which asks the same way.
@@ -1386,8 +1400,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     day in the coming two weeks with at least 3 photographs on the phone
     from that date in earlier years, a notice "On this day" arrives at
     10:00 saying how many and from which years, with no photograph; a tap
-    opens the Memory Room on On this day. With limited access the switch
-    stays on and says "Needs full access to your photo library." Sign
+    opens the Memory Room on On this day. (A day one of your posted
+    photographs was taken on is left to the server's own memory, at 15:00
+    UTC, while Settings' On this day notifications are on.) With limited
+    access the switch stays on and says "Needs full access to your photo
+    library." Sign
     out: the reminders set are gone, and none arrives.
 34. House accounts. The throwaway accounts from 31 find none in
     Explore, Search or Home. The review account (`app_review`) still has

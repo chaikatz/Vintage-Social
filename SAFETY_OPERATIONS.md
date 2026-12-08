@@ -93,7 +93,8 @@ receipt (the Terms promise action on reports and removal requests within
   without consent"), never who asked. The card then reads "Removed" and
   stays open, so copies can be found.
 - Otherwise use **Choose a photograph**: type the member's username (the
-  card fills in the first @name the request gives), tap the photograph in
+  card fills in the first @name, or `/user/` page link, the request
+  gives), tap the photograph in
   their grid, and confirm "Remove this photograph?".
 - A removed photograph leaves the club at once, and its files move to the
   private store by themselves (section 5). Nothing more to do with them.
@@ -279,7 +280,12 @@ when anything was restored; and each CyberTipline report number.
   year). So a preserved row is let go by hand, in the monthly routine
   below; nothing else ever clears it.
 - Deleting a member's account does not delete their held files: they are
-  kept until `keep_until`, as the Privacy Policy says.
+  kept until `keep_until`, as the Privacy Policy says, and deleted by the
+  monthly release below. Nothing runs the release by itself.
+- The `held_files` row stays after its files are released, as the record
+  (the photograph's and its member's ids, where the files were, and the
+  dates), even after the member's account is deleted; nothing deletes it.
+  **Confirm with counsel** how long that record may be kept.
 - Once a month, in the SQL Editor, first list the preserved photographs
   whose year has passed:
 
@@ -328,8 +334,10 @@ when anything was restored; and each CyberTipline report number.
 - The form never refuses a request. Over its limits (5 an hour or 20 a
   day from one connection, or more than 10 removal requests an hour from
   everyone together), a request is filed without a push: it is in Reports,
-  and in Due if it is intimate, but no phone is told. A filled-in hidden
-  field does the same and marks the request "possibly automated".
+  and in Due if it is intimate, but no phone is told when it arrives. An
+  intimate one is still reminded of from 24 hours before its deadline, as
+  in section 2. A request with the hidden field filled in is filed the
+  same quiet way, and marked "possibly automated".
 - The same request (the same email, kind, places and words) sent again
   within 24 hours is not filed twice; the sender gets the first reference.
 - When the form is flooded: read the Due section first, then the rest of

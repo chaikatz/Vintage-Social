@@ -34,7 +34,8 @@ Vercel. A tap opens one of two things.
   nobody has, says so and offers Apply for membership instead.
 
 On the iPhone, from 1.2, the invitation card has **Paste** under Invitation
-while the field is empty: the system's own Paste control on iOS 16 and later,
+while the field is empty and something has been copied (asked with
+`hasStringAsync`, which reads nothing): the system's own Paste control on iOS 16 and later,
 which asks nothing, and a printed Paste on iOS 15. The clipboard is read only
 when it is tapped, and only the invitation in it is kept. On the web it is not
 drawn at all (`src/components/gate/PasteInvitation.tsx`).
@@ -46,12 +47,15 @@ The app has one join path: `redeem_invite_link`
 `0044_invitations_make_a_pair.sql`). It approves the new member, issues
 their number, spends one of the inviter's invitations, and, from 0044, makes
 the two follow each other. If the inviter's account is private, the new
-member's follow is a request the inviter answers; across a block nothing is
-filed. The inviter's Activity names who joined (“… joined VINTAGE on your
-invitation.”), and the app shows “Invited you” and “Joined with your
-invitation” only on the two members' views of each other. From 1.2 the card
-asks the new member to confirm they are 18 or over before the account is
-made.
+member's follow is a request the inviter answers. The inviter's Activity
+names who joined (“… joined VINTAGE on your invitation.”); across a block no
+follow is filed and the note names nobody (“Someone joined VINTAGE on your
+invitation.”). The app shows “Invited you” and “Joined with your
+invitation” only on the two members' views of each other, and the inviter's
+Invitations lists who joined with theirs. From 1.2 the card asks the new
+member to confirm they are 18 or over before the account is made (and the
+waiting room asks before it takes up an invitation for an account already
+made).
 
 ## The pieces
 
@@ -87,9 +91,11 @@ it on.
 
 `invite_link_owner(slug)` is the only invitation function `anon` may call, and
 it returns exactly two things: the inviter's display name, and whether the
-link is still open. No member number, no user id, no email, no post count. An
-unknown link and a spent link are answered the same way, so the page cannot be
-used to test whether a given suffix exists.
+link is still open. No member number, no user id, no email, no post count. A
+link that exists names its inviter, open or spent (200 either way; a spent
+one says every invitation they were given has since been taken up). A suffix
+nobody has, and a link whose member is not approved, get the same 404, "This
+invitation is no longer open.", and no name.
 
 ## Choosing a suffix
 

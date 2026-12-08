@@ -310,8 +310,10 @@ then 14_remove (see below), to match production.
 **They are not people, and the schema says so.** Every one carries
 `is_house = true`, and none of them can sign in — the auth rows are created
 with no password and no identity, so there is nothing to authenticate
-against. They can be followed, searched and viewed like anyone else, and
-they will never answer a message.
+against. From migration 0045 they are seen only by the members who already
+follow them, by the admins, and by the App Review account
+(`private.house_viewers`); nobody else finds them in Explore or Search, or
+can newly follow one. They will never answer a message.
 
 **They never take a membership number.** This is the part that cannot be
 undone, so it is enforced in the database rather than in the generator:

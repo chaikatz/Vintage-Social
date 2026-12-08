@@ -329,3 +329,78 @@ describe("the README and INVITES for 1.2", () => {
     expect(flat(out.slice(0, out.indexOf("```bash")))).toContain("revert the editorial commits instead");
   });
 });
+
+describe("the 1.2 documents, held to the merged code", () => {
+  const policy = paragraphs(PRIVACY_POLICY);
+  const starting = (start: string) => policy.find((p) => p.startsWith(start)) ?? "";
+
+  it("say the On this day counts are kept on the phone, which is where dayNotices.ts writes them", () => {
+    expect(starting("On this day reminders.")).toContain("The counts, and their years, are kept on this iPhone");
+    const notices = read("src/memories/dayNotices.ts");
+    expect(notices).toContain('const FILE = "day-notices.json";');
+    expect(notices).toMatch(/writeTallies\(userId, tallies\);/);
+  });
+
+  it("name every count the opening days feed, as admin_growth counts them", () => {
+    expect(starting("Opening the app.")).toContain(
+      "used only to count how many members use the club each day, week and month, how many of those post, and how many new members open it on three days of their first week.",
+    );
+    const growth = read("supabase/migrations/0049_presence_and_growth.sql");
+    for (const key of ["'day', w.day_w", "'week_posted', w.week_posted_w", "'days_3', case when a.days_n >= 5"]) expect(growth, key).toContain(key);
+  });
+
+  it("keep the 18-or-over door as 0048 records it, the waiting room's included", () => {
+    const children = policy[policy.indexOf("## Children") + 1];
+    expect(children).not.toContain("before your account is made");
+    expect(children).toContain("before you join, and we keep that you did, when, and on which of them, with your account.");
+    expect(read("supabase/migrations/0048_age_confirmed.sql")).toContain("via text not null check (via in ('apply','invite','waiting_room'))");
+    expect(read("app/(gate)/pending.tsx")).toContain('await attestAdult("waiting_room");');
+  });
+
+  it("say what the removal form asks for, in the form's own fields", () => {
+    expect(starting("If something on VINTAGE shows you")).toContain(
+      "where it is, what it shows, and, if you ask for someone else, your relationship to them.",
+    );
+    const form = read("src/takedown/page.ts");
+    for (const label of ["Your email address", "Your full name", "If you act for them, your relationship to them", "Where it is", "What it shows"]) {
+      expect(form, label).toContain(`>${label}</label>`);
+    }
+  });
+
+  it("say a block files no follow but still a note naming nobody, as 0044 does", () => {
+    const sql = read("supabase/migrations/0044_invitations_make_a_pair.sql");
+    expect(sql).toContain("case when v_blocked then 'Someone joined VINTAGE on your invitation.'");
+    for (const doc of [flat(read("README.md")), flat(read("INVITES.md"))]) {
+      expect(doc).toMatch(/[Aa]cross a block no follow is filed/);
+      expect(doc).not.toMatch(/nothing is filed across a block|across a block nothing is filed/);
+    }
+  });
+
+  it("no longer say anyone can follow, search or view a house account", () => {
+    const readme = flat(read("supabase/production/README.md"));
+    expect(readme).not.toContain("They can be followed, searched and viewed like anyone else");
+    expect(readme).toContain("From migration 0045 they are seen only by the members who already follow them, by the admins, and by the App Review account");
+  });
+
+  it("tie the web page's paste note to the install address, as api/invite.ts draws it", () => {
+    const check29 = flat(between(guide(), "29. `/i/<code>` opens the app", "30. "));
+    expect(check29).toContain("once `VINTAGE_INSTALL_URL` is set (step 10) it also has Get started, and says to paste it into Invitation");
+    expect(read("api/invite.ts")).toMatch(/open && install\s*\?\s*`<a class="cta" href="\$\{escapeHtml\(install\)\}"/);
+  });
+
+  it("say a quiet intimate request is still reminded of, as remind_removal_requests does", () => {
+    const ops = flat(read("SAFETY_OPERATIONS.md"));
+    expect(ops).toContain("An intimate one is still reminded of from 24 hours before its deadline");
+    const sql = read("supabase/migrations/0046_removal_requests_reach_the_admins.sql");
+    expect(sql).toContain("update public.reports set pushed_at = null, reminded_at = now() where id = v_id;");
+  });
+
+  it("give the review code's real length, and the notes still fit with it", () => {
+    expect(read("supabase/migrations/0012_invite_links.sql")).toMatch(/for i in 1\.\.12 loop/);
+    expect(read("supabase/production/10_reviewer_account.sql")).toContain("public.random_invite_slug()");
+    const notes = reviewNotes();
+    const pasted = notes.replace("REVIEW-CODE", "x".repeat(12));
+    expect(pasted.length).toBeLessThanOrEqual(4000);
+    expect(flat(guide())).toContain(`so the notes as pasted are ${pasted.length.toLocaleString("en-US")}`);
+  });
+});
