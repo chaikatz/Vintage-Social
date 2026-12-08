@@ -5,12 +5,15 @@
 -- replaced for this transaction by one that writes it down. Ana's two
 -- photographs are files of hers; Ben's is a seed address. The admins
 -- remove them as the app does (admin_remove_post). Then a second removal,
--- a removal undone, who reads what,
+-- a removal after a restore or an unhold that stopped part way, a removal
+-- undone, who reads what,
 -- supabase/production/18_hold_already_removed.sql for a photograph removed
 -- before the file, and the two jobs (the daily release, the retry of a
 -- hold not done), each run as pg_cron runs it. The file is applied once
 -- at the start, again over itself, and a third time after its rollback.
--- Runs in one transaction and rolls back.
+-- Last, a member whose photograph's id is their own id deletes their
+-- account, and its held files stay. Runs in one transaction and rolls
+-- back.
 
 begin;
 
@@ -128,21 +131,69 @@ insert into tests.results (name, expected, actual) values
    (select string_agg(body->>'kind', ',') from h47_calls where body->>'kind' = 'hold' and (body->>'id')::uuid in (:'p1', :'p2', :'p4')));
 
 -- ---------------------------------------------------------------------------
--- 2. a second removal, and a removal undone
+-- 2. a second removal, a removal after a restore, and a removal undone
 -- ---------------------------------------------------------------------------
 create temp table h47_before as select count(*) as calls from h47_calls;
 insert into tests.results (name, expected, actual) values
   ('removed again: nothing', 'OK:1',
    tests.h47_as(:'admin', format('select public.admin_remove_post(%L, ''objectionable'')', :'p1')));
--- Restored by the owner, then removed again: the record is there, so nothing.
-update public.posts set removed_at = null, removed_by = null where id = :'p1';
-update public.posts set removed_at = now(), removed_by = :'admin' where id = :'p1';
 -- Any other change to a removed photograph: nothing.
 update public.posts set caption = 'changed', removed_at = removed_at where id = :'p1';
 insert into tests.results (name, expected, actual) values
-  ('a second removal, or any other change, asks for nothing and writes no second record', '0,1',
+  ('removed again while removed, or any other change, asks for nothing and writes no second record', '0,1',
    ((select count(*) from h47_calls) - (select calls from h47_before))::text || ',' ||
    (select count(*)::text from public.held_files where post_id = :'p1'));
+-- Restored by the owner before its hold was done, then removed again: the
+-- record is written again and the hold asked for once more.
+update public.posts set removed_at = null, removed_by = null where id = :'p1';
+update public.posts set removed_at = now(), removed_by = :'admin' where id = :'p1';
+insert into tests.results (name, expected, actual) values
+  ('restored, then removed again: one hold asked for, still one record, as it was', '1,1,' || :'ana' || '|photo|' || :'ana' || '/1.jpg|' || :'ana' || '/1_thumb.jpg|not yet|90|false|not released',
+   ((select count(*) from h47_calls) - (select calls from h47_before))::text || ',' ||
+   (select count(*)::text from public.held_files where post_id = :'p1') || ',' ||
+   substr(pg_temp.h47_held(:'p1'), position('|' in pg_temp.h47_held(:'p1')) + 1));
+
+-- An unhold that stopped part way: R1 was held, restored, and one file
+-- went back to its public bucket before the unhold stopped, so its record
+-- stayed, held. Removed again, the hold is asked for (the file that went
+-- back is moved again; the one still held is passed over), and if that
+-- call is lost, the retry asks again. R2 was held and preserved for a
+-- report, then restored and removed again: still preserved, and kept as
+-- long as before. A released record is never written again.
+\set r1 '0a473000-0000-4000-8000-000000000001'
+\set r2 '0a473000-0000-4000-8000-000000000002'
+\set r3 '0a473000-0000-4000-8000-000000000003'
+insert into public.posts (id, author_id, media_type, media_path, thumb_path, filter_id, caption) values
+  (:'r1', :'ana', 'photo', :'ana' || '/r1.jpg', :'ana' || '/r1_thumb.jpg', 'kodachrome', 'r one'),
+  (:'r2', :'ana', 'photo', :'ana' || '/r2.jpg', :'ana' || '/r2_thumb.jpg', 'kodachrome', 'r two'),
+  (:'r3', :'ana', 'photo', :'ana' || '/r3.jpg', null, 'kodachrome', 'r three');
+update public.posts set removed_at = now(), removed_by = :'admin' where id in (:'r1', :'r2', :'r3');
+update public.held_files set held_at = now() - interval '1 day' where post_id in (:'r1', :'r2', :'r3');
+update public.held_files set preserve = true, keep_until = now() + interval '400 days' where post_id = :'r2';
+update public.held_files set released_at = now(), author_id = null, media_path = null, thumb_path = null where post_id = :'r3';
+update public.posts set removed_at = null, removed_by = null where id in (:'r1', :'r2', :'r3');
+delete from h47_calls;
+update public.posts set removed_at = now(), removed_by = :'admin' where id in (:'r1', :'r2', :'r3');
+insert into tests.results (name, expected, actual) values
+  ('removed again after an unhold that stopped part way: a hold asked for, not held yet', '1|' || :'ana' || '|photo|' || :'ana' || '/r1.jpg|' || :'ana' || '/r1_thumb.jpg|not yet|90|false|not released',
+   pg_temp.h47_held(:'r1')),
+  ('preserved, restored and removed again: still preserved, kept as long as before', '1|' || :'ana' || '|photo|' || :'ana' || '/r2.jpg|' || :'ana' || '/r2_thumb.jpg|not yet|400|true|not released',
+   pg_temp.h47_held(:'r2')),
+  ('released, restored and removed again: left as it is, and nothing asked', '0|none|photo|none|none|true|true',
+   split_part(pg_temp.h47_held(:'r3'), '|', 1) || '|' ||
+   (select coalesce(author_id::text, 'none') || '|' || media_type || '|' || coalesce(media_path, 'none') || '|' || coalesce(thumb_path, 'none')
+           || '|' || (held_at is not null)::text || '|' || (released_at is not null)::text
+      from public.held_files where post_id = :'r3'));
+-- The trigger's call lost: five minutes on, the retry asks for it.
+delete from h47_calls;
+update public.held_files set created_at = created_at - interval '10 minutes' where post_id in (:'r1', :'r2', :'r3');
+do $retry$ begin execute (select command from cron.job where jobname = 'vintage-hold-retry'); end $retry$;
+insert into tests.results (name, expected, actual) values
+  ('and the retry asks again for both, never for the released one', :'r1' || ',' || :'r2',
+   coalesce((select string_agg(body->>'id', ',' order by body->>'id') from h47_calls where body->>'kind' = 'hold' and body->>'id' like '0a473000-%'), '-'));
+delete from public.held_files where post_id::text like '0a473000-%';
+delete from public.posts where id::text like '0a473000-%';
+delete from h47_calls;
 
 -- A removal undone in its own transaction asks for nothing that is sent:
 -- the push runs after commit (pg_net), and the record goes with it.
@@ -296,7 +347,13 @@ insert into tests.results (name, expected, actual) values
    pg_temp.h47_held(:'p1') || ',' ||
    (select count(*)::text from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry')) || ',' ||
    (select count(*)::text from storage.buckets where id = 'held') || ',' ||
-   (select count(*)::text from public.held_files where post_id::text like '0a471000-%'));
+   (select count(*)::text from public.held_files where post_id::text like '0a471000-%')),
+  ('and delete_my_account stays as the file made it: never the held bucket, an empty search_path, members only', 'true,true,true,true,false',
+   (select (prosrc like '%delete from storage.objects where bucket_id in (''avatars'', ''media'', ''thumbnails'') and (storage.foldername(name))[1] = v_user::text;%')::text
+           || ',' || prosecdef::text || ',' || (proconfig = array['search_path=""'])::text
+      from pg_proc where oid = 'public.delete_my_account()'::regprocedure) || ',' ||
+   has_function_privilege('authenticated', 'public.delete_my_account()', 'execute')::text || ',' ||
+   has_function_privilege('anon', 'public.delete_my_account()', 'execute')::text);
 
 -- While 0047 (or push version 5) is rolled back, held files are released
 -- by hand (APP_STORE_LAUNCH.md, step 4, "The text live since item 5"):
@@ -347,6 +404,42 @@ insert into tests.results (name, expected, actual) values
   ('and the file holds again, with both jobs', '1,2',
    split_part(pg_temp.h47_held(:'p1'), '|', 1) || ',' ||
    (select count(*)::text from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry')));
+
+-- ---------------------------------------------------------------------------
+-- 7. an account deleted never reaches held
+-- ---------------------------------------------------------------------------
+-- A member chooses a photograph's id when posting, and held keeps its
+-- files under that id: Cy gives a photograph Cy's own id. The admins
+-- remove it, version 5 holds its two files (<id>/media/..., <id>/thumbnails/...),
+-- and an admin preserves them for a report. Cy, who also has a portrait
+-- and another photograph's file, then deletes the account.
+\set cy '0a470000-0000-4000-8000-0000000000a3'
+insert into auth.users (id, email, raw_user_meta_data) values (:'cy', 'cy@held47.test', '{"username":"h47.cy"}');
+update public.profiles set status = 'approved', approved_at = now() where id = :'cy';
+insert into tests.results (name, expected, actual) values
+  ('a member may give a photograph their own id, and the admins remove it', 'OK:1,OK:1',
+   tests.h47_as(:'cy', format('insert into public.posts (id, author_id, media_type, media_path, thumb_path, filter_id, caption) values (%L, %L, ''photo'', %L, %L, ''kodachrome'', ''cy'')',
+                              :'cy', :'cy', :'cy' || '/c.jpg', :'cy' || '/c_thumb.jpg')) || ',' ||
+   tests.h47_as(:'admin', format('select public.admin_remove_post(%L, ''objectionable'')', :'cy')));
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('held', :'cy' || '/media/c.jpg', :'cy'),
+  ('held', :'cy' || '/thumbnails/c_thumb.jpg', :'cy'),
+  ('avatars', :'cy' || '/portrait.jpg', :'cy'),
+  ('media', :'cy' || '/other.jpg', :'cy');
+update public.held_files set held_at = now(), preserve = true, keep_until = now() + interval '400 days' where post_id = :'cy';
+insert into tests.results (name, expected, actual) values
+  ('its two files held under the photograph''s id, which is Cy''s', '2',
+   (select count(*)::text from storage.objects where bucket_id = 'held' and (storage.foldername(name))[1] = :'cy')),
+  ('Cy deletes the account', 'OK:1',
+   tests.h47_as(:'cy', 'select public.delete_my_account()'));
+insert into tests.results (name, expected, actual) values
+  ('the account is gone, and with it Cy''s own files in avatars and media', '0,0',
+   (select count(*)::text from public.profiles where id = :'cy') || ',' ||
+   (select count(*)::text from storage.objects where bucket_id in ('avatars', 'media', 'thumbnails') and (storage.foldername(name))[1] = :'cy')),
+  ('the held files stay, and so does their record, preserved', '2,1|true|400',
+   (select count(*)::text from storage.objects where bucket_id = 'held' and (storage.foldername(name))[1] = :'cy') || ',' ||
+   (select count(*)::text || '|' || bool_and(preserve)::text || '|' || max(extract(day from keep_until - now()))::text
+      from public.held_files where post_id = :'cy'));
 
 \pset border 2
 select r.seq, r.name, r.expected, r.actual,

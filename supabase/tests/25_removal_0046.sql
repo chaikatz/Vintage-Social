@@ -413,6 +413,35 @@ insert into tests.results (name, expected, actual) values
       from (select tests.r46_file(tests.r46_base() || jsonb_build_object(
               'description', 'A photograph of me, after a run of automated requests.', 'client', repeat('7', 64))) as f) x));
 
+-- Ten ordinary requests in the hour from one connection, none marked
+-- possibly automated (five pushed, then five quiet), make the hour quiet
+-- for every kind but an intimate image, whose 48 hours have started.
+update public.reports set created_at = created_at - interval '2 hours' where target_type = 'removal';
+update public.removal_request_throttle set at = at - interval '2 hours';
+do $busy$
+begin
+  for i in 1..10 loop
+    perform tests.r46_file(tests.r46_base() || jsonb_build_object(
+      'kind', 'other', 'description', 'From one busy connection, request number ' || i || '.', 'client', repeat('0', 64)));
+  end loop;
+end
+$busy$;
+insert into tests.results (name, expected, actual) values
+  ('ten ordinary requests from one connection in an hour: five to push, five filed quietly, none marked', '5,5,0',
+   (select (count(*) filter (where r.pushed_at is null))::text || ',' || (count(*) filter (where r.pushed_at is not null))::text || ',' || (count(*) filter (where q.suspect))::text
+      from public.reports r join public.removal_requests q on q.id = r.removal_request_id
+     where q.description like 'From one busy connection, request number %'));
+insert into tests.results (name, expected, actual) values
+  ('then an intimate request from a new connection is still pushed', 'received,to push',
+   (select split_part(f, '|', 1) || ',' || split_part(pg_temp.r46_report(split_part(f, '|', 2)), '|', 5)
+      from (select tests.r46_file(tests.r46_base() || jsonb_build_object(
+              'description', 'A photograph of me, in an hour of ordinary requests.', 'client', repeat('0', 63) || '1')) as f) x));
+insert into tests.results (name, expected, actual) values
+  ('and one of any other kind from a new connection is filed quietly', 'received,filed quietly',
+   (select split_part(f, '|', 1) || ',' || split_part(pg_temp.r46_report(split_part(f, '|', 2)), '|', 5)
+      from (select tests.r46_file(tests.r46_base() || jsonb_build_object(
+              'kind', 'other', 'description', 'Another request, in an hour of ordinary requests.', 'client', repeat('0', 63) || '2')) as f) x));
+
 -- The ceiling, per connection: thirty in a day. Twenty-nine already, none
 -- in the last hour; the thirtieth is filed (quietly), the thirty-first is
 -- refused and writes nothing.
@@ -494,13 +523,14 @@ insert into tests.results (name, expected, actual) values
 -- ---------------------------------------------------------------------------
 -- 8. reminders: one due report a run
 -- ---------------------------------------------------------------------------
--- Two open reports due within the day, the earlier first; one due in two days.
+-- Two open reports due within the day, the earlier first, each pushed
+-- when it was filed; one due in two days, filed quietly a moment ago.
 update public.reports set remove_by = null where remove_by is not null;
 update public.reports set remove_by = now() + interval '3 hours', pushed_at = now()
  where removal_request_id = (select id from public.removal_requests where reference = (select ref from r46_refs where label = 'copyright'));
 update public.reports set remove_by = now() + interval '1 hour', pushed_at = now()
  where removal_request_id = (select id from public.removal_requests where reference = (select ref from r46_refs where label = 'other'));
-update public.reports set remove_by = now() + interval '2 days'
+update public.reports set remove_by = now() + interval '2 days', created_at = now(), pushed_at = now()
  where removal_request_id = (select id from public.removal_requests where reference = (select ref from r46_refs where label = 'suspect'));
 delete from r46_calls;
 
@@ -547,6 +577,52 @@ insert into r46_runs (said) values (pg_temp.r46_remind());
 insert into tests.results (name, expected, actual) values
   ('six hours on, the first again; a resolved one never', '1:' || (select ref from r46_refs where label = 'other') || ':3,0:none:3',
    (select said from r46_runs where n = 4) || ',' || (select said from r46_runs where n = 5));
+
+-- An intimate request filed quietly is reminded of once it is an hour
+-- old, though not due within the day: the first push anyone gets for it.
+-- Quiet, from a connection over its hourly limit; marked possibly
+-- automated; quiet, but only just filed; and one pushed as it was filed.
+insert into public.removal_request_throttle (client_hash, at)
+select c, now() from (values (repeat('0', 62) || 'a1'), (repeat('0', 62) || 'a3')) v(c), generate_series(1, 5);
+insert into r46_refs values ('quiet intimate', split_part(tests.r46_file(tests.r46_base() || jsonb_build_object(
+  'description', 'A photograph of me, sent from a busy connection.', 'client', repeat('0', 62) || 'a1')), '|', 2));
+insert into r46_refs values ('suspect intimate', split_part(tests.r46_file(tests.r46_base() || jsonb_build_object(
+  'description', 'A photograph of me, with the hidden field filled in.', 'suspect', true, 'client', repeat('0', 62) || 'a2')), '|', 2));
+insert into r46_refs values ('quiet intimate, just filed', split_part(tests.r46_file(tests.r46_base() || jsonb_build_object(
+  'description', 'A photograph of me, sent from another busy connection.', 'client', repeat('0', 62) || 'a3')), '|', 2));
+insert into r46_refs values ('pushed intimate', split_part(tests.r46_file(tests.r46_base() || jsonb_build_object(
+  'description', 'A photograph of me, sent from a quiet connection.', 'client', repeat('0', 62) || 'a4')), '|', 2));
+insert into tests.results (name, expected, actual) values
+  ('four intimate requests: three filed quietly, one to push', 'filed quietly,filed quietly,filed quietly,to push',
+   split_part(pg_temp.r46_report((select ref from r46_refs where label = 'quiet intimate')), '|', 5) || ',' ||
+   split_part(pg_temp.r46_report((select ref from r46_refs where label = 'suspect intimate')), '|', 5) || ',' ||
+   split_part(pg_temp.r46_report((select ref from r46_refs where label = 'quiet intimate, just filed')), '|', 5) || ',' ||
+   split_part(pg_temp.r46_report((select ref from r46_refs where label = 'pushed intimate')), '|', 5));
+-- The push function claims the fourth's push a moment after it is filed.
+update public.reports set pushed_at = created_at + interval '2 seconds'
+ where removal_request_id = (select id from public.removal_requests where reference = (select ref from r46_refs where label = 'pushed intimate'));
+-- An hour on, for all but the one just filed; the one marked possibly
+-- automated filed a minute sooner, so due a minute sooner.
+update public.reports r
+   set created_at = r.created_at - interval '61 minutes', pushed_at = r.pushed_at - interval '61 minutes', remove_by = r.remove_by - interval '61 minutes'
+  from public.removal_requests q
+ where q.id = r.removal_request_id and q.reference in (select ref from r46_refs where label in ('quiet intimate', 'pushed intimate'));
+update public.reports r
+   set created_at = r.created_at - interval '62 minutes', pushed_at = r.pushed_at - interval '62 minutes', remove_by = r.remove_by - interval '62 minutes'
+  from public.removal_requests q
+ where q.id = r.removal_request_id and q.reference = (select ref from r46_refs where label = 'suspect intimate');
+delete from r46_calls;
+insert into r46_runs (said) values (pg_temp.r46_remind());
+insert into r46_runs (said) values (pg_temp.r46_remind());
+insert into r46_runs (said) values (pg_temp.r46_remind());
+insert into tests.results (name, expected, actual) values
+  ('an hour on, the quiet one is reminded of, then the one marked possibly automated, though due sooner',
+   '1:' || (select ref from r46_refs where label = 'quiet intimate') || ':1,1:' || (select ref from r46_refs where label = 'suspect intimate') || ':2',
+   (select said from r46_runs where n = 6) || ',' || (select said from r46_runs where n = 7)),
+  ('then nothing: not one filed quietly under an hour ago, nor one pushed as it was filed', '0:none:2,0',
+   (select said from r46_runs where n = 8) || ',' ||
+   (select count(*)::text from public.reports r join public.removal_requests q on q.id = r.removal_request_id
+     where q.reference in (select ref from r46_refs where label in ('quiet intimate, just filed', 'pushed intimate')) and r.reminded_at is not null));
 
 -- ---------------------------------------------------------------------------
 -- 9. the year's purge

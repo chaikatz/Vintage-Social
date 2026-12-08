@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -47,7 +47,7 @@ const FUNCTIONS: Record<N, Record<string, string[]>> = {
     "public.remind_removal_requests": [],
     "public.purge_old_removal_records": [],
   },
-  "0047": { "private.hold_removed_post": [] },
+  "0047": { "private.hold_removed_post": [], "public.delete_my_account": ["authenticated"] },
   "0048": { "public.attest_adult": ["authenticated"] },
   "0049": { "public.note_presence": ["authenticated"], "public.admin_growth": ["authenticated"] },
 };
@@ -189,12 +189,29 @@ describe("0044-0049, each as every migration is written", () => {
     expect(sql("0046")).not.toMatch(/Nothing is ever refused/);
   });
 
-  it("0046: requests marked possibly automated never make the hour quiet for the rest", () => {
+  it("0046: requests marked possibly automated never make the hour quiet for the rest, and no flood makes an intimate one quiet", () => {
     const text = code(sql("0046"));
     expect(text).toContain(
-      "    or (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id\n" +
-        "         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10;",
+      "    or (v_kind <> 'intimate' and (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id\n" +
+        "         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10);",
     );
+  });
+
+  it("0046: reminds of an intimate request filed quietly once it is an hour old, those marked possibly automated last", () => {
+    const text = code(sql("0046"));
+    const fn = text.slice(text.indexOf("create or replace function public.remind_removal_requests("), text.indexOf("revoke execute on function public.remind_removal_requests("));
+    expect(fn).toContain(
+      "  select r.id into v_id from public.reports r\n" +
+        "    left join public.removal_requests q on q.id = r.removal_request_id\n" +
+        "   where r.status = 'open' and r.remove_by is not null\n" +
+        "     and (r.remove_by < now() + interval '24 hours'\n" +
+        "          or (r.reminded_at is null and r.pushed_at = r.created_at and r.created_at < now() - interval '1 hour'))\n" +
+        "     and (r.reminded_at is null or r.reminded_at < now() - interval '6 hours')\n" +
+        "   order by coalesce(q.suspect, false), (r.reminded_at is null) desc, r.remove_by\n" +
+        "   limit 1 for update of r skip locked;",
+    );
+    // A quiet filing sets pushed_at in the same statement as created_at's default, so the two are equal.
+    expect(text).toMatch(/case when v_quiet then now\(\) else null end/);
   });
 
   it("0046: the functional way back keeps the year's purge; the full one keeps what 1.2's Reports reads until no 1.2 build is in use", () => {
@@ -239,6 +256,50 @@ describe("0044-0049, each as every migration is written", () => {
     expect(text).not.toMatch(/create policy/);
     expect(text).toContain("create trigger posts_removed_files_held after update of removed_at on public.posts for each row when (old.removed_at is null and new.removed_at is not null) execute function private.hold_removed_post();");
     expect(text).toContain("perform public.push_event('hold', new.id);");
+  });
+
+  it("0047: a removal that finds its record unreleased writes it again and asks for the hold, keeping preserve and the longer keep", () => {
+    const text = code(sql("0047"));
+    expect(text).toContain(
+      "  on conflict (post_id) do update\n" +
+        "     set held_at = null, author_id = excluded.author_id, media_type = excluded.media_type,\n" +
+        "         media_path = excluded.media_path, thumb_path = excluded.thumb_path,\n" +
+        "         keep_until = greatest(public.held_files.keep_until, excluded.keep_until)\n" +
+        "   where public.held_files.released_at is null;\n" +
+        "  get diagnostics v_rows = row_count;\n" +
+        "  if v_rows > 0 and (v_media is not null or v_thumb is not null) then",
+    );
+    expect(text).not.toMatch(/on conflict \(post_id\) do nothing/);
+    expect(sql("0047")).not.toMatch(/a second\n-- removal finds it there and does nothing/);
+  });
+
+  it("0047: restates delete_my_account as 0018 made it, but for an empty search_path and a delete kept to the member's own buckets", () => {
+    const body = (text: string, from: string, to: string) =>
+      code(text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from))))
+        .split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() !== "").join("\n");
+    const start = "create or replace function public.delete_my_account()";
+    const end = "revoke execute on function public.delete_my_account()";
+    const before = body(read("supabase/migrations/0018_launch_compliance.sql"), start, end);
+    const after = body(sql("0047"), start, end);
+    const scoped = "delete from storage.objects where bucket_id in ('avatars', 'media', 'thumbnails') and (storage.foldername(name))[1] = v_user::text;";
+    expect(before).toContain("language plpgsql volatile security definer set search_path = public\n");
+    expect(before).toContain("delete from storage.objects where (storage.foldername(name))[1] = v_user::text;");
+    expect(after).toBe(
+      before
+        .replace("set search_path = public\n", "set search_path = ''\n")
+        .replace("delete from storage.objects where (storage.foldername(name))[1] = v_user::text;", scoped),
+    );
+    // The three are the buckets the app empties (src/api/account.ts), and held is never among them.
+    const buckets = read("src/api/account.ts").match(/const BUCKETS: Bucket\[\] = \[([^\]]+)\]/)?.[1];
+    expect(buckets?.split(",").map((b) => b.trim().replace(/"/g, "")).sort()).toEqual(["avatars", "media", "thumbnails"]);
+    // No later migration makes it again, so 0047's is the one that runs.
+    const later = readdirSync(path.join(root, "supabase/migrations")).filter((f) => /^\d{4}_.*\.sql$/.test(f) && f >= "0048");
+    expect(later.length).toBeGreaterThan(0);
+    for (const f of later) expect(code(read(`supabase/migrations/${f}`)), f).not.toMatch(/function public\.delete_my_account\(/);
+    // Its way back leaves it in place: it deletes less, never more.
+    const back = sql("0047").slice(sql("0047").indexOf("-- Rollback"), sql("0047").indexOf("set local lock_timeout"));
+    expect(back).not.toMatch(/drop function if exists public\.delete_my_account/);
+    expect(back).toContain("Leave delete_my_account as this\n-- file makes it");
   });
 
   it("0047: the daily release and the retry of a hold not done, stopped first in its way back", () => {

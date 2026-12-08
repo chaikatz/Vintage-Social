@@ -9,8 +9,11 @@
 -- (target_type 'removal'), which the push function announces as any
 -- report ("A report is waiting.", 0032). An intimate image is on a
 -- 48-hour clock from receipt (reports.remove_by), and so is a member's
--- own report with that reason; the admins are reminded, one report an
--- hour, while one is due within a day and still open.
+-- own report with that reason. The admins are reminded, one report an
+-- hour: of one still open and due within a day, at most every six hours
+-- each, and of one filed quietly (below) once it is an hour old, so one
+-- that no phone was told of waits an hour or two, not a day. Requests
+-- marked possibly automated come last.
 --
 -- Why. The App Store and the law ask that people outside the club can
 -- reach us about what is on it, and that intimate images shared without
@@ -23,19 +26,22 @@
 -- form's hidden field filled in (p_suspect), the sixth from one
 -- connection in an hour or the twenty-first in a day, or one arriving
 -- after ten removal reports in the last hour that are not marked possibly
--- automated, is filed in full without a push (its report is filed already
--- claimed, pushed_at set). Past the ceiling, the thirty-first from one
--- connection in a day, or any request once five hundred have arrived in
--- a day from everyone together, is refused with 'busy' (53400) and
--- nothing is written, so a flood cannot fill the database. The website
--- reads that answer as the database out of reach and hands the person
--- their whole request as an email to the support address, so the way to
--- reach us stays open. The connection is known only by p_client, an HMAC
--- the website makes with a secret the database never sees; nothing else
--- about the sender's device or address is kept. The same request (email,
--- kind, locations and description) within a day is answered with the
--- first one's reference and files nothing new, ceiling or not. Nothing
--- the function answers says whether anything was found.
+-- automated (an intimate one excepted: its 48 hours have started, and no
+-- flood from others may keep it quiet), is filed in full without a push
+-- (its report is filed already claimed, pushed_at set in the same
+-- transaction as created_at, so the two are equal). Past the ceiling,
+-- the thirty-first from one connection in a day, or any request once five
+-- hundred have arrived in a day from everyone together, is refused with
+-- 'busy' (53400) and nothing is written, so a flood cannot fill the
+-- database. The website reads that answer as the database out of reach
+-- and hands the person their whole request as an email to the support
+-- address, so the way to reach us stays open. The connection is known
+-- only by p_client, an HMAC the website makes with a secret the database
+-- never sees; nothing else about the sender's device or address is kept.
+-- The same request (email, kind, locations and description) within a day
+-- is answered with the first one's reference and files nothing new,
+-- ceiling or not. Nothing the function answers says whether anything was
+-- found.
 --
 -- What it resolves, lightly: the first location line that holds a share
 -- link (/s/ and its 32-character token; a revoked link counts) or a
@@ -338,15 +344,17 @@ begin
      or (select count(*) from public.removal_requests q where q.received_at > now() - interval '1 day') >= 500 then
     raise exception 'busy' using errcode = '53400';
   end if;
-  -- Under it, quiet: suspect, over one connection's limits, or after ten
-  -- removal reports in the hour that are not marked possibly automated
-  -- (a suspect request pushes nobody, so suspect ones cannot mute the rest).
+  -- Under it, quiet: suspect, over one connection's limits, or, for any
+  -- kind but an intimate image, after ten removal reports in the hour that
+  -- are not marked possibly automated (a suspect request pushes nobody, so
+  -- suspect ones cannot mute the rest; and others, however many, never
+  -- mute an intimate one, whose 48 hours have started).
   v_quiet := v_suspect
     or (v_client <> '' and (
           (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 hour') >= 5
        or (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 day') >= 20))
-    or (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id
-         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10;
+    or (v_kind <> 'intimate' and (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id
+         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10);
   if v_client <> '' then
     insert into public.removal_request_throttle (client_hash) values (v_client);
   end if;
@@ -415,8 +423,13 @@ revoke execute on function public.file_removal_request(text, text, text, text, t
 grant execute on function public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 8. reminders: one due report an hour, pushed again
+-- 8. reminders: one report on the clock an hour, pushed again
 -- ---------------------------------------------------------------------------
+-- An open one due within a day, at most every six hours each; or one
+-- filed quietly (pushed_at set as it was filed, so equal to created_at)
+-- and never reminded of, once it is an hour old: the first push anyone
+-- gets for it. Those marked possibly automated last; before them, one
+-- never reminded of before one reminded of again; then the soonest due.
 create or replace function public.remind_removal_requests()
 returns integer
 language plpgsql
@@ -427,9 +440,13 @@ declare
   v_id uuid;
 begin
   select r.id into v_id from public.reports r
-   where r.status = 'open' and r.remove_by is not null and r.remove_by < now() + interval '24 hours'
+    left join public.removal_requests q on q.id = r.removal_request_id
+   where r.status = 'open' and r.remove_by is not null
+     and (r.remove_by < now() + interval '24 hours'
+          or (r.reminded_at is null and r.pushed_at = r.created_at and r.created_at < now() - interval '1 hour'))
      and (r.reminded_at is null or r.reminded_at < now() - interval '6 hours')
-   order by r.remove_by limit 1 for update skip locked;
+   order by coalesce(q.suspect, false), (r.reminded_at is null) desc, r.remove_by
+   limit 1 for update of r skip locked;
   if v_id is null then return 0; end if;
   update public.reports set pushed_at = null, reminded_at = now() where id = v_id;
   perform public.push_event('report', v_id);

@@ -56,7 +56,9 @@ to remove the identical copies it knows of. **Confirm with counsel.**
   left" (red under 12 hours, and "Past due" after the deadline).
 - From 24 hours before a deadline, the database sends "A report is
   waiting." again for the next due request, once an hour, and at most
-  every 6 hours for the same request, until it is handled.
+  every 6 hours for the same request, until it is handled. An intimate
+  request filed quietly (section 6) is also sent once it is an hour old.
+  Those marked "possibly automated" come after the rest.
 - A request that arrives by email runs on the same clock from the moment
   it arrives. Write the time it arrived and its deadline in your first
   reply, and work it from the mailbox. Also point them to the form, which
@@ -191,7 +193,8 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
 
 - Save the account's details straight away: a member can delete their
   account at any time (a suspended one from the waiting screen), and
-  that deletes its email, profile and photographs. The report needs
+  that deletes its email, profile and photographs (the held copy of one
+  the admins removed stays, in the private store). The report needs
   them, and the law asks for what was reported to be kept for a year
   (18 U.S.C. §2258A(h)). **Confirm with counsel.** In the SQL Editor:
 
@@ -282,9 +285,10 @@ address and phone; and their consent to the jurisdiction of a federal court
   ```
 
   It must be 0. If it is not, run the `unhold` line again: a file already
-  moved back is skipped, and then the record goes. A record left behind
-  would keep a later removal of the same photograph from holding its
-  files.
+  moved back is skipped, and then the record goes. Until it goes, a file
+  of the photograph may still be in the private store, and the photograph
+  may show without it. If the photograph is removed again, its files are
+  held again either way.
 
 **Repeat infringers.**
 
@@ -403,9 +407,11 @@ account's details section 3 saves.
   10 removal requests an hour from everyone together, not counting those
   marked possibly automated), a request is filed without a push: it is
   in Reports, and in Due if it is intimate, but no phone is told when it
-  arrives. An intimate one is still reminded of from 24 hours before its
-  deadline, as in section 2. A request with the hidden field filled in is
-  filed the same quiet way, and marked "possibly automated".
+  arrives. The limit for everyone together never makes an intimate
+  request quiet. An intimate one filed quietly is still reminded of once
+  it is an hour old, and again from 24 hours before its deadline, as in
+  section 2. A request with the hidden field filled in is filed the same
+  quiet way, and marked "possibly automated".
 - Past its ceiling (30 a day from one connection, or 500 a day from
   everyone together), the form files nothing more: it tells the person it
   cannot reach us just now, and hands them their whole request as an

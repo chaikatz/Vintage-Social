@@ -513,9 +513,12 @@ describe("the 1.2 documents, held to the merged code", () => {
 
   it("say a quiet intimate request is still reminded of, as remind_removal_requests does", () => {
     const ops = flat(read("SAFETY_OPERATIONS.md"));
-    expect(ops).toContain("An intimate one is still reminded of from 24 hours before its deadline");
+    expect(ops).toContain("An intimate one filed quietly is still reminded of once it is an hour old, and again from 24 hours before its deadline");
+    expect(ops).toContain("An intimate request filed quietly (section 6) is also sent once it is an hour old. Those marked \"possibly automated\" come after the rest.");
     const sql = read("supabase/migrations/0046_removal_requests_reach_the_admins.sql");
     expect(sql).toContain("update public.reports set pushed_at = null, reminded_at = now() where id = v_id;");
+    expect(sql).toContain("or (r.reminded_at is null and r.pushed_at = r.created_at and r.created_at < now() - interval '1 hour'))");
+    expect(sql).toContain("order by coalesce(q.suspect, false), (r.reminded_at is null) desc, r.remove_by");
   });
 
   it("give the review code's real length, and the notes still fit with it", () => {

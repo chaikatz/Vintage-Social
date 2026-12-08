@@ -723,7 +723,9 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    90 days are over and that are not preserved (`vintage-held-release`),
    with no step of yours, so approving 0047 approves that deletion; and
    every ten minutes a hold that did not finish is asked for again
-   (`vintage-hold-retry`). After
+   (`vintage-hold-retry`). 0047 also makes `delete_my_account` again,
+   unchanged for the app, so that deleting an account never deletes a
+   held file. After
    0047, `select jobname, schedule from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry');`
    reads both.
 7. **`supabase/production/17_release_1_2_verify.sql`**: 26 rows, every
@@ -836,7 +838,9 @@ be run twice.
   ```
 
   Keep the `held` bucket and `held_files`: a bucket with files in it
-  cannot be dropped, and the rows are the record. To put one post's files
+  cannot be dropped, and the rows are the record. Leave
+  `delete_my_account` as 0047 made it: it deletes less than before, never
+  more. To put one post's files
   back while version 5 is deployed, clear its `removed_at` and run
   `select public.push_event('unhold', '<post id>');`
   (`SAFETY_OPERATIONS.md`, section 4). With the release job stopped,

@@ -197,10 +197,21 @@ describe("SAFETY_OPERATIONS.md", () => {
     );
   });
 
-  it("checks a restore's held record is gone, so a later removal holds again", () => {
+  it("checks a restore's held record is gone, so every file is back, and says a later removal holds again either way", () => {
     const copyright = flat(section(4));
     expect(copyright).toContain("select count(*) from public.held_files where post_id = '<id>';");
     expect(copyright.indexOf("select public.push_event('unhold', '<id>');")).toBeLessThan(copyright.indexOf("select count(*) from public.held_files where post_id = '<id>';"));
+    // 0047's trigger writes an unreleased record again on a later removal, so one left behind no longer stops it.
+    expect(copyright).not.toContain("would keep a later removal of the same photograph from holding its files");
+    expect(copyright).toContain("If the photograph is removed again, its files are held again either way.");
+    const sql = readFileSync(path.join(root, "supabase/migrations/0047_removed_photographs_held_privately.sql"), "utf8");
+    expect(sql).toContain("on conflict (post_id) do update\n     set held_at = null,");
+  });
+
+  it("says a member's account deletion leaves the held copy, as 0047's delete_my_account does", () => {
+    expect(flat(section(3))).toContain("that deletes its email, profile and photographs (the held copy of one the admins removed stays, in the private store)");
+    const sql = readFileSync(path.join(root, "supabase/migrations/0047_removed_photographs_held_privately.sql"), "utf8");
+    expect(sql).toContain("delete from storage.objects where bucket_id in ('avatars', 'media', 'thumbnails') and (storage.foldername(name))[1] = v_user::text;");
   });
 
   it("gives the form's limits and its ceiling as 0046 has them, with the email open past it", () => {
@@ -213,6 +224,9 @@ describe("SAFETY_OPERATIONS.md", () => {
     for (const limit of ["interval '1 hour') >= 5", "interval '1 day') >= 20", "and not coalesce(q.suspect, false)) >= 10", "interval '1 day') >= 30)", "interval '1 day') >= 500 then"]) {
       expect(sql, limit).toContain(limit);
     }
+    // The limit for everyone together is never an intimate request's.
+    expect(misuse).toContain("The limit for everyone together never makes an intimate request quiet.");
+    expect(sql).toContain("or (v_kind <> 'intimate' and (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id");
   });
 
   it("replies only from the support address, and never says who asked", () => {
