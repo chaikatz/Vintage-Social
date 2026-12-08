@@ -7,6 +7,7 @@ import { showAlert, showPrompt } from "@/utils/alert";
 import { Screen } from "@/components/Screen";
 import { colors, radii, spacing, type } from "@/theme";
 import { countApplications, countReports, fetchDefaultInviteQuota, setDefaultInviteQuota } from "@/api/moderation";
+import { fetchGrowth } from "@/api/growth";
 import { useSession } from "@/providers/SessionProvider";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -46,6 +47,12 @@ export default function AdminHome() {
     queryFn: () => countReports("open"),
     enabled: isAdmin,
   });
+  // This week's active members, from the Growth screen's own read (the same key).
+  const growth = useQuery({
+    queryKey: ["admin-growth"],
+    queryFn: fetchGrowth,
+    enabled: isAdmin,
+  });
   const queryClient = useQueryClient();
   const defaultQuota = useQuery({
     queryKey: ["admin-default-quota"],
@@ -69,10 +76,19 @@ export default function AdminHome() {
         }
         setDefault.mutate(n);
       },
-      String(defaultQuota.data ?? 5),
+      // Not read yet: nothing to suggest. Production's default is 10; a 5 written in here was taken for it.
+      defaultQuota.data != null ? String(defaultQuota.data) : "…",
     );
 
   if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
+
+  // Before 0049 there is nothing to count; under five active members the database does not say how many.
+  const growthLine =
+    growth.data === null
+      ? "Growth needs migration 0049"
+      : growth.data?.actives.week === null
+        ? "Fewer than 5 active this week"
+        : countLine({ data: growth.data?.actives.week ?? undefined, isError: growth.isError }, (n) => `${n} active this week`);
 
   const rows = [
     {
@@ -93,6 +109,7 @@ export default function AdminHome() {
       sub: "Warn, suspend, reinstate",
       href: "/admin/members",
     },
+    { icon: "trending-up" as const, title: "Growth", sub: growthLine, href: "/admin/growth" },
   ];
 
   return (

@@ -72,6 +72,8 @@ function matches(row: Row, column: string, filter: string): boolean {
   if (op === "gte") return String(cell) >= value;
   if (op === "in") return inList(raw).includes(String(cell));
   if (op === "is") return value === "null" ? cell == null : String(cell) === value;
+  // PostgREST's not.<operator>.<value>: the filter turned round (what is due: remove_by=not.is.null).
+  if (op === "not") return !matches(row, column, raw);
   if (op === "like" || op === "ilike") return cell != null && likeRegex(value, op === "ilike").test(String(cell));
   throw new Error(`filter not modelled: ${column}=${filter}`);
 }
@@ -179,6 +181,7 @@ const LINKS: Record<string, { child: string; parent: string; childColumn: string
   reports_reporter_id_fkey: { child: "reports", parent: "profiles", childColumn: "reporter_id", parentColumn: "id" },
   reports_profile_id_fkey: { child: "reports", parent: "profiles", childColumn: "profile_id", parentColumn: "id" },
   reports_comment_id_fkey: { child: "reports", parent: "comments", childColumn: "comment_id", parentColumn: "id" },
+  reports_removal_request_id_fkey: { child: "reports", parent: "removal_requests", childColumn: "removal_request_id", parentColumn: "id" },
   likes_user_id_fkey: { child: "likes", parent: "profiles", childColumn: "user_id", parentColumn: "id" },
 };
 
@@ -1385,20 +1388,87 @@ describe("the admin's queues", () => {
     expect(h.requests[0].url.searchParams.get("order")).toBe("created_at.desc,id.desc");
   });
 
+  /** What a report is read with, in the queue and in Due. */
+  const REPORT_SELECT =
+    "*,reporter:profiles!reports_reporter_id_fkey(id,username)" +
+    ",comment:comments!reports_comment_id_fkey(id,body,post_id,removed_at,author:profiles!comments_author_id_fkey(id,username))" +
+    ",member:profiles!reports_profile_id_fkey(id,username)" +
+    ",removal_request:removal_requests!reports_removal_request_id_fkey(id,reference,kind,received_at,remove_by,email,name,acting_for,relationship,locations,description,work,suspect)";
+
+  /** A removal request from the website's form (0046), as an admin reads it. */
+  const request = (n: number, kind: "intimate" | "copyright" | "other" = "intimate") => ({
+    id: id("a6", n),
+    reference: `R-${String(n).padStart(8, "0")}`,
+    kind,
+    received_at: at(n),
+    remove_by: kind === "intimate" ? at(n + 172800) : null,
+    email: "someone@example.com",
+    name: "Someone",
+    acting_for: "self",
+    relationship: null,
+    locations: "https://vintagesocial.app/user/someone",
+    description: "A photograph of me that I did not agree to.",
+    work: null,
+    suspect: false,
+  });
+
   it("a comment report brings the comment, its photograph and its author; a member report the member's name", async () => {
     queue(12);
     const page = await moderation.fetchReports("open");
-    expect(h.requests[0].url.searchParams.get("select")).toBe(
-      "*,reporter:profiles!reports_reporter_id_fkey(id,username)" +
-        ",comment:comments!reports_comment_id_fkey(id,body,post_id,removed_at,author:profiles!comments_author_id_fkey(id,username))" +
-        ",member:profiles!reports_profile_id_fkey(id,username)",
-    );
+    expect(h.requests[0].url.searchParams.get("select")).toBe(REPORT_SELECT);
     const onComment = page.find((r) => r.target_type === "comment")!;
     expect(onComment.comment).toMatchObject({ body: "what was said", post_id: id("a1", 0), author: { username: "me" } });
     const onMember = page.find((r) => r.target_type === "profile")!;
     expect(onMember.member).toMatchObject({ id: ME, username: "me" });
     // A report whose reporter has since gone (0031) still comes, with nobody named.
     expect(page.some((r) => r.reporter === null)).toBe(true);
+    // Nor did any of these come from the website's form.
+    expect(page.every((r) => r.removal_request === null)).toBe(true);
+  });
+
+  it("a removal request brings the request as it was sent, by nobody in the club", async () => {
+    queue(6);
+    h.tables.removal_requests = [request(0), request(1, "copyright")];
+    h.tables.reports.push(
+      { id: id("a3", 100), reporter_id: null, target_type: "removal", post_id: null, comment_id: null, profile_id: null, reason: "Intimate image shared without consent", status: "open", created_at: at(100), removal_request_id: id("a6", 0), remove_by: at(172800) },
+      { id: id("a3", 101), reporter_id: null, target_type: "removal", post_id: null, comment_id: null, profile_id: null, reason: "Copyright notice", status: "open", created_at: at(101), removal_request_id: id("a6", 1), remove_by: null },
+    );
+    const page = await moderation.fetchReports("open");
+    const intimate = page.find((r) => r.id === id("a3", 100))!;
+    expect(intimate.reporter).toBeNull();
+    expect(intimate.removal_request).toEqual(request(0));
+    expect(page.find((r) => r.id === id("a3", 101))!.removal_request).toMatchObject({ kind: "copyright", reference: "R-00000001", remove_by: null });
+  });
+
+  it("what is due comes in one read of its own: open, with a deadline, nearest first, twenty at most, read as the queue reads", async () => {
+    queue(90);
+    h.tables.removal_requests = [request(7)];
+    // Every third report has a deadline, the later filed the sooner due; one of them is from the form.
+    h.tables.reports = h.tables.reports.map((r, i) => ({
+      ...r,
+      remove_by: i % 3 === 0 ? at(500000 - i * 1000) : null,
+      removal_request_id: i === 87 ? id("a6", 7) : null,
+    }));
+    const due = await moderation.fetchDueReports();
+    expect(h.requests.length).toBe(1);
+    const read = h.requests[0].url.searchParams;
+    expect(h.requests[0].url.pathname).toBe("/rest/v1/reports");
+    expect(read.get("select")).toBe(REPORT_SELECT);
+    expect(read.get("status")).toBe("eq.open");
+    expect(read.get("remove_by")).toBe("not.is.null");
+    expect(read.get("order")).toBe("remove_by.asc");
+    expect(read.get("limit")).toBe("20");
+    const truth = h.tables.reports
+      .filter((r) => r.status === "open" && r.remove_by != null)
+      .sort((a, b) => String(a.remove_by).localeCompare(String(b.remove_by)))
+      .map((r) => r.id);
+    expect(truth.length).toBeGreaterThan(20);
+    expect(due.map((r) => r.id)).toEqual(truth.slice(0, 20));
+    expect(due.every((r) => r.status === "open" && r.remove_by != null)).toBe(true);
+    // The one from the form comes with its request, as on the queue.
+    const fromForm = h.tables.reports[87];
+    expect(fromForm.status === "open" && truth.slice(0, 20).includes(String(fromForm.id))).toBe(true);
+    expect(due.find((r) => r.id === fromForm.id)!.removal_request).toMatchObject({ reference: "R-00000007" });
   });
 
   it("applications waiting come fifty at a time, oldest first", async () => {

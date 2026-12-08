@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { showAlert } from "@/utils/alert";
 import { Redirect, useRouter } from "expo-router";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/providers/SessionProvider";
 import { Screen } from "@/components/Screen";
 import { Button } from "@/components/Button";
@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { colors, radii, spacing, type } from "@/theme";
 import {
+  fetchDueReports,
   fetchReports,
   nextAdminCursor,
   removeComment,
@@ -21,7 +22,9 @@ import {
 import { fetchProfileById } from "@/api/profiles";
 import { undecided, withIds, withoutIds } from "@/components/decidedRows";
 import { pagesOf, rowsOf, withRowsBack, withoutRows, type QueuePages } from "@/components/admin/queuePages";
-import { removalTarget, sameTarget } from "@/components/reportTargets";
+import { notDue, removalTarget, sameTarget } from "@/components/reportTargets";
+import { RemovalCard } from "@/components/admin/RemovalCard";
+import { RemovalDeadline } from "@/components/admin/RemovalDeadline";
 import { errorMessage } from "@/utils/errorMessage";
 import { postAge } from "@/utils/time";
 import { useOpenProfile } from "@/hooks/useOpenProfile";
@@ -39,9 +42,11 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * What an admin can do with an open report. A reported photograph can be
  * removed, and so can a reported comment, which used to offer only
  * Dismiss; a reported member is opened, to be warned or suspended from
- * their profile or Members.
+ * their profile or Members. A removal request from the website's form is
+ * closed by its own card (RemovalCard), with what it says: handled, or
+ * not a valid request.
  */
-type ReportAction = "dismiss" | "removePost" | "removeComment";
+type ReportAction = "dismiss" | "removePost" | "removeComment" | { close: Exclude<ReportStatus, "open">; note: string };
 
 const TABS: ReportStatus[] = ["open", "resolved", "dismissed"];
 
@@ -55,6 +60,8 @@ function goneSince(report: ReportWithRefs): string | null {
   if (report.target_type === "post" && !report.post_id) return "This photograph has since been deleted. The report can be dismissed.";
   if (report.target_type === "comment" && !report.comment) return "This comment has since been deleted. The report can be dismissed.";
   if (report.target_type === "profile" && !report.profile_id) return "This member’s account no longer exists. The report can be dismissed.";
+  // A removal request whose links matched no photograph in the club (0046): it is found by hand.
+  if (report.target_type === "removal" && !report.post_id) return "Nothing in the club was matched from what was sent. Read it, find the photograph, and write to the person who asked.";
   return null;
 }
 
@@ -82,6 +89,13 @@ export default function AdminReports() {
     enabled: isAdmin,
   });
   const rows = useMemo(() => rowsOf(reports.data), [reports.data]);
+  // What must be acted on by a time (an intimate image), nearest first, read on its own and drawn
+  // above the open list: one is never left on a page of the queue not yet read.
+  const due = useQuery({
+    queryKey: ["admin-reports", "due"],
+    queryFn: fetchDueReports,
+    enabled: isAdmin,
+  });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
 
@@ -103,11 +117,16 @@ export default function AdminReports() {
   const removed = useRef(new Set<string>());
   const [deciding, setDeciding] = useState<ReadonlySet<string>>(() => new Set());
   const openKey = ["admin-reports", "open"];
+  const dueKey = ["admin-reports", "due"];
   const act = useMutation({
     mutationFn: async ({ report, action, also }: { report: ReportWithRefs; action: ReportAction; also: ReportWithRefs[] }) => {
       const note = `Removed after report: ${report.reason}`;
       if (action === "dismiss") {
         await resolveReport(report.id, "dismissed", "No action needed");
+        return;
+      }
+      if (typeof action === "object") {
+        await resolveReport(report.id, action.close, action.note);
         return;
       }
       const target = removalTarget(report);
@@ -134,6 +153,8 @@ export default function AdminReports() {
       const ids = [report.id, ...also.map((r) => r.id)];
       await queryClient.cancelQueries({ queryKey: openKey });
       queryClient.setQueryData<QueuePages<ReportWithRefs>>(openKey, (pages) => withoutRows(pages, ids));
+      await queryClient.cancelQueries({ queryKey: dueKey });
+      queryClient.setQueryData<ReportWithRefs[]>(dueKey, (list) => list?.filter((r) => !ids.includes(r.id)));
     },
     onError: (err, { report, also }, ctx) => {
       queryClient.setQueryData<QueuePages<ReportWithRefs>>(openKey, (pages) =>
@@ -147,10 +168,13 @@ export default function AdminReports() {
     },
   });
   // Every page read so far, so the reports closed with a removal are found
-  // wherever they are in the list, not only in its first fifty.
+  // wherever they are in the list, not only in its first fifty; and what
+  // is due, drawn above the list and left out of it.
   const shown = undecided(rows, deciding);
+  const dueShown = tab === "open" ? undecided(due.data, deciding) : [];
+  const listed = notDue(shown, dueShown);
   const remove = (report: ReportWithRefs, action: "removePost" | "removeComment") =>
-    act.mutate({ report, action, also: sameTarget(shown, report) });
+    act.mutate({ report, action, also: sameTarget([...dueShown, ...listed], report) });
 
   // A reported comment opens on its photograph's comments, where it was said.
   const openTarget = (report: ReportWithRefs) => {
@@ -178,6 +202,90 @@ export default function AdminReports() {
   // After every hook: a member who is not an admin never sees this, even from a link.
   if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
 
+  // One report as the queue draws it, on the list or in Due above it. A
+  // removal request from the website's form has a card of its own; every
+  // other report the card it always had, with its deadline when it has one.
+  const renderReport = ({ item }: { item: ReportWithRefs }) =>
+    item.removal_request ? (
+      <RemovalCard
+        report={item}
+        request={item.removal_request}
+        open={tab === "open"}
+        gone={goneSince(item)}
+        onView={() => openTarget(item)}
+        onClose={(close, note) => act.mutate({ report: item, action: { close, note }, also: [] })}
+      />
+    ) : (
+      <View style={styles.card}>
+        <Text style={styles.headline}>
+          {item.target_type} · reported by {nameOf(item.reporter?.username)} ·{" "}
+          {postAge(item.created_at)}
+        </Text>
+        {tab === "open" && item.remove_by ? <RemovalDeadline removeBy={item.remove_by} /> : null}
+        <Text style={styles.reason}>{item.reason}</Text>
+        {item.details ? <Text style={styles.details}>“{item.details}”</Text> : null}
+        {/* What was reported, so it is never removed or dismissed unseen: the comment's words and who wrote them, the member's name. */}
+        {item.comment ? (
+          <View style={styles.resolution}>
+            <Text style={styles.resolutionText}>
+              <NameEdge name={item.comment.author?.username} size={12} />
+              {nameOf(item.comment.author?.username)}: “{item.comment.body}”
+              {item.comment.removed_at ? " · removed" : ""}
+            </Text>
+          </View>
+        ) : null}
+        {item.member ? (
+          <View style={styles.resolution}>
+            <Text style={styles.resolutionText}>Member: {nameOf(item.member.username)}</Text>
+          </View>
+        ) : null}
+        {tab === "open" && goneSince(item) ? <Text style={styles.details}>{goneSince(item)}</Text> : null}
+        {item.resolution_note ? (
+          <View style={styles.resolution}>
+            <Text style={styles.resolutionText}>Resolution: {item.resolution_note}</Text>
+          </View>
+        ) : null}
+        {tab === "open" ? (
+          <View style={styles.actions}>
+            {item.post_id ? (
+              <>
+                <Button title="View" variant="secondary" small onPress={() => openTarget(item)} style={styles.action} />
+                <Button
+                  title="Remove content"
+                  variant="danger"
+                  small
+                  onPress={() => remove(item, "removePost")}
+                  style={styles.action}
+                />
+              </>
+            ) : item.comment_id ? (
+              <>
+                {item.comment ? (
+                  <Button title="View" variant="secondary" small onPress={() => openTarget(item)} style={styles.action} />
+                ) : null}
+                <Button
+                  title="Remove comment"
+                  variant="danger"
+                  small
+                  onPress={() => remove(item, "removeComment")}
+                  style={styles.action}
+                />
+              </>
+            ) : item.profile_id ? (
+              <Button title="View member" variant="secondary" small onPress={() => openMember(item)} style={styles.action} />
+            ) : null}
+            <Button
+              title="Dismiss"
+              variant="secondary"
+              small
+              onPress={() => act.mutate({ report: item, action: "dismiss", also: [] })}
+              style={styles.action}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+
   return (
     <Screen padded={false}>
       <View style={styles.tabs}>
@@ -194,10 +302,13 @@ export default function AdminReports() {
         ))}
       </View>
       <FlatList
-        data={shown}
+        data={listed}
         keyExtractor={(r) => r.id}
         refreshing={reports.isRefetching}
-        onRefresh={() => reports.refetch()}
+        onRefresh={() => {
+          reports.refetch();
+          if (tab === "open") due.refetch();
+        }}
         // Not while any read is on its way: asked for during the reread
         // that follows every decision, the next page cancelled that reread
         // (fetchNextPage cancels by default), and what other admins did
@@ -206,85 +317,29 @@ export default function AdminReports() {
           if (reports.hasNextPage && !reports.isFetching && !reports.isFetchNextPageError) reports.fetchNextPage();
         }}
         onEndReachedThreshold={1}
+        // On the open list, what is due comes first, nearest first, whichever page the queue would have put it on.
+        ListHeaderComponent={
+          tab === "open" && (dueShown.length || due.isError) ? (
+            <View style={styles.due}>
+              <Text style={styles.dueTitle}>Due</Text>
+              {due.isError && !due.data ? <LoadFailed what="what is due" onRetry={() => due.refetch()} /> : null}
+              {dueShown.map((item) => (
+                <React.Fragment key={item.id}>{renderReport({ item })}</React.Fragment>
+              ))}
+            </View>
+          ) : null
+        }
         ListFooterComponent={
           reports.isFetchNextPageError ? <LoadFailed what="the rest" onRetry={() => reports.fetchNextPage()} /> : null
         }
         ListEmptyComponent={
           reports.isError && !reports.data ? (
             <LoadFailed what="the reports" onRetry={() => reports.refetch()} />
-          ) : reports.isFetched ? (
+          ) : reports.isFetched && !dueShown.length ? (
             <EmptyState title={`No ${tab} reports`} />
           ) : null
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={styles.headline}>
-              {item.target_type} · reported by {nameOf(item.reporter?.username)} ·{" "}
-              {postAge(item.created_at)}
-            </Text>
-            <Text style={styles.reason}>{item.reason}</Text>
-            {item.details ? <Text style={styles.details}>“{item.details}”</Text> : null}
-            {/* What was reported, so it is never removed or dismissed unseen: the comment's words and who wrote them, the member's name. */}
-            {item.comment ? (
-              <View style={styles.resolution}>
-                <Text style={styles.resolutionText}>
-                  <NameEdge name={item.comment.author?.username} size={12} />
-                  {nameOf(item.comment.author?.username)}: “{item.comment.body}”
-                  {item.comment.removed_at ? " · removed" : ""}
-                </Text>
-              </View>
-            ) : null}
-            {item.member ? (
-              <View style={styles.resolution}>
-                <Text style={styles.resolutionText}>Member: {nameOf(item.member.username)}</Text>
-              </View>
-            ) : null}
-            {tab === "open" && goneSince(item) ? <Text style={styles.details}>{goneSince(item)}</Text> : null}
-            {item.resolution_note ? (
-              <View style={styles.resolution}>
-                <Text style={styles.resolutionText}>Resolution: {item.resolution_note}</Text>
-              </View>
-            ) : null}
-            {tab === "open" ? (
-              <View style={styles.actions}>
-                {item.post_id ? (
-                  <>
-                    <Button title="View" variant="secondary" small onPress={() => openTarget(item)} style={styles.action} />
-                    <Button
-                      title="Remove content"
-                      variant="danger"
-                      small
-                      onPress={() => remove(item, "removePost")}
-                      style={styles.action}
-                    />
-                  </>
-                ) : item.comment_id ? (
-                  <>
-                    {item.comment ? (
-                      <Button title="View" variant="secondary" small onPress={() => openTarget(item)} style={styles.action} />
-                    ) : null}
-                    <Button
-                      title="Remove comment"
-                      variant="danger"
-                      small
-                      onPress={() => remove(item, "removeComment")}
-                      style={styles.action}
-                    />
-                  </>
-                ) : item.profile_id ? (
-                  <Button title="View member" variant="secondary" small onPress={() => openMember(item)} style={styles.action} />
-                ) : null}
-                <Button
-                  title="Dismiss"
-                  variant="secondary"
-                  small
-                  onPress={() => act.mutate({ report: item, action: "dismiss", also: [] })}
-                  style={styles.action}
-                />
-              </View>
-            ) : null}
-          </View>
-        )}
+        renderItem={renderReport}
       />
     </Screen>
   );
@@ -322,4 +377,7 @@ const styles = StyleSheet.create({
   resolutionText: { fontSize: 12, color: colors.inkSoft },
   actions: { flexDirection: "row", marginTop: spacing.md, gap: spacing.sm },
   action: { flex: 1 },
+  // What is due, above the open list: set apart by its title and the wash under it.
+  due: { backgroundColor: colors.wash, borderBottomWidth: 1, borderColor: colors.borderStrong },
+  dueTitle: { ...type.label, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
 });

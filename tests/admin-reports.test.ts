@@ -17,8 +17,9 @@ function code(file: string): string {
 }
 
 const src = code("app/admin/reports.tsx");
-const actionsAt = src.indexOf('{tab === "open" ? (\n              <View style={styles.actions}>');
-const actions = src.slice(actionsAt, src.indexOf("</View>\n            ) : null}", actionsAt));
+// The actions of a report's own card (renderReport), not of a removal request's (RemovalCard).
+const actionsAt = src.indexOf('{tab === "open" ? (\n          <View style={styles.actions}>');
+const actions = src.slice(actionsAt, src.indexOf("</View>\n        ) : null}", actionsAt));
 
 describe("a reported comment", () => {
   it("can be removed from the queue, which removes the comment and then resolves the report", () => {
@@ -53,7 +54,8 @@ describe("every action", () => {
     // Every button goes through it: two removals by way of `remove`, and Dismiss.
     expect(actions.match(/onPress=\{\(\) => remove\(item, "remove(Post|Comment)"\)\}/g)).toHaveLength(2);
     expect(actions.match(/act\.mutate\(/g)).toHaveLength(1);
-    expect(src).toMatch(/const remove = \(report: ReportWithRefs, action: "removePost" \| "removeComment"\) =>\s*act\.mutate\(\{ report, action, also: sameTarget\(shown, report\) \}\);/);
+    // The others on the same thing are looked for in Due as well as on the list (src/components/reportTargets.ts).
+    expect(src).toMatch(/const remove = \(report: ReportWithRefs, action: "removePost" \| "removeComment"\) =>\s*act\.mutate\(\{ report, action, also: sameTarget\(\[\.\.\.dueShown, \.\.\.listed\], report\) \}\);/);
   });
 
   it("keeps reports off the list while their action is on its way, whatever a read brings back", () => {
@@ -63,7 +65,14 @@ describe("every action", () => {
     expect(src).toMatch(/onSettled: \(_done, _err, \{ report, also \}\) => \{\s*setDeciding\(\(d\) => withoutIds\(d, \[report\.id, \.\.\.also\.map\(\(r\) => r\.id\)\]\)\);\s*return refresh\(\);/);
     expect(src).toMatch(/const rows = useMemo\(\(\) => rowsOf\(reports\.data\), \[reports\.data\]\);/);
     expect(src).toMatch(/const shown = undecided\(rows, deciding\);/);
-    expect(src).toMatch(/data=\{shown\}/);
+    // What is due is drawn above the list, also without what is on its way, and left out of the list.
+    expect(src).toMatch(/const dueShown = tab === "open" \? undecided\(due\.data, deciding\) : \[\];/);
+    expect(src).toMatch(/const listed = notDue\(shown, dueShown\);/);
+    expect(src).toMatch(/data=\{listed\}/);
+    // And a decision taken from it leaves it there too, so it cannot come back between the decision and the next read.
+    expect(src).toMatch(
+      /queryClient\.setQueryData<QueuePages<ReportWithRefs>>\(openKey, \(pages\) => withoutRows\(pages, ids\)\);\s*await queryClient\.cancelQueries\(\{ queryKey: dueKey \}\);\s*queryClient\.setQueryData<ReportWithRefs\[\]>\(dueKey, \(list\) => list\?\.filter\(\(r\) => !ids\.includes\(r\.id\)\)\);\s*\},\s*onError:/,
+    );
   });
 
   it("dismisses without removing anything", () => {

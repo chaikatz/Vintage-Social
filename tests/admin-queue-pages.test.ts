@@ -89,7 +89,15 @@ describe("the applications and reports screens", () => {
   ] as const) {
     it(`${file} reads its queue a page at a time, and asks for the next as the list nears its end`, () => {
       const src = code(file);
-      expect(src).not.toMatch(/\buseQuery\(/);
+      // A queue is never read as one list. The reports screen reads one list besides its queue: what is due,
+      // at most twenty, nearest first (fetchDueReports), drawn above the open list.
+      const lists = src.match(/\buseQuery\(\{[\s\S]*?\n {2}\}\);/g) ?? [];
+      expect(lists).toEqual(
+        name === "reports"
+          ? ['useQuery({\n    queryKey: ["admin-reports", "due"],\n    queryFn: fetchDueReports,\n    enabled: isAdmin,\n  });']
+          : [],
+      );
+      expect(src.match(/\buseQuery\(/g) ?? []).toHaveLength(lists.length);
       expect(src).toMatch(
         new RegExp(
           `const ${name} = useInfiniteQuery\\(\\{\\s*queryKey: \\["admin-(apps|reports)", tab\\],\\s*queryFn: \\(\\{ pageParam \\}\\) => ${fetcher}\\(tab, pageParam\\),\\s*initialPageParam: null as AdminCursor \\| null,\\s*getNextPageParam: \\(last\\) => nextAdminCursor\\(last\\),\\s*enabled: isAdmin,\\s*\\}\\);`,
@@ -102,7 +110,8 @@ describe("the applications and reports screens", () => {
       );
       expect(src).toContain(`${name}.isFetchNextPageError ? <LoadFailed what="the rest" onRetry={() => ${name}.fetchNextPage()} /> : null`);
       // Every edit of the cache goes through the page helpers; none treats it as one list.
-      expect(src).not.toMatch(/setQueryData<(ApplicationRow|ReportWithRefs)\[\]>/);
+      // (What is due is one list, not pages: its rows are taken out of it as a list.)
+      expect(src.replace("setQueryData<ReportWithRefs[]>(dueKey,", "")).not.toMatch(/setQueryData<(ApplicationRow|ReportWithRefs)\[\]>/);
       expect(src).not.toMatch(/\bwithRowBack\(|\bwithoutRow\(/);
     });
   }
@@ -110,7 +119,8 @@ describe("the applications and reports screens", () => {
 
 describe("what a report shows the admin", () => {
   const src = code("app/admin/reports.tsx");
-  const card = src.slice(src.indexOf("renderItem={({ item }) => ("), src.indexOf("{tab === \"open\" ? (\n              <View style={styles.actions}>"));
+  // A report's own card, as the list and Due draw it (a removal request has a card of its own, RemovalCard).
+  const card = src.slice(src.indexOf("const renderReport = ({ item }: { item: ReportWithRefs }) =>"), src.indexOf("{tab === \"open\" ? (\n          <View style={styles.actions}>"));
 
   it("a reported comment: its words and who wrote them, and whether it is removed already", () => {
     // Where the build has the Editorial layout's names, the room before a name that begins the line (tests/editorial-name-room.test.ts).
