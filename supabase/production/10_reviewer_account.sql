@@ -58,6 +58,28 @@ begin
   -- this never puts a published code back.
   insert into public.invite_links (owner_id, slug) values (v_id, public.random_invite_slug())
     on conflict (owner_id) do nothing;
+
+  -- From 0045 the house accounts are shown only to their followers, the
+  -- admins and the accounts in private.house_viewers: this one.
+  if to_regclass('private.house_viewers') is not null then execute 'insert into private.house_viewers (user_id) values ($1) on conflict (user_id) do nothing' using v_id; end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- the house accounts it sees (0045): for the account as it already is
+-- ---------------------------------------------------------------------------
+-- The block above raises when the account exists. Run this block on its
+-- own to put an existing review account back among the house viewers (it
+-- does nothing before 0045, or when there is no such account; safe to run
+-- again).
+do $$
+declare
+  v_id uuid;
+begin
+  select id into v_id from auth.users where email = 'appreview@vintagesocial.app';
+  if v_id is null then
+    return;
+  end if;
+  if to_regclass('private.house_viewers') is not null then execute 'insert into private.house_viewers (user_id) values ($1) on conflict (user_id) do nothing' using v_id; end if;
 end $$;
 
 -- ---------------------------------------------------------------------------

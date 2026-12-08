@@ -119,9 +119,13 @@ with checks as (
   --    the five restrictive ones 0039 adds, and the three restrictive
   --    ones 0040 adds (no comment or like across a block, and the push
   --    hook kept from the API), and the restrictive one 0042 adds (a like
-  --    read by its member and the photograph's author): 86.
+  --    read by its member and the photograph's author): 86. Release
+  --    1.2's nine (0045's seven and 0046's two, eight of them restrictive)
+  --    are left out of this row and of row 6: script 17
+  --    (17_release_1_2_verify.sql) checks them, and the totals with them.
   select 4, 'policies on public', count(*)::text, '86'
   from pg_policies where schemaname = 'public'
+    and policyname not in ('posts: house accounts to their followers','comments: house accounts to their followers','follows: house accounts to their followers','follows: no house account you cannot see','era_edits: house accounts to their followers','post_tags: house accounts to their followers','profiles: house accounts to their followers','removal_requests: admins read','reports: removals only from the form')
   union all
   select 5, 'policies on storage.objects (VINTAGE''s own)', count(*)::text, '8'
   from pg_policies
@@ -130,6 +134,7 @@ with checks as (
   union all
   select 6, 'restrictive policies (blocking, 0028, 0033, 0038, 0039, 0040, 0042)', count(*)::text, '28'
   from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE'
+    and policyname not in ('posts: house accounts to their followers','comments: house accounts to their followers','follows: house accounts to their followers','follows: no house account you cannot see','era_edits: house accounts to their followers','post_tags: house accounts to their followers','profiles: house accounts to their followers','removal_requests: admins read','reports: removals only from the form')
   union all
   -- 4. 0023's three helpers: in the schema private, which the API does not
   --    publish, run as their owner, members only.

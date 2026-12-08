@@ -437,7 +437,17 @@ insert into tests.results (name, expected, actual) values
          ('comments', 'comments: none across a block'),
          ('likes', 'likes: none across a block'),
          ('app_settings', 'app_settings: the push hook is the database''s'),
-         ('likes', 'likes: the liker''s and the author''s')))),
+         ('likes', 'likes: the liker''s and the author''s'),
+         -- Release 1.2: 0045's seven and 0046's two (supabase/production/17_release_1_2_verify.sql checks them).
+         ('posts', 'posts: house accounts to their followers'),
+         ('comments', 'comments: house accounts to their followers'),
+         ('follows', 'follows: house accounts to their followers'),
+         ('follows', 'follows: no house account you cannot see'),
+         ('era_edits', 'era_edits: house accounts to their followers'),
+         ('post_tags', 'post_tags: house accounts to their followers'),
+         ('profiles', 'profiles: house accounts to their followers'),
+         ('removal_requests', 'removal_requests: admins read'),
+         ('reports', 'reports: removals only from the form')))),
   ('every index that was there before 0023 is there, unchanged', '0',
    (select count(*)::text from before_0023.indexes b
      where not exists (select 1 from pg_indexes i
@@ -484,6 +494,11 @@ insert into tests.results (name, expected, actual) values
              where n.nspname = 'public' and p.prosecdef
                and p.oid::regprocedure::text not in (select signature from before_0023.functions)
                and p.oid::regprocedure::text not in ('claim_push_token(text,text,text)')
+               -- and release 1.2's four, each for its caller on purpose: the website's removal
+               -- form (0046, anon, with the website's key), a member's word on age (0048), a
+               -- member's day (0049) and the admins' counts (0049, admins only).
+               and p.oid::regprocedure::text not in ('file_removal_request(text,text,text,text,text,text,text,text,text,text,boolean,boolean,text,text,boolean)',
+                                                     'attest_adult(text)', 'note_presence()', 'admin_growth()')
                and (has_function_privilege('authenticated', p.oid, 'execute')
                     or has_function_privilege('anon', p.oid, 'execute'))), '<none>')),
   ('its three helpers live in private, run as their owner, members only', '3',

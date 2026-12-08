@@ -20,6 +20,8 @@ directory should ever be edited to contain one.
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | EAS env + local `.env` | It ships in the app bundle, so it is public **by design** — but RLS is the only thing standing behind it, so still don't paste it around |
 | `service_role` key | Supabase dashboard only | **No. Never.** It bypasses RLS entirely |
 | `SHARE_MEDIA_KEY` | Vercel env (server-only) + its SHA-256 in `app_settings` | **No.** It lets the share-page server learn file paths for live share links, and nothing else. Set with `11_share_media_key.sql` |
+| `REMOVAL_REQUEST_KEY` | Vercel env (server-only) + its SHA-256 in `app_settings` | **No.** It lets the website's removal form file a request (migration 0046), and nothing else. Set with `16_removal_request_key.sql` |
+| `REMOVAL_CLIENT_SECRET` | Vercel env (server-only) | **No.** The website uses it to make the connection code a removal request carries; the database never sees it |
 | Database password | Supabase dashboard only | **No. Never.** |
 | The push hook's secret | `app_settings.push_hook`, made there by migration 0040 | **No.** It is how the `push` function (version 3) knows a call is the database's. Nobody makes or copies it; the API gives it to nobody, admins included; only the project's owner sees it, in the dashboard |
 
@@ -78,6 +80,34 @@ NEXT MEMBER NUMBER WILL BE    1    1 expected
 
 If that says anything other than `1`, a number has already been issued.
 Do not create the founder's account until it says `1`.
+
+---
+
+## Release 1.2 (migrations 0044-0049)
+
+Release 1.2's scripts run in the order of step 4 of `APP_STORE_LAUNCH.md`,
+which carries every migration's rollback too:
+
+- `15_house_reach_check.sql`, before 0045: read-only, one table. Every
+  row must read ok. It counts what a house account left on a member's
+  side (likes, comments, follows, notices, tags, conversations), which
+  0045's policies do not hide; each must be 0.
+- `16_removal_request_key.sql`, after 0046: stores the SHA-256 of the
+  website's `REMOVAL_REQUEST_KEY`, as `11_share_media_key.sql` does for
+  the share key. Until it is run, the removal form offers the support
+  address instead.
+- `17_release_1_2_verify.sql`, after 0044-0049 and 16: read-only, one
+  table of 26 rows. Every `ok` must read true. Verify script 12 still
+  checks 0023-0042 in its 70 rows.
+- `18_hold_already_removed.sql` runs only if the owner decides: it moves
+  the files of photographs removed before 0047 into the private bucket
+  `held`, as 0047 does for every removal from then on. Run it with push
+  function version 5 deployed; it is safe to run again, and doubles as a
+  retry for a hold that failed.
+
+`10_reviewer_account.sql` also puts the App Review account among the
+house viewers (0045), who see every house account; its last block does
+that alone for the account as it already is.
 
 ---
 

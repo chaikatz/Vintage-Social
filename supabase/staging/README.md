@@ -128,11 +128,16 @@ The three that matter:
 ## What to look at on the phone
 
 - **Explore** — several screens of photographs, from members you do not
-  follow. This is the surface the seed exists for.
+  follow. This is the surface the seed exists for. From migration 0045 it
+  is full only for an admin (you, after the bootstrap) or a member who
+  follows house accounts: the house accounts are shown only to their
+  followers, so a new member's Explore holds only other members'
+  photographs. To see what a new member sees, sign in as one.
 - **Feed** — empty at first, and that is correct: a new member follows
   nobody. Follow a few accounts from Explore or Search and it fills, newest
   first.
-- **Search** — 150 names and cities.
+- **Search** — 150 names and cities, for an admin; a new member finds only
+  members (0045).
 - **A profile** — a grid of six or so, a bio, a city, follower counts that
   are real because the triggers counted them.
 - **Likes and comments** — already on the photographs, so the counts and the

@@ -34,7 +34,10 @@ begin
 
   -- Feed: your own posts plus the accounts you follow. A brand new member
   -- follows nobody, so an empty feed here is correct, not a fault — Explore
-  -- is the surface that should be full.
+  -- is the surface that should be full, and from 0045 it is full only for
+  -- an admin (as the member read here is, after 01_bootstrap_founder.sql)
+  -- or a member who follows house accounts: the house accounts are shown
+  -- only to their followers, and a new member sees none of them.
   select count(*) into v_feed from public.posts
    where author_id = v_me or author_id in (
      select followee_id from public.follows where follower_id = v_me and status = 'accepted');

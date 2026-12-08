@@ -440,6 +440,22 @@ insert into tests.results (name, expected, actual) values
   ('nor write a block directly, or move one: Block and Unblock are functions', 'NO PRIVILEGE,NO PRIVILEGE',
    tests.w_as(:'ana', format('insert into public.blocks (blocker_id, blocked_id) values (%L, %L)', :'ana', :'ben')) || ',' ||
    tests.w_as(:'ana', format('update public.blocks set blocked_id = %L where blocker_id = %L', :'cara', :'ana')));
+-- Release 1.2's tables (0046-0049) are written only through functions, as
+-- their owner: nothing for members, nothing for visitors.
+insert into tests.results (name, expected, actual) values
+  ('nor a removal request, a connection code, a held file, an age confirmation or an opening day',
+   'NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE',
+   tests.w_as(:'ana', 'insert into public.removal_requests (kind, email, name, acting_for, locations, description, good_faith, signature, statement_version, dedupe_key) values (''other'', ''a@b.co'', ''Ana'', ''self'', ''x'', ''twenty characters or more'', true, ''Ana'', ''1'', ''k'')') || ',' ||
+   tests.w_as(:'ana', 'insert into public.removal_request_throttle (client_hash) values (''x'')') || ',' ||
+   tests.w_as(:'ana', format('insert into public.held_files (post_id, author_id, media_type) values (%L, %L, ''photo'')', :'p1', :'ana')) || ',' ||
+   tests.w_as(:'ana', format('insert into public.age_attestations (user_id, via) values (%L, ''apply'')', :'ana')) || ',' ||
+   tests.w_as(:'ana', format('insert into public.member_days (user_id, day) values (%L, current_date)', :'ana'))),
+  ('and a signed-out visitor writes none of them either', 'NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE',
+   tests.w_as(null, 'insert into public.removal_requests (kind, email, name, acting_for, locations, description, good_faith, signature, statement_version, dedupe_key) values (''other'', ''a@b.co'', ''Ana'', ''self'', ''x'', ''twenty characters or more'', true, ''Ana'', ''1'', ''k'')') || ',' ||
+   tests.w_as(null, 'insert into public.removal_request_throttle (client_hash) values (''x'')') || ',' ||
+   tests.w_as(null, format('insert into public.held_files (post_id, author_id, media_type) values (%L, %L, ''photo'')', :'p1', :'ana')) || ',' ||
+   tests.w_as(null, format('insert into public.age_attestations (user_id, via) values (%L, ''apply'')', :'ana')) || ',' ||
+   tests.w_as(null, format('insert into public.member_days (user_id, day) values (%L, current_date)', :'ana')));
 insert into tests.results (name, expected, actual) values
   ('Ana blocks Ben and unblocks him (block_member, unblock_member, as before)', '-,-',
    tests.w_val(:'ana', format('select public.block_member(%L)::text', :'ben')) || ',' ||
