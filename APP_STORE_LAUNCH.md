@@ -140,7 +140,7 @@ opens, so Where's hint can say the photograph records it; nothing is sent
 until Where is opened. Only the place a member chooses is kept. Before
 1.1 is submitted:
 
-- Put the new Privacy Policy live (step 3). It is dated December 4, 2026
+- Put the new Privacy Policy live (step 3). It is dated December 8, 2026
   and has a Places paragraph. Apple reads it at review, so it must be
   live before you submit. Deploy it only after 1.0 (build 62) has passed
   review: until then a reviewer of build 62 could read about “Use my
@@ -433,7 +433,7 @@ npx vercel --prod
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated December 4, 2026",
+- `https://vintagesocial.app/privacy` → "Last updated December 8, 2026",
   it says "Memory Room", not "Darkroom", and it names "Delete my account"
   for an application that is waiting.
 - `https://vintagesocial.app/terms` → "no tolerance for objectionable
@@ -960,7 +960,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 1. Delete the app, install from TestFlight, open. The landing page shows
    the V and three ways in, and Privacy · Terms at the foot. No flash of
    the wrong colour, in Light and in Dark.
-2. Privacy, then Terms: both open, dated December 4, 2026, and come back.
+2. Privacy, then Terms: both open, dated December 8, 2026, and come back (build 64 shows December 4, 2026: its copy was bundled before the website added the providers' sentence on 8 December).
 
 **Joining**
 3. Apply for membership with a throwaway email. It lands on Application

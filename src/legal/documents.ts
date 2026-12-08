@@ -18,7 +18,7 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
   terms: "Terms of Use",
 };
 
-export const LEGAL_UPDATED = "December 4, 2026";
+export const LEGAL_UPDATED = "December 8, 2026";
 
 export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for photographs. This policy says what we collect, why, and what you can do about it.
 
@@ -54,7 +54,7 @@ A link you make with Share outside VINTAGE shows that one photograph or film, wi
 
 ## Where it is kept
 
-Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages are hosted on Vercel.
+Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages are hosted on Vercel. These providers handle your data only to run VINTAGE for us, and only on terms that protect it as well as this policy does. The house accounts’ photographs are loaded from Wikimedia Commons, whose servers see your phone’s network address as any website would; nothing else is sent to Wikimedia.
 
 ## Your choices
 
