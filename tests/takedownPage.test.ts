@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import handler from "../api/takedown";
@@ -523,16 +524,40 @@ describe("when the database cannot be reached", () => {
   });
 });
 
+describe("the routes", () => {
+  it("serve /takedown from this function and /support from its page, ahead of the app's catch-all", () => {
+    const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as {
+      rewrites: Array<{ source: string; destination: string }>;
+    };
+    const at = (source: string) => config.rewrites.findIndex((r) => r.source === source);
+    expect(config.rewrites[at("/takedown")]).toEqual({ source: "/takedown", destination: "/api/takedown" });
+    expect(config.rewrites[at("/support")]).toEqual({ source: "/support", destination: "/support.html" });
+    const catchAll = at("/(.*)");
+    expect(catchAll).toBe(config.rewrites.length - 1);
+    expect(at("/takedown")).toBeLessThan(catchAll);
+    expect(at("/support")).toBeLessThan(catchAll);
+  });
+});
+
 describe("the keys", () => {
   it("never appear in any answer, its headers included", async () => {
-    // Every scenario above has run through `call`; run the ones that touch the keys once more here, then look.
+    // Every answer this file has seen is looked at below; these make sure each kind of answer is among them.
+    const before = answered.length;
     await call("GET");
+    await call("HEAD");
+    await call("PUT");
+    await post(intimate, { ...fromSite, origin: "https://evil.example" });
+    await post({ ...intimate, description: "x".repeat(17 * 1024) });
+    await post({ ...intimate, email: "nope" });
     await post(intimate);
+    await post(copyright);
     answer = { status: 401, json: { message: `bad key ${REMOVAL_KEY}` } };
     await post(intimate);
     answer = { status: 400, json: { message: "invalid:email" } };
     await post(intimate);
-    expect(answered.length).toBeGreaterThan(40);
+    answer = "throw";
+    await post(intimate);
+    expect(answered.slice(before).map((a) => a.status)).toEqual([200, 200, 405, 403, 413, 400, 200, 200, 503, 400, 503]);
     for (const { body, headers } of answered) {
       const all = body + JSON.stringify(headers);
       expect(all).not.toContain(REMOVAL_KEY);
