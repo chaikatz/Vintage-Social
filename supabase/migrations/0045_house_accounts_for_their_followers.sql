@@ -26,12 +26,15 @@
 --   profiles                      SELECT: not a hidden house account
 -- The hidden accounts are read once a statement, through
 -- private.house_hidden_from_me() (an InitPlan, as 0023's block lists are).
--- profiles asks private.house_hidden(id) of each row instead: a subquery
+-- profiles asks private.house_hidden(id) row by row instead: a subquery
 -- in a profiles read policy makes the update policy 0023 replaced fail
 -- with 42P17 (infinite recursion) in supabase/tests/08_policy_rewrite.sql's
 -- run before 0023, and the per-row form keeps the house account a member
 -- has blocked readable to them, so Settings, Blocked members, can unblock
--- it (src/api/blocks.ts). Its photographs stay hidden by the block
+-- it (src/api/blocks.ts). It asks only of a house account's row: a
+-- member's row passes on its own is_house, without the call (asked of
+-- every row, a search of every name on a club of 1,000 members took 90 ms
+-- rather than 2). Its photographs stay hidden by the block
 -- policies. Never ship the profiles policy without the posts one: posts'
 -- "members read live" decides privacy through a read of profiles under
 -- the caller's row-level security (0023), and a private house account's
@@ -148,5 +151,5 @@ create policy "post_tags: house accounts to their followers" on public.post_tags
 drop policy if exists "profiles: house accounts to their followers" on public.profiles;
 create policy "profiles: house accounts to their followers" on public.profiles
   as restrictive for select using (
-    not private.house_hidden(id)
+    not is_house or not private.house_hidden(id)
   );
