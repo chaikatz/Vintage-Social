@@ -1,6 +1,6 @@
 // VINTAGE · push
 //
-// One function, four doors:
+// One function, seven doors:
 //   { kind: "activity", id }  a new Activity row — like, comment, follow,
 //                             follow request, tag, message, admin note
 //   { kind: "post", id }      a new photograph — tell the people who follow
@@ -8,6 +8,18 @@
 //   { kind: "report", id }    a report filed — tell the admins (0032)
 //   { kind: "memories" }      once a day: one of a member's own photographs
 //                             from this day in another year
+//   { kind: "hold", id }      a photograph removed — move its files out of
+//                             the public buckets into the private one,
+//                             held (0047)
+//   { kind: "release" }       the owner's step: delete the held files kept
+//                             past their time and not preserved
+//   { kind: "unhold", id }    a removed photograph restored — move its
+//                             files back where they were
+//
+// Version 5 (release 1.2). The way back is version 4, the repository's
+// push function at 08077c1, deployed the same way (--no-verify-jwt), and
+// only after 0047's trigger is dropped (its header says how): version 4
+// answers "Unknown kind" to a hold, and the files would stay public.
 //
 // Called by database triggers (pg_net) with the push hook's secret in
 // x-push-secret (push_event, 0040), so the function knows the call is the
@@ -58,13 +70,16 @@ import {
   eachChunk,
   eachPageByKey,
   goneTokens,
+  holdPlan,
   HookSecret,
   IDS_PER_READ,
+  invitationNote,
   memoryDays,
   pickMemories,
   PUSH_SECRET_HEADER,
   sendToExpo,
   withDeadline,
+  type HeldRow,
   type KeptTicket,
   type MemoryPost,
   type Message,
@@ -84,7 +99,7 @@ const TICKETS_PER_WRITE = 500;
 /** How long one database request may take before it is given up on. */
 const DB_TIMEOUT_MS = 10_000;
 
-type Kind = "activity" | "post" | "report" | "memories";
+type Kind = "activity" | "post" | "report" | "memories" | "hold" | "release" | "unhold";
 
 interface Prefs {
   likes: boolean;
@@ -162,6 +177,12 @@ Deno.serve(async (req) => {
         return json(await handleReport(String(payload.id ?? "")));
       case "memories":
         return json(await handleMemories());
+      case "hold":
+        return json(await handleHold(String(payload.id ?? "")));
+      case "release":
+        return json(await handleRelease());
+      case "unhold":
+        return json(await handleUnhold(String(payload.id ?? "")));
       default:
         return new Response("Unknown kind", { status: 400 });
     }
@@ -304,14 +325,20 @@ async function handleActivity(id: string): Promise<unknown> {
       body = `${who} sent you a message.`;
       data.route = "/messages";
       break;
-    case "moderation":
+    case "moderation": {
       // Membership notes are worth hearing; nothing else from admins is pushed.
       if (!/^Welcome to VINTAGE|invitation/i.test(String(claimed.message ?? ""))) {
         return { sent: 0, reason: "admin note" };
       }
       body = String(claimed.message);
-      data.route = "/(tabs)/activity";
+      // An inviter's note names the new member (0044): it opens their page,
+      // or Requests when they asked to follow a private inviter.
+      const joined = invitationNote(body, who);
+      if (joined === "member") data.username = who!;      // the phone opens /user/<name> (src/utils/pushRoute.ts:17-18)
+      else if (joined === "request") data.route = "/requests";
+      else data.route = "/(tabs)/activity";
       break;
+    }
     default:
       return { sent: 0, reason: "unknown type" };
   }
@@ -575,4 +602,121 @@ async function send(messages: Message[]): Promise<{ sent: number; failed: number
     await admin.from("push_tickets").insert(tickets.slice(i, i + TICKETS_PER_WRITE));
   }
   return { sent, failed };
+}
+
+// ---------------------------------------------------------------------------
+// held files (0047): a removed photograph's files, out of the public buckets
+// ---------------------------------------------------------------------------
+//
+// The files move inside storage, server side (storage-js's move with a
+// destinationBucket): nothing is downloaded. A file already gone, or
+// already moved by an earlier call, answers "not found", which for one
+// file is not an error. Logs say ids and counts, never a path or a key.
+
+/** The most held records one release lets go. */
+const RELEASE_A_RUN = 100;
+
+/** A storage answer that the file is not there: gone already, or moved already. */
+function notFound(error: unknown): boolean {
+  const e = (error ?? {}) as { statusCode?: unknown; status?: unknown; message?: unknown };
+  return String(e.statusCode ?? e.status ?? "") === "404" || /not found/i.test(String(e.message ?? ""));
+}
+
+/**
+ * A photograph removed (0047's trigger, or 18_hold_already_removed.sql):
+ * its own files move from media and thumbnails into held, then its record
+ * says when. Only while it is still removed and not held yet. A move that
+ * fails leaves the record as it was, so the hold can be asked again.
+ */
+async function handleHold(postId: string): Promise<unknown> {
+  if (!postId) return { held: 0, reason: "no id" };
+  const { data: row } = await admin
+    .from("held_files")
+    .select("post_id, author_id, media_path, thumb_path")
+    .eq("post_id", postId)
+    .is("held_at", null)
+    .maybeSingle();
+  if (!row) return { held: 0, reason: "already held or unknown" };
+  const { data: post } = await admin.from("posts").select("id, removed_at").eq("id", postId).maybeSingle();
+  if (!post?.removed_at) return { held: 0, reason: "not removed" };
+
+  let moved = 0;
+  for (const step of holdPlan(row as HeldRow)) {
+    const { error } = await admin.storage.from(step.bucket).move(step.from, step.to, { destinationBucket: "held" });
+    if (error && !notFound(error)) {
+      console.error(`hold ${postId}: a file could not be moved, and the hold can be asked again`);
+      return { held: moved, reason: "move failed" };
+    }
+    if (!error) moved += 1;
+  }
+  await admin.from("held_files").update({ held_at: new Date().toISOString() }).eq("post_id", postId).is("held_at", null);
+  console.log(`hold ${postId}: ${moved} files held`);
+  return { held: moved };
+}
+
+/**
+ * The owner's step (select public.push_event('release', null);): the held
+ * files kept past their time and not marked to be preserved are deleted,
+ * up to RELEASE_A_RUN records a call, and their records say when.
+ */
+async function handleRelease(): Promise<unknown> {
+  const now = new Date().toISOString();
+  const { data: rows, error } = await admin
+    .from("held_files")
+    .select("post_id, author_id, media_path, thumb_path")
+    .not("held_at", "is", null)
+    .is("released_at", null)
+    .eq("preserve", false)
+    .lt("keep_until", now)
+    .order("keep_until", { ascending: true })
+    .limit(RELEASE_A_RUN);
+  if (error || !rows || rows.length === 0) return { released: 0 };
+
+  const paths = rows.flatMap((r) => holdPlan(r as HeldRow).map((step) => step.to));
+  if (paths.length > 0) {
+    const { error: removeError } = await admin.storage.from("held").remove(paths);
+    if (removeError) {
+      console.error(`release: ${rows.length} held records could not be let go, and nothing was changed`);
+      return { released: 0, reason: "remove failed" };
+    }
+  }
+  await admin
+    .from("held_files")
+    .update({ released_at: now })
+    .in("post_id", rows.map((r) => r.post_id as string));
+  console.log(`release: ${rows.length} held records let go`);
+  return { released: rows.length };
+}
+
+/**
+ * A removed photograph restored (its removed_at cleared by the owner, as
+ * after a counter-notice): its files move back from held to where they
+ * were, and its record goes, so a later removal holds them afresh. Only
+ * while the photograph is there and live, and its files not released. A
+ * hold that stopped part way is moved back as far as it went.
+ */
+async function handleUnhold(postId: string): Promise<unknown> {
+  if (!postId) return { unheld: 0, reason: "no id" };
+  const { data: post } = await admin.from("posts").select("id, removed_at").eq("id", postId).maybeSingle();
+  if (!post || post.removed_at) return { unheld: 0, reason: "not restored" };
+  const { data: row } = await admin
+    .from("held_files")
+    .select("post_id, author_id, media_path, thumb_path")
+    .eq("post_id", postId)
+    .is("released_at", null)
+    .maybeSingle();
+  if (!row) return { unheld: 0, reason: "not held" };
+
+  let moved = 0;
+  for (const step of holdPlan(row as HeldRow)) {
+    const { error } = await admin.storage.from("held").move(step.to, step.from, { destinationBucket: step.bucket });
+    if (error && !notFound(error)) {
+      console.error(`unhold ${postId}: a file could not be moved back, and the unhold can be asked again`);
+      return { unheld: moved, reason: "move failed" };
+    }
+    if (!error) moved += 1;
+  }
+  await admin.from("held_files").delete().eq("post_id", postId);
+  console.log(`unhold ${postId}: ${moved} files back`);
+  return { unheld: moved };
 }

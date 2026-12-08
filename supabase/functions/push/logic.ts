@@ -503,3 +503,67 @@ export class HookSecret {
     return note;
   }
 }
+
+// ---------------------------------------------------------------------------
+// the inviter's note (0044)
+// ---------------------------------------------------------------------------
+
+/**
+ * What an inviter's note is, from its words and the name of the member it
+ * is from (`who`, the actor's username; null for a note with no actor):
+ *   "member"   "<name> joined VINTAGE on your invitation." or "… You
+ *              follow each other now.": it opens the new member's page
+ *   "request"  "<name> joined VINTAGE on your invitation and asked to
+ *              follow you.": it opens Requests, where the inviter answers
+ *   null       anything else: the welcome, "Someone joined VINTAGE on your
+ *              invitation." (across a block, with no actor), an admin's
+ *              note, or a note that names someone else.
+ */
+export function invitationNote(body: string, who: string | null): "member" | "request" | null {
+  if (!who || who === "Someone") return null;
+  if (!body.startsWith(who + " ")) return null;
+  if (!body.includes(" joined VINTAGE on your invitation")) return null;
+  return body.endsWith("and asked to follow you.") ? "request" : "member";
+}
+
+// ---------------------------------------------------------------------------
+// held files (0047)
+// ---------------------------------------------------------------------------
+
+/** A removed photograph's record in held_files, as the function reads it. */
+export interface HeldRow {
+  post_id: string;
+  author_id: string;
+  media_path: string | null;
+  thumb_path: string | null;
+}
+
+/** One file to move: from its public bucket's path to the private bucket held, and back. */
+export interface HoldMove {
+  bucket: "media" | "thumbnails";
+  from: string;
+  to: string;
+}
+
+/**
+ * The files of a removed photograph to move into the private bucket held:
+ * each of its photograph (media) and thumbnail (thumbnails) that is a file
+ * of its author's, in their own folder, as the app judges a path its own
+ * (src/api/posts.ts, src/utils/storagePath.ts): never an address (the
+ * house seed's https: photographs, a file: placeholder), never another
+ * member's folder, never a path that climbs out of one. In held it is
+ * kept under the photograph's id, by bucket: <post id>/<bucket>/<name>.
+ */
+export function holdPlan(row: HeldRow): HoldMove[] {
+  const out: HoldMove[] = [];
+  const add = (bucket: HoldMove["bucket"], path: string | null) => {
+    if (!path || /^[a-z]+:/i.test(path)) return;
+    const segments = path.split("/");
+    if (segments.length < 2 || segments[0] === "" || segments[0] !== row.author_id) return;
+    if (segments.some((s) => s === "" || s === "." || s === "..")) return;
+    out.push({ bucket, from: path, to: `${row.post_id}/${bucket}/${segments[segments.length - 1]}` });
+  };
+  add("media", row.media_path);
+  add("thumbnails", row.thumb_path);
+  return out;
+}
