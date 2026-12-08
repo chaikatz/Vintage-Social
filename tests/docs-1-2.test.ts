@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LEGAL_UPDATED, PRIVACY_POLICY, TERMS_OF_USE } from "@/legal/documents";
@@ -448,9 +448,41 @@ describe("the 1.2 documents, held to the merged code", () => {
   it("say a removed photograph's file is deleted by itself, and what its record keeps after, as 0047 and version 5 do", () => {
     const removed = starting("A photograph the admins remove leaves the club at once");
     expect(removed).toContain("That deletion runs by itself every day.");
-    expect(removed).toContain("Once the file is deleted, the record of it keeps only whether it was a photograph or a film, and its dates, not who posted it or where it was kept.");
+    expect(removed).toContain("Once the file is deleted, our record of holding it keeps only whether it was a photograph or a film, and its dates.");
     expect(read("supabase/migrations/0047_removed_photographs_held_privately.sql")).toContain("select cron.schedule('vintage-held-release', '37 5 * * *',");
     expect(read("supabase/functions/push/index.ts")).toContain(".update({ released_at: now, author_id: null, media_path: null, thumb_path: null })");
+  });
+
+  it("say the release clears only its own record: the photograph's entry and the removal's record stay with the account, as 0030 and version 5 leave them", () => {
+    const removed = starting("A photograph the admins remove leaves the club at once");
+    // Only the held record is cleared, so the policy never says nothing anywhere keeps who posted it.
+    expect(removed).not.toMatch(/not who posted it|where it was kept/);
+    expect(removed).toContain(
+      "The photograph’s own entry (who posted it, its caption and place, and where its file was) and the admins’ note of the removal are kept with its member’s account, and deleted with it.",
+    );
+    // A removal only marks the photograph, and writes the admins' record of it with its author and its id.
+    const removal = read("supabase/migrations/0030_removed_once.sql");
+    expect(removal).toContain("update public.posts set removed_at = now(), removed_by = v_admin");
+    expect(removal).toContain("insert into public.moderation_actions (admin_id, target_profile_id, action, post_id, note)");
+    // No migration ever clears a photograph's author, path, caption or place.
+    const migrations = readdirSync(path.join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql"));
+    for (const file of migrations) {
+      expect(read(`supabase/migrations/${file}`), file).not.toMatch(
+        /update\s+public\.posts\s+set\s[^;]*\b(author_id|media_path|thumb_path|caption|location|place_id)\s*=/i,
+      );
+    }
+    // The release writes to held_files alone: nothing in it touches posts or moderation_actions but to read.
+    const push = read("supabase/functions/push/index.ts");
+    const release = push.slice(push.indexOf("async function handleRelease"), push.indexOf("async function handleUnhold"));
+    expect(release).toContain('.from("held_files")\n        .update({ released_at: now, author_id: null, media_path: null, thumb_path: null })');
+    expect(release.match(/\.update\(/g)).toHaveLength(1);
+    expect(release).not.toContain("moderation_actions");
+    expect(release).not.toMatch(/\.from\("posts"\)[^;]*\.(update|delete)\(/);
+    // Both go with the account: the photograph with its author, the admins' record with the member it is about.
+    const schema = read("supabase/migrations/0001_schema.sql");
+    expect(schema).toContain("author_id        uuid not null references public.profiles (id) on delete cascade,");
+    expect(schema).toContain("target_profile_id uuid not null references public.profiles (id) on delete cascade,");
+    expect(schema).toContain("id              uuid primary key references auth.users (id) on delete cascade,");
   });
 
   it("name every count the opening days feed, as admin_growth counts them", () => {

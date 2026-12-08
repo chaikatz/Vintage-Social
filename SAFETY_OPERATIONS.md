@@ -134,7 +134,17 @@ duties are different.
 request as an ordinary report card. Its headline reads "removal", and its
 details print the whole request (the reference, the deadline, who, where,
 what and the statements). When a link matched, it offers View and Remove
-content, and it always offers Dismiss. Remove content works as on 1.2.
+content, and it always offers Dismiss. Remove content removes the
+photograph as on 1.2, but on build 64 it also closes the request at once
+(it moves to Resolved, "Content removed"). On build 64, removing a
+photograph from any other card about it, such as a member's report, also
+closes with it every removal request about the same photograph on the
+pages already loaded. After either, open Resolved, find the request by
+its R- reference (its details give the person's email address), look for
+copies and reply (section 7) as for any other. A closed request has no
+buttons, on 1.2 either: remove a copy by reporting it yourself (its "…"
+menu → Report) and removing it from that report. Prefer handling removal
+requests from 1.2 (TestFlight or the App Store) once you have it.
 **Never Dismiss a valid request**: Dismiss closes it and removes nothing.
 Build 64 has no Due section and no countdown, so read the "Remove by"
 line in the details.
@@ -363,7 +373,11 @@ account's details section 3 saves.
   photograph's id, its kind and the dates (removed, held, kept until,
   released). Who posted it and where its files were are cleared, as the
   Privacy Policy says. **Confirm with counsel** how long that much may be
-  kept.
+  kept. The release changes nothing else: the photograph's own row in
+  `posts` (its author, caption, place and the path its file had) and the
+  `moderation_actions` row of its removal (a removal made in the SQL
+  Editor, as in section 3, writes none) stay, and go with the member's
+  account, as the Privacy Policy also says.
 - Once a month, in the SQL Editor, first list the preserved photographs
   whose year has passed:
 

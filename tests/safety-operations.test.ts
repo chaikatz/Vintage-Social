@@ -62,6 +62,37 @@ describe("SAFETY_OPERATIONS.md", () => {
     expect(validity).toContain("**Never Dismiss a valid request**");
   });
 
+  it("tells a build 64 admin that Remove content there closes a removal request, which 1.2 keeps open", () => {
+    const text = doc();
+    const build64 = flat(text.slice(text.indexOf("**For build 64 admins.**"), text.indexOf("\n## 3. ")));
+    // Build 64 (08077c1) resolves the card it removed from, and every other open one on the same photograph
+    // in the pages read (sameTarget, with no exception for a removal request), as "Content removed".
+    expect(build64).not.toContain("Remove content works as on 1.2");
+    expect(build64).toContain(
+      'Remove content removes the photograph as on 1.2, but on build 64 it also closes the request at once (it moves to Resolved, "Content removed").',
+    );
+    expect(build64).toContain(
+      "On build 64, removing a photograph from any other card about it, such as a member's report, also closes with it every removal request about the same photograph on the pages already loaded.",
+    );
+    expect(build64).toContain(
+      "After either, open Resolved, find the request by its R- reference (its details give the person's email address), look for copies and reply (section 7) as for any other.",
+    );
+    expect(build64).toContain("A closed request has no buttons, on 1.2 either: remove a copy by reporting it yourself");
+    expect(build64).toContain("Prefer handling removal requests from 1.2 (TestFlight or the App Store) once you have it.");
+    // 1.2 never closes a removal request with the others on its photograph.
+    const targets = readFileSync(path.join(root, "src/components/reportTargets.ts"), "utf8");
+    expect(targets).toContain('if (!target || !rows || report.target_type === "removal") return [];');
+    expect(targets).toContain('r.target_type !== "removal" && removalTarget(r) === target');
+    // What build 64 prints in the details: the reference, and the address to reply to.
+    const sql0046 = readFileSync(path.join(root, "supabase/migrations/0046_removal_requests_reach_the_admins.sql"), "utf8");
+    expect(sql0046).toContain("'Removal request ' || v_ref || ', from outside the club. '");
+    expect(sql0046).toContain("'From ' || v_name || ' ' || v_email || ', ' || v_who || '.'");
+    // A closed card has no buttons on 1.2, and an admin's own report is filed and left in sight.
+    expect(readFileSync(path.join(root, "src/components/admin/RemovalCard.tsx"), "utf8")).toContain("{open ? (");
+    expect(readFileSync(path.join(root, "app/admin/reports.tsx"), "utf8")).toContain('{tab === "open" ? (');
+    expect(readFileSync(path.join(root, "app/report.tsx"), "utf8")).toContain('const hidden = targetType === "post" && params.postId && !isAdmin ? params.postId : null;');
+  });
+
   it("gives the SQL for a legal hold, the monthly release and a restore", () => {
     const text = doc();
     expect(text).toContain("update public.held_files set preserve = true, keep_until = now() + interval '1 year' where post_id = '<id>';");
@@ -154,6 +185,17 @@ describe("SAFETY_OPERATIONS.md", () => {
     expect(readFileSync(path.join(root, "supabase/functions/push/index.ts"), "utf8")).toContain(
       ".update({ released_at: now, author_id: null, media_path: null, thumb_path: null })",
     );
+    // That record alone: the photograph's row and the record of its removal (0030 writes one, section 3's SQL
+    // none) stay until the account goes, as the Privacy Policy says.
+    expect(held).toContain(
+      "The release changes nothing else: the photograph's own row in `posts` (its author, caption, place and the path its file had) and the `moderation_actions` row of its removal (a removal made in the SQL Editor, as in section 3, writes none) stay, and go with the member's account, as the Privacy Policy also says.",
+    );
+    expect(read0030()).toContain("insert into public.moderation_actions (admin_id, target_profile_id, action, post_id, note)");
+    // Section 3's removal is a plain update of posts, and the only trigger on a removal (0047's) holds files.
+    const sql0047 = readFileSync(path.join(root, "supabase/migrations/0047_removed_photographs_held_privately.sql"), "utf8");
+    expect(sql0047).toContain("create trigger posts_removed_files_held after update of removed_at on public.posts");
+    expect(sql0047).not.toContain("insert into public.moderation_actions");
+    expect(PRIVACY_POLICY).toContain("and the admins’ note of the removal are kept with its member’s account, and deleted with it.");
     // The old public address is checked, on production's plan, never assumed.
     expect(held).toContain("`cf-cache-status: HIT`");
     expect(held).toContain("must answer 400 or 404, never 200 or HIT");

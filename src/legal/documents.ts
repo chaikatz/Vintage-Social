@@ -66,7 +66,7 @@ VINTAGE is members-only. Your profile and photographs are visible to approved me
 
 A link you make with Share outside VINTAGE shows that one photograph or film, with its place, its date and your username, to anyone who has the link, even if your account is private. It works until you turn the link off or delete the photograph.
 
-A photograph the admins remove leaves the club at once, and its file is moved where no member can reach it. It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account. That deletion runs by itself every day. Once the file is deleted, the record of it keeps only whether it was a photograph or a film, and its dates, not who posted it or where it was kept.
+A photograph the admins remove leaves the club at once, and its file is moved where no member can reach it. It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account. That deletion runs by itself every day. Once the file is deleted, our record of holding it keeps only whether it was a photograph or a film, and its dates. The photograph’s own entry (who posted it, its caption and place, and where its file was) and the admins’ note of the removal are kept with its member’s account, and deleted with it.
 
 If you answer a copyright notice with a counter-notice, we send it, with your name, address and phone number, to the person who sent the notice.
 
