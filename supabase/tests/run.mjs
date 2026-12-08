@@ -330,6 +330,89 @@ try {
       }
     }
   }
+  // Release 1.2 (0044-0049): each migration's own test, over the house
+  // seed (24_house_0045.sql asks of the seeded accounts); then the website
+  // key stored as 16_removal_request_key.sql stores it, with a test key in
+  // place of the owner's; then script 17, which must run clean in 26 rows,
+  // every one ok; then the house reach check the owner runs before 0045
+  // (15), which must run clean in its 16 rows (here, after 0045, its ok
+  // column is not asked for).
+  const releaseKey = join(here, "..", "production", "16_removal_request_key.sql");
+  const releaseVerify = join(here, "..", "production", "17_release_1_2_verify.sql");
+  const houseReach = join(here, "..", "production", "15_house_reach_check.sql");
+  const testKeyFile = join(dir, "16_removal_request_key_test.sql");
+  if (existsSync(releaseKey)) {
+    writeFileSync(testKeyFile, readFileSync(releaseKey, "utf8").replace("'PASTE_KEY_HERE'", "'test-removal-request-key'"));
+    if (runAs) execFileSync("chown", [runAs, testKeyFile]);
+  }
+  if (res.status === 0 && process.exitCode !== 1) {
+    console.log("");
+    for (const file of [
+      "23_invitations_0044.sql",
+      "24_house_0045.sql",
+      "25_removal_0046.sql",
+      "26_held_0047.sql",
+      "27_age_0048.sql",
+      "28_presence_growth_0049.sql",
+    ]) {
+      if (process.exitCode === 1) break;
+      if (!existsSync(join(here, file))) continue;
+      process.stdout.write(`· supabase/tests/${file} … `);
+      const started = Date.now();
+      const r = psql(["-U", "vintage_owner", "-f", join(here, file)], { allowFail: true });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+        const note = (r.stderr ?? "").split("\n").find((l) => l.includes("checks passed"));
+        if (note) console.log(note.replace(/^NOTICE:\s*/, "✓ "));
+      }
+    }
+    if (existsSync(releaseKey) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/16_removal_request_key.sql (a test key) … ");
+      const r = psql(["-U", "vintage_owner", "-q", "-f", testKeyFile], { allowFail: true, stdio: ["ignore", "ignore", "pipe"] });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log("ok");
+      }
+    }
+    if (existsSync(releaseVerify) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/17_release_1_2_verify.sql … ");
+      const r = psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", releaseVerify], { allowFail: true });
+      const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
+      const failing = rows.filter((l) => !l.endsWith("|t"));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      if (r.status !== 0 || rows.length !== 26 || failing.length > 0 || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${rows.length} checks in one table, every one ok, no error)`);
+      }
+    }
+    if (existsSync(houseReach) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/15_house_reach_check.sql … ");
+      const r = psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", houseReach], { allowFail: true });
+      const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      if (r.status !== 0 || rows.length !== 16 || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${rows.length} rows, no error)`);
+      }
+    }
+  }
+
   // The staging runbook is SQL a person pastes by hand into the Supabase
   // editor. Run it here too, so a typo in it is found by `npm run test:rls`
   // rather than by someone at a keyboard at midnight.
@@ -435,6 +518,35 @@ try {
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
       if (r.status !== 0 || rows.length !== 70 || failing.length > 0 || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${rows.length} checks, every one ok)`);
+      }
+    }
+    // Release 1.2's script 17 here too: this database applied every
+    // migration as well, 0044-0049 among them, with the website key as 16
+    // stores it.
+    if (ok && existsSync(releaseKey) && process.exitCode !== 1) {
+      process.stdout.write(`· ${alone}: supabase/production/16_removal_request_key.sql (a test key) … `);
+      const r = psqlOn(alone, ["-U", "vintage_owner", "-q", "-f", testKeyFile], { allowFail: true, stdio: ["ignore", "ignore", "pipe"] });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log("ok");
+      }
+    }
+    if (ok && existsSync(releaseVerify) && process.exitCode !== 1) {
+      process.stdout.write(`· ${alone}: supabase/production/17_release_1_2_verify.sql … `);
+      const r = psqlOn(alone, ["-U", "vintage_owner", "-A", "-F", "|", "-f", releaseVerify], { allowFail: true });
+      const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
+      const failing = rows.filter((l) => !l.endsWith("|t"));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      if (r.status !== 0 || rows.length !== 26 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");

@@ -1,0 +1,40 @@
+-- VINTAGE · production · how far the house accounts reach members (release 1.2)
+--
+-- Run before 0045; every row must read ok. 0045 shows the house accounts
+-- only to the members who follow them (and to the admins and the App
+-- Review account). Its policies hide the house accounts' own profiles,
+-- photographs, comments, follows, era names and tags; they do not reach
+-- what a house account left on a member's side: a like or comment on a
+-- member's photograph, a follow of a member, a notice, a tag, a
+-- conversation. Each of those rows must read 0 before 0045 is applied,
+-- or the members concerned would be left with traces of an account they
+-- can no longer see. Rows marked info are for the record: what 0045
+-- changes for members who follow house accounts, link to their
+-- photographs, block them, or report them, and how Explore changes.
+--
+-- Read-only, one SELECT: paste it into the SQL editor and run it. Row 16
+-- asks that the App Review account has at least two invitations left, for
+-- App Review to test joining.
+
+with house as (select id, is_private from public.profiles where is_house),
+members as (select id from public.profiles where not is_house),
+review as (select id, invite_quota from public.profiles where username = 'app_review' and not is_house),
+checks as (
+  select 1 as n, 'house accounts' as what, (select count(*) from house)::text as found, 'info' as expected
+  union all select 2, 'of them private', (select count(*) from house where is_private)::text, 'info'
+  union all select 3, 'likes by house accounts on members'' photographs', (select count(*) from public.likes l join public.posts p on p.id = l.post_id where l.user_id in (select id from house) and p.author_id in (select id from members))::text, '0'
+  union all select 4, 'comments by house accounts on members'' photographs', (select count(*) from public.comments c join public.posts p on p.id = c.post_id where c.author_id in (select id from house) and p.author_id in (select id from members))::text, '0'
+  union all select 5, 'house accounts following members, any status', (select count(*) from public.follows f where f.follower_id in (select id from house) and f.followee_id in (select id from members))::text, '0'
+  union all select 6, 'members'' requests waiting on house accounts', (select count(*) from public.follows f where f.follower_id in (select id from members) and f.followee_id in (select id from house) and f.status = 'pending')::text, '0'
+  union all select 7, 'notices to members whose actor is a house account', (select count(*) from public.activity a where a.recipient_id in (select id from members) and a.actor_id in (select id from house))::text, '0'
+  union all select 8, 'tags joining a house account and a member', (select count(*) from public.post_tags t join public.posts p on p.id = t.post_id where (t.user_id in (select id from house) or t.tagged_by in (select id from house) or p.author_id in (select id from house)) and (t.user_id in (select id from members) or t.tagged_by in (select id from members) or p.author_id in (select id from members)))::text, '0'
+  union all select 9, 'conversations between a house account and a member', (select count(*) from public.conversations c where (c.user_a in (select id from house) and c.user_b in (select id from members)) or (c.user_b in (select id from house) and c.user_a in (select id from members)))::text, '0'
+  union all select 10, 'members other than app_review following house accounts (they keep seeing them)', (select count(*) from public.follows f where f.status = 'accepted' and f.followee_id in (select id from house) and f.follower_id in (select id from members) and f.follower_id not in (select id from review))::text, 'info'
+  union all select 11, 'house accounts app_review follows', (select count(*) from public.follows f where f.status = 'accepted' and f.follower_id in (select id from review) and f.followee_id in (select id from house))::text, (select count(*) from house)::text
+  union all select 12, 'blocks between members and house accounts (the blocker keeps the profile, to unblock)', (select count(*) from public.blocks b where (b.blocker_id in (select id from members) and b.blocked_id in (select id from house)) or (b.blocked_id in (select id from members) and b.blocker_id in (select id from house)))::text, 'info'
+  union all select 13, 'members'' live share links to house photographs (the web page keeps working)', (select count(*) from public.post_shares s join public.posts p on p.id = s.post_id where p.author_id in (select id from house) and s.owner_id in (select id from members) and s.revoked_at is null)::text, 'info'
+  union all select 14, 'house photographs among the newest 60 live ones (Explore loses them for non-followers)', (select count(*) from (select author_id from public.posts where removed_at is null order by created_at desc limit 60) x where x.author_id in (select id from house))::text, 'info'
+  union all select 15, 'open reports about house accounts or their photographs', (select count(*) from public.reports r left join public.posts p on p.id = r.post_id where r.status = 'open' and (r.profile_id in (select id from house) or p.author_id in (select id from house)))::text, 'info'
+  union all select 16, 'app_review has at least 2 invitations left', coalesce((select case when r.invite_quota - (select count(*) from public.profiles x where x.invited_by = r.id) >= 2 then 'yes' else 'no' end from review r), 'no account'), 'yes'
+)
+select n, what, found, expected, (expected = 'info' or found = expected) as ok from checks order by n;
