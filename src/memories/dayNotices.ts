@@ -10,11 +10,13 @@ import type { LibrarySource } from "@/darkroom/types";
 import { isDemoMode } from "@/lib/env";
 import type { PostRow } from "@/types/db";
 import { onReturnFromBackground } from "@/utils/appReturn";
-import { readDiskCache, writeDiskCache } from "@/utils/diskCache";
 import { libraryAccess } from "@/utils/library";
 import { cancelDayNotices, DAY_NOTICE_PREFIX, dayNoticeGeneration } from "@/utils/pushKept";
+import { readTallies, writeTallies, type DayTally } from "./dayCounts";
 import { readDaySwitch } from "./daySwitch";
 import { dayNoticeBody } from "./dayNoticeWords";
+
+export { parseTallies, type DayTally } from "./dayCounts";
 
 /**
  * On this day from this iPhone: on a day the member's own library holds
@@ -38,9 +40,12 @@ import { dayNoticeBody } from "./dayNoticeWords";
  * at 15:00 UTC) would arrive on is left to it, while they hear memories:
  * Settings promises a memory at most once a day.
  *
- * Taken back on sign-out (src/utils/pushKept.ts), and a run still counting
- * when they are taken back schedules nothing: a phone left signed out keeps
- * nothing of the member who left.
+ * The counts are kept on the phone, so each day's run counts only the new
+ * day (./dayCounts.ts). The notices are taken back, and the counts
+ * deleted, when the member turns the switch off (theirs) and on every
+ * sign-out (every member's, src/utils/pushKept.ts); a run still counting
+ * when they are taken back schedules nothing and keeps no count. So a
+ * phone left signed out keeps nothing of the member who left.
  */
 
 /** The hour, on the phone's clock, the day's notice arrives. */
@@ -55,11 +60,6 @@ export interface DayNotice {
   /** Ten o'clock that day, on the phone's clock. */
   at: Date;
   body: string;
-}
-
-export interface DayTally {
-  total: number;
-  years: number[];
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -201,38 +201,6 @@ export async function reconcileDayNotices(wanted: readonly DayNotice[]): Promise
 /** The Memory Room's route. */
 const ROOM = "/darkroom";
 
-// The counts already made, by local day (YYYY-MM-DD), so each day's run
-// counts only the new day. In the cache folder: losing them costs a count, nothing more.
-const FILE = "day-notices.json";
-const KEY = "vintage.day-notices";
-const IN_CACHE = { dir: "cache" } as const;
-
-function byMember(raw: unknown): Record<string, unknown> | null {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-}
-
-export function parseTallies(raw: unknown): Record<string, DayTally> {
-  const out: Record<string, DayTally> = {};
-  const all = byMember(raw);
-  if (!all) return out;
-  for (const [key, value] of Object.entries(all)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !value || typeof value !== "object") continue;
-    const { total, years } = value as Record<string, unknown>;
-    if (typeof total !== "number" || !Number.isFinite(total) || !Array.isArray(years)) continue;
-    if (!years.every((y) => Number.isInteger(y))) continue;
-    out[key] = { total, years: years as number[] };
-  }
-  return out;
-}
-
-function readTallies(userId: string): Record<string, DayTally> {
-  return parseTallies(readDiskCache(FILE, KEY, byMember, IN_CACHE)?.[userId]);
-}
-
-function writeTallies(userId: string, tallies: Record<string, DayTally>): void {
-  writeDiskCache(FILE, KEY, { ...(readDiskCache(FILE, KEY, byMember, IN_CACHE) ?? {}), [userId]: tallies }, IN_CACHE);
-}
-
 /** Whether every condition holds, read as it stands and never asked for. */
 async function conditionsHold(userId: string, approved: boolean | null): Promise<boolean> {
   if (Platform.OS !== "ios" || isDemoMode()) return false;
@@ -339,12 +307,15 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
       return (await hearsMemories()) && serverRemembers(day, await ownPosts());
     },
   });
-  writeTallies(userId, tallies);
   // Taken back while this run counted or scheduled (a sign-out, or the
-  // switch turned off, each of which takes them back itself): nothing of
-  // this run is kept, and the day's run is not done.
+  // switch turned off, each of which takes them back and deletes the
+  // counts itself): nothing of this run is kept, and the day's run is not
+  // done.
   const overtaken = () => dayNoticeGeneration() !== generation || !readDaySwitch(userId);
   if (overtaken()) return;
+  // Written with nothing awaited since the check, so a sign-out or the
+  // switch turned off from here on deletes them after they are written.
+  writeTallies(userId, tallies);
   await reconcileDayNotices(wanted);
   if (overtaken()) {
     await cancelDayNotices();

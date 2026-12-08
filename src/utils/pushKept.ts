@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import { isDemoMode } from "@/lib/env";
+import { forgetDayCounts } from "@/memories/dayCounts";
 import { deleteDiskCache, readDiskCache, writeDiskCache } from "./diskCache";
 
 /**
@@ -141,9 +142,11 @@ export async function cancelDayNotices(): Promise<void> {
  * The session has left this phone: signed out on it, or without a
  * sign-out made on it (a refresh token the server refused: a sign-out or
  * a password change on another device). The member's On this day notices
- * go first, whichever it was. Then, as there is no session to remove the
- * token's row with, if this phone filed a token that sign-out did not
- * take away, the phone stops receiving.
+ * go first, whichever it was, and with them the counts they were made
+ * from, every member's on this phone (src/memories/dayCounts.ts). Then,
+ * as there is no session to remove the token's row with, if this phone
+ * filed a token that sign-out did not take away, the phone stops
+ * receiving.
  *
  * Called by the auth listener made with the client (src/lib/supabase.ts),
  * not the session provider's: a refresh refused at launch says SIGNED_OUT
@@ -152,6 +155,7 @@ export async function cancelDayNotices(): Promise<void> {
  */
 export async function pushAfterSignedOut(): Promise<void> {
   await cancelDayNotices();
+  forgetDayCounts();
   currentToken = null;
   if (keptToken() == null) return;
   await stopReceiving(true);

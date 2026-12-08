@@ -431,9 +431,18 @@ describe("the 1.2 documents, held to the merged code", () => {
 
   it("say the On this day counts are kept on the phone, which is where dayNotices.ts writes them", () => {
     expect(starting("On this day reminders.")).toContain("The counts, and their years, are kept on this iPhone");
-    const notices = read("src/memories/dayNotices.ts");
-    expect(notices).toContain('const FILE = "day-notices.json";');
-    expect(notices).toMatch(/writeTallies\(userId, tallies\);/);
+    expect(read("src/memories/dayCounts.ts")).toContain('const FILE = "day-notices.json";');
+    expect(read("src/memories/dayNotices.ts")).toMatch(/writeTallies\(userId, tallies\);/);
+  });
+
+  it("say turning On this day off, or signing out, deletes the counts, as Settings and the sign-out do", () => {
+    expect(starting("On this day reminders.")).toContain(
+      "Turning it off, or signing out, cancels the reminders already set and deletes the counts.",
+    );
+    expect(read("app/settings.tsx")).toMatch(/writeDaySwitch\(userId, false\);\s*forgetDayCounts\(userId\);/);
+    const kept = read("src/utils/pushKept.ts");
+    expect(kept.slice(kept.indexOf("export async function pushAfterSignedOut"))).toMatch(/await cancelDayNotices\(\);\s*forgetDayCounts\(\);/);
+    expect(read("src/memories/dayCounts.ts")).toMatch(/export function forgetDayCounts\(userId\?: string\): void \{/);
   });
 
   it("say a removed photograph's file is deleted by itself, and what its record keeps after, as 0047 and version 5 do", () => {

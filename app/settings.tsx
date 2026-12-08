@@ -34,6 +34,7 @@ import { cancelDayNotices } from "@/utils/pushKept";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { libraryAccess, libraryNeverAsked, type LibraryAccess } from "@/utils/library";
 import { readDaySwitch, writeDaySwitch } from "@/memories/daySwitch";
+import { forgetDayCounts } from "@/memories/dayCounts";
 import { refreshDayNotices } from "@/memories/dayNotices";
 import { deleteMyAccount } from "@/api/account";
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from "@/config/launch";
@@ -199,7 +200,8 @@ export default function Settings() {
   };
   // On: notifications first, asked here only if the phone never has been
   // (the member's own tap); not allowed, the switch stays off and the line
-  // under Notifications says why. Off: every such notice taken back.
+  // under Notifications says why. Off: every such notice taken back, and
+  // the member's counts deleted.
   const toggleDay = async (on: boolean) => {
     if (!userId || asking.current) return;
     asking.current = true;
@@ -207,6 +209,7 @@ export default function Settings() {
       if (!on) {
         setDayOn(false);
         writeDaySwitch(userId, false);
+        forgetDayCounts(userId);
         await cancelDayNotices();
         return;
       }

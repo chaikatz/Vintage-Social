@@ -552,7 +552,9 @@ released:
   notify (while the member hears memories), and the reminders are
   cancelled when switched off or on sign-out. The counts it made, with
   their years, are kept for each member in the cache folder
-  (`day-notices.json`), and neither of those deletes them.
+  (`day-notices.json`, `src/memories/dayCounts.ts`) so a day is counted
+  once; switching it off deletes that member's, and any sign-out deletes
+  them all.
 - **Presence.** The first time each UTC day the app is opened, the date
   (not the time) is noted against the account (`member_days`, 0049). It
   is used only for the admins' Growth totals, and any total under five is

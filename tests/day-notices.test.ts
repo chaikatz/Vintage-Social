@@ -8,8 +8,8 @@ import type { LibrarySource, TimeRange } from "@/darkroom/types";
  * On this day from this iPhone: off unless the member turns it on, worked
  * out on the phone from the library's counts alone, scheduled as the
  * phone's own notices for the fortnight ahead, and taken back when it is
- * turned off or the member signs out. A day the server's own memory would
- * arrive on is left to it.
+ * turned off or the member signs out, the counts deleted with them. A day
+ * the server's own memory would arrive on is left to it.
  */
 
 interface Scheduled {
@@ -80,6 +80,7 @@ vi.mock("@/utils/diskCache", () => ({
 const { dayNoticeBody } = await import("@/memories/dayNoticeWords");
 const { readDaySwitch, writeDaySwitch } = await import("@/memories/daySwitch");
 const days = await import("@/memories/dayNotices");
+const counts = await import("@/memories/dayCounts");
 const { dayCount } = await import("@/darkroom/discovery");
 const kept = await import("@/utils/pushKept");
 
@@ -459,7 +460,7 @@ describe("taking them back", () => {
     expect(kept.DAY_NOTICE_PREFIX).toBe("vintage.day.");
     const src = code("src/utils/pushKept.ts");
     const after = src.slice(src.indexOf("export async function pushAfterSignedOut"));
-    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
+    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*forgetDayCounts\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
   });
 
   it("on a sign-out while the library is still being counted: nothing scheduled for the member who left", async () => {
@@ -516,9 +517,72 @@ describe("taking them back", () => {
     expect(ids()).toHaveLength(3);
   });
 
+  it("on sign-out, the counts with them: every member's, and the file", async () => {
+    writeDaySwitch("u2", true);
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    await days.refreshDayNotices("u2", true, queries(), { force: true, now: MORNING });
+    expect(Object.keys(h.disk.get("day-notices.json") as Record<string, unknown>).sort()).toEqual(["u1", "u2"]);
+    await kept.pushAfterSignedOut();
+    expect(h.disk.has("day-notices.json")).toBe(false);
+  });
+
+  it("when the switch is turned off, that member's counts alone, the file going with the last of them", async () => {
+    writeDaySwitch("u2", true);
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    await days.refreshDayNotices("u2", true, queries(), { force: true, now: MORNING });
+    const theirs = (h.disk.get("day-notices.json") as Record<string, unknown>).u2;
+    expect(Object.keys(theirs as Record<string, unknown>)).toHaveLength(14);
+    // What Settings does when it is turned off (pinned below).
+    writeDaySwitch("u1", false);
+    counts.forgetDayCounts("u1");
+    await kept.cancelDayNotices();
+    expect(h.disk.get("day-notices.json")).toEqual({ u2: theirs });
+    // Nothing of theirs left: nothing else touched.
+    counts.forgetDayCounts("u1");
+    expect(h.disk.get("day-notices.json")).toEqual({ u2: theirs });
+    counts.forgetDayCounts("u2");
+    expect(h.disk.has("day-notices.json")).toBe(false);
+  });
+
+  it("and a file that cannot be read as counts goes too", () => {
+    h.disk.set("day-notices.json", ["not", "counts"]);
+    counts.forgetDayCounts("u1");
+    expect(h.disk.has("day-notices.json")).toBe(false);
+  });
+
+  it("on a sign-out while the library is still being counted: no count kept for the member who left", async () => {
+    const { lib, open, asked } = held(PHOTOS);
+    h.source = lib;
+    const run = days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(0));
+    await kept.pushAfterSignedOut();
+    open();
+    await run;
+    expect(ids()).toEqual([]);
+    expect(h.disk.has("day-notices.json")).toBe(false);
+  });
+
+  it("on the switch turned off while the library is still being counted: no count kept for that member", async () => {
+    writeDaySwitch("u2", true);
+    await days.refreshDayNotices("u2", true, queries(), { force: true, now: MORNING });
+    const { lib, open, asked } = held(PHOTOS);
+    h.source = lib;
+    const run = days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(0));
+    writeDaySwitch("u1", false);
+    counts.forgetDayCounts("u1");
+    await kept.cancelDayNotices();
+    open();
+    await run;
+    expect(ids()).toEqual([]);
+    expect(Object.keys(h.disk.get("day-notices.json") as Record<string, unknown>)).toEqual(["u2"]);
+  });
+
   it("when Settings' switch is turned off", () => {
     const settings = code("app/settings.tsx");
-    expect(settings).toMatch(/if \(!on\) \{\s*setDayOn\(false\);\s*writeDaySwitch\(userId, false\);\s*await cancelDayNotices\(\);\s*return;\s*\}/);
+    expect(settings).toMatch(
+      /if \(!on\) \{\s*setDayOn\(false\);\s*writeDaySwitch\(userId, false\);\s*forgetDayCounts\(userId\);\s*await cancelDayNotices\(\);\s*return;\s*\}/,
+    );
   });
 
   it("never throws, and leaves the web alone", async () => {
@@ -545,7 +609,7 @@ describe("in the source", () => {
   it("sends nothing anywhere from src/memories, and asks for nothing", () => {
     const dir = path.join(root, "src/memories");
     const files = readdirSync(dir).filter((f) => statSync(path.join(dir, f)).isFile() && /\.tsx?$/.test(f));
-    expect(files.sort()).toEqual(["dayNoticeWords.ts", "dayNotices.ts", "daySwitch.ts"]);
+    expect(files.sort()).toEqual(["dayCounts.ts", "dayNoticeWords.ts", "dayNotices.ts", "daySwitch.ts"]);
     for (const f of files) {
       const src = code(`src/memories/${f}`);
       expect(src, f).not.toMatch(/\bfetch\(/);
