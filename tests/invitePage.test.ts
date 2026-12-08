@@ -56,6 +56,52 @@ async function get(slug: string, host = "vintage.example") {
   return { status, body, headers };
 }
 
+/** Lets the page's promises run out. */
+const settle = () => new Promise((done) => setImmediate(done));
+
+/**
+ * The page's copy script, run against a stand-in for the page: the note's
+ * first sentence as the page renders it, the Copy button, Get started, and
+ * a clipboard that either takes the text or refuses it (the hidden-textarea
+ * fallback refuses too). Timers are held, never run, so only a copy can move
+ * the page on.
+ */
+async function stage(body: string, clipboard: "works" | "refuses") {
+  const { runInNewContext } = await import("node:vm");
+  const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+  const said = body.match(/<span data-copied-note[^>]*>([^<]*)<\/span>/)?.[1];
+  const clicks = new Map<object, (event: unknown) => void>();
+  const element = (textContent: string, attributes: Record<string, string>) => {
+    const el = {
+      textContent,
+      href: attributes.href ?? "",
+      getAttribute: (name: string) => attributes[name] ?? null,
+      addEventListener: (_type: string, listener: (event: unknown) => void) => void clicks.set(el, listener),
+      click: () => clicks.get(el)?.({ preventDefault() {}, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }),
+    };
+    return el;
+  };
+  const attr = (pattern: RegExp) => body.match(pattern)?.[1]?.replace(/&amp;/g, "&") ?? "";
+  const button = element("Copy invitation", { "data-copy": attr(/<button class="copy"[^>]*data-copy="([^"]*)"/) });
+  const start = /<a class="cta"[^>]*data-copy=/.test(body)
+    ? element("Get started", { href: attr(/<a class="cta" href="([^"]*)" data-copy=/), "data-copy": attr(/<a class="cta"[^>]*data-copy="([^"]*)"/) })
+    : null;
+  const note = said === undefined ? null : { textContent: said };
+  const location = { href: "" };
+  const document = {
+    querySelector: (selector: string) => (selector === "[data-copied-note]" ? note : selector === "a.cta[data-copy]" ? start : null),
+    querySelectorAll: (selector: string) => (selector === "button.copy[data-copy]" ? [button] : []),
+    createElement: () => ({ value: "", style: {}, setAttribute() {}, select() {}, setSelectionRange() {} }),
+    execCommand: () => false,
+    body: { appendChild() {}, removeChild() {} },
+  };
+  const navigator = {
+    clipboard: { writeText: () => (clipboard === "works" ? Promise.resolve() : Promise.reject(new Error("refused"))) },
+  };
+  runInNewContext(script, { document, navigator, location, setTimeout: () => 0, clearTimeout: () => {} });
+  return { note: note ?? { textContent: "" }, button, start, location };
+}
+
 describe("the invitation page", () => {
   it("turns the same V as the landing page above the words, from this site's own scripts", async () => {
     const { body } = await get("chai");
@@ -231,7 +277,10 @@ describe("the invitation page", () => {
     const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
     expect(script).toContain("event.preventDefault()");
     expect(script).toContain("setTimeout(go, 300)");
-    expect(script).toMatch(/copy\(start\.getAttribute\('data-copy'\)\)\.then\(go, go\)/);
+    // It goes whether or not the copy went through, and the note says which.
+    expect(script).toContain(
+      "copy(start.getAttribute('data-copy')).then(function () { tell(true); go(); }, function () { tell(false); go(); });",
+    );
     expect(script).toContain("location.href = href");
   });
 
@@ -239,9 +288,46 @@ describe("the invitation page", () => {
     process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
     const { body } = await get("chai");
     expect(body).toContain(
-      '<p class="note">Your invitation is copied. In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">chai</span></p>',
+      '<p class="note"><span data-copied-note aria-live="polite">Get started copies your invitation.</span> In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">chai</span></p>',
     );
     expect(body).not.toMatch(/tap Paste/i);
+  });
+
+  it("never says the invitation is copied before it is: Safari's banner installs the app without copying anything", async () => {
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("chai");
+    expect(body).toContain("apple-itunes-app");
+    // As the page arrives, with or without its script.
+    const page = body.replace(/<script[\s\S]*?<\/script>/g, "");
+    expect(page).not.toMatch(/is copied|Copied/);
+
+    for (const clipboard of ["works", "refuses"] as const) {
+      // Copy invitation.
+      let at = await stage(body, clipboard);
+      expect(at.note.textContent, clipboard).toBe("Get started copies your invitation.");
+      at.button.click();
+      await settle();
+      expect(at.note.textContent, clipboard).toBe(clipboard === "works" ? "Your invitation is copied." : "Couldn’t copy. Enter the code below.");
+      expect(at.button.textContent, clipboard).toBe(clipboard === "works" ? "Copied" : "Couldn’t copy");
+
+      // Get started: says which, and goes to the App Store either way.
+      at = await stage(body, clipboard);
+      expect(at.start).not.toBeNull();
+      at.start?.click();
+      await settle();
+      expect(at.note.textContent, clipboard).toBe(clipboard === "works" ? "Your invitation is copied." : "Couldn’t copy. Enter the code below.");
+      expect(at.location.href, clipboard).toBe("https://apps.apple.com/app/id6808026151");
+    }
+  });
+
+  it("says when Copy invitation fails on the page without an install link, where the note has nothing to change", async () => {
+    const { body } = await get("chai");
+    expect(body).not.toContain("<span data-copied-note");
+    const at = await stage(body, "refuses");
+    at.button.click();
+    await settle();
+    expect(at.button.textContent).toBe("Couldn’t copy");
+    expect(at.start).toBeNull();
   });
 
   it("shows Safari's app banner only for an open invitation, and only once there is an install link", async () => {

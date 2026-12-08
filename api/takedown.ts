@@ -35,8 +35,16 @@ import { WORDS, readDraft, validateRemoval, type RemovalField, type RemovalInput
  * answer is ever cached.
  */
 
-/** The most a request may carry, urlencoded. */
-const LIMIT = 16 * 1024;
+/**
+ * The most a request may carry, urlencoded: sized to the largest valid
+ * request in any script, so that only abuse is refused for length. The form
+ * takes at most about 7,634 characters across its fields; a browser sends
+ * each as up to 12 bytes once encoded (a Cyrillic letter is 6, a Chinese or
+ * Japanese one 9, an emoji 12), about 92 KB, and the field names add a few
+ * hundred more. Each field's own length is checked in characters by
+ * validateRemoval, as the database counts them.
+ */
+const LIMIT = 128 * 1024;
 
 /** The fields the form shows, where an `invalid:<field>` from the database can be put right by the person. */
 const SHOWN: readonly RemovalField[] = [
@@ -196,6 +204,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (method === "GET" || method === "HEAD") {
     const kind = kindOf(req.query?.kind);
     const link = linkPrefill(req.query?.link);
+    // The form itself may be found by a search engine; a copy of it filled
+    // in from a share page's link may not, or the share's token would be
+    // listed with it.
+    if (link) res.setHeader("X-Robots-Tag", "noindex");
     // HEAD is answered with the same headers; the server sends no body for it.
     send(res, 200, takedownFormPage({ kind, draft: { locations: link }, link }));
     return;

@@ -59,6 +59,11 @@ function escapeHtml(value: string): string {
  * the link first and then goes to the App Store, so the invitation is
  * waiting to be pasted once the app is installed: the navigation waits for
  * the copy, but never more than 300 ms.
+ *
+ * The note under Get started says what the tap will do, never that it has
+ * been done: Safari's own banner goes to the App Store without copying
+ * anything. Only once a copy has gone through does the note say so, and a
+ * copy that fails says so too, and points to the code.
  */
 const COPY_SCRIPT = `
   <script>
@@ -90,15 +95,26 @@ const COPY_SCRIPT = `
         } catch (e) { /* the fallback below */ }
         return viaTextarea(text) ? Promise.resolve() : Promise.reject(new Error('not copied'));
       }
+      var note = document.querySelector('[data-copied-note]');
+      function tell(copied) {
+        if (note) note.textContent = copied ? 'Your invitation is copied.' : 'Couldn’t copy. Enter the code below.';
+      }
       Array.prototype.forEach.call(document.querySelectorAll('button.copy[data-copy]'), function (button) {
         var words = button.textContent;
         var timer = null;
+        function say(text) {
+          button.textContent = text;
+          clearTimeout(timer);
+          timer = setTimeout(function () { button.textContent = words; }, 2400);
+        }
         button.addEventListener('click', function () {
           copy(button.getAttribute('data-copy')).then(function () {
-            button.textContent = 'Copied';
-            clearTimeout(timer);
-            timer = setTimeout(function () { button.textContent = words; }, 2400);
-          }, function () {});
+            say('Copied');
+            tell(true);
+          }, function () {
+            say('Couldn’t copy');
+            tell(false);
+          });
         });
       });
       var start = document.querySelector('a.cta[data-copy]');
@@ -110,7 +126,7 @@ const COPY_SCRIPT = `
           var gone = false;
           function go() { if (!gone) { gone = true; location.href = href; } }
           setTimeout(go, 300);
-          copy(start.getAttribute('data-copy')).then(go, go);
+          copy(start.getAttribute('data-copy')).then(function () { tell(true); go(); }, function () { tell(false); go(); });
         });
       }
     })();
@@ -296,7 +312,7 @@ ${THREE_IMPORT_MAP}
         ? `<a class="cta" href="${escapeHtml(install)}" data-copy="${escapeHtml(link)}">Get started</a>
            <a class="have" href="${escapeHtml(appLink)}">I already have VINTAGE</a>
            ${copyButton}
-           <p class="note">Your invitation is copied. In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">${escapeHtml(slug)}</span></p>`
+           <p class="note"><span data-copied-note aria-live="polite">Get started copies your invitation.</span> In VINTAGE, choose “I have an invitation” and paste it into Invitation, or enter <span class="code">${escapeHtml(slug)}</span></p>`
         : open
           ? `<a class="cta" href="${escapeHtml(appLink)}">Open VINTAGE</a>
              ${copyButton}

@@ -217,6 +217,24 @@ describe("the removal form", () => {
     const { body, headers } = await call("GET");
     expect(body).not.toContain("noindex");
     expect(headers["X-Robots-Tag"]).toBeUndefined();
+    for (const kind of ["intimate", "copyright", "other"]) {
+      const tab = await call("GET", { query: { kind } });
+      expect(tab.body, kind).not.toContain("noindex");
+      expect(tab.headers["X-Robots-Tag"], kind).toBeUndefined();
+    }
+  });
+
+  it("is never listed by a search engine once a share page's link is filled in, so the share's token is not", async () => {
+    // Every share page links here with its own token; a share page is never listed, and this must not list it either.
+    const link = "/s/0123456789abcdef0123456789abcdef";
+    for (const query of [{ link }, { kind: "copyright", link }, { kind: "other", link }] as Record<string, string>[]) {
+      const got = await call("GET", { query });
+      expect(got.headers["X-Robots-Tag"], JSON.stringify(query)).toBe("noindex");
+      expect(got.body).toContain(link);
+    }
+    expect((await call("HEAD", { query: { link } })).headers["X-Robots-Tag"]).toBe("noindex");
+    // A ?link= that is empty once cleaned fills nothing in, and the form stays findable.
+    expect((await call("GET", { query: { link: "  \u0000 " } })).headers["X-Robots-Tag"]).toBeUndefined();
   });
 
   it("puts a ?link= into Where it is, escaped and at most 500 characters", async () => {
@@ -406,21 +424,49 @@ describe("what it refuses, and why", () => {
     expect(status).toBe(200);
   });
 
-  it("answers 413 to more than 16 KB, however it arrives, and reads none of it", async () => {
-    const big = { ...intimate, description: "x".repeat(17 * 1024) };
+  it("answers 413 to more than 128 KB, however it arrives, and reads none of it", async () => {
+    const big = { ...intimate, description: "x".repeat(129 * 1024) };
     expect((await post(big)).status).toBe(413);
-    expect((await call("POST", { body: encode(intimate), headers: { ...fromSite, "content-length": String(16 * 1024 + 1) } })).status).toBe(413);
+    expect((await call("POST", { body: encode(intimate), headers: { ...fromSite, "content-length": String(128 * 1024 + 1) } })).status).toBe(413);
     expect((await call("POST", { body: { ...big }, headers: fromSite })).status).toBe(413);
     const streamed = await call("POST", { body: Readable.from([Buffer.from(encode(big))]), headers: fromSite });
     expect(streamed.status).toBe(413);
     expect(streamed.body).toContain("longer than the form takes");
     expect(streamed.body).not.toContain("xxxxxxxx");
     expect(calls).toHaveLength(0);
-    // Exactly 16 KB is taken.
+    // Exactly 128 KB is taken.
     const padded = encode(intimate);
-    const exact = `${padded}&pad=${"x".repeat(16 * 1024 - padded.length - 5)}`;
-    expect(Buffer.byteLength(exact)).toBe(16 * 1024);
+    const exact = `${padded}&pad=${"x".repeat(128 * 1024 - padded.length - 5)}`;
+    expect(Buffer.byteLength(exact)).toBe(128 * 1024);
     expect((await call("POST", { body: exact, headers: fromSite })).status).toBe(200);
+  });
+
+  it("takes the longest request the form allows, in any script, however it arrives", async () => {
+    // A browser sends a Cyrillic letter as 6 bytes, a Chinese or Japanese one as 9 and an emoji as 12,
+    // so a request the form and the database both take can be many times its length in characters.
+    const longest = (fill: string) => ({
+      ...copyright,
+      email: `${"я".repeat(240)}@example.com`,
+      name: "Я".repeat(120),
+      acting_for: "authorized",
+      relationship: "沢".repeat(120),
+      locations: "写".repeat(2000),
+      description: fill.repeat(4000),
+      work: "Ж".repeat(1000),
+      signature: "Я".repeat(120),
+    });
+    for (const fill of ["写", "ж", "é", "📷"]) {
+      const fields = longest(fill);
+      const body = encode(fields);
+      expect(Buffer.byteLength(body), fill).toBeGreaterThan(16 * 1024);
+      const length = { ...fromSite, "content-length": String(Buffer.byteLength(body)) };
+      for (const sent of [body, { ...fields }, Readable.from([Buffer.from(body)])]) {
+        calls = [];
+        const { status } = await call("POST", { body: sent, headers: length });
+        expect(status, `${fill} ${typeof sent}`).toBe(200);
+        expect(sentBody().p_description).toBe(fill.repeat(4000));
+      }
+    }
   });
 
   it("answers 400 with the form refilled, escaped, and what to fix beside each field", async () => {
@@ -566,7 +612,7 @@ describe("the keys", () => {
     await call("HEAD");
     await call("PUT");
     await post(intimate, { ...fromSite, origin: "https://evil.example" });
-    await post({ ...intimate, description: "x".repeat(17 * 1024) });
+    await post({ ...intimate, description: "x".repeat(129 * 1024) });
     await post({ ...intimate, email: "nope" });
     await post(intimate);
     await post(copyright);
