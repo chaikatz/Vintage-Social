@@ -184,6 +184,8 @@ anywhere yet. Before 1.2 is submitted:
 - `APPLE_TEAM_ID` on Vercel, then redeploy, before 1.2 reaches phones:
   1.2 associates the domain, so `/i/<code>` opens the app, and the
   association file answers 404 until it is set (section 1, "The web").
+  A redeploy before "Release 1.2" item 5 is made from
+  `claude/release-1.1`, never from the merged 1.2 branch.
 - Paste the review notes in section 4 again. They now say what a new
   account sees, the "I am 18 or over" box, Paste, when notifications are
   asked for and the removal form.
@@ -463,6 +465,9 @@ from the project folder:
 npx vercel --prod
 ```
 
+For 1.2, this deploy is step 4's "Release 1.2" item 5, after 0046 on
+production, and never earlier.
+
 Then open, in Safari:
 
 - `https://vintagesocial.app/privacy` → "Last updated December 14, 2026",
@@ -533,7 +538,8 @@ notice, and how to undo it. If you approve, in the merged branch:
    `14_` files there are not verify scripts: see item 6.
    Nor are `15_house_reach_check.sql` (a check that changes nothing, run
    before 0045), `16_removal_request_key.sql` (it stores the website's
-   key) and `18_hold_already_removed.sql` (optional): "Release 1.2" below
+   key) and `18_hold_already_removed.sql` (it holds what was removed
+   before 0047): "Release 1.2" below
    says when each runs. Its verify script is
    `17_release_1_2_verify.sql`, 26 rows.
    Verify script 12 today: `12_policies_read_once_verify.sql`, which checks 0023 to 0042 in 70 rows.
@@ -635,6 +641,16 @@ order and not in number order. Each item waits until the one before it
 has answered as it should. The commands below name production; on
 staging put `omvezsrkjizxdfeogccw` in their place.
 
+There is one website, and it talks to production. So the staging pass
+leaves Vercel alone: in item 3 it runs `16_removal_request_key.sql` on
+staging with a key made for staging only and adds nothing on Vercel, and
+it skips item 5 (on staging, item 6 follows item 4). Item 3's Vercel
+half and item 5 happen on the production pass only. Until production's
+item 5 is done, every other `npx vercel --prod` (for `APPLE_TEAM_ID`
+under "For 1.2", step 5's share key, step 10's install address) is run
+from a checkout of `claude/release-1.1`, never from the merged 1.2
+branch, which would put the 1.2 text and `/takedown` live too early.
+
 1. **Push version 5.** From the merged branch, in the project folder:
    `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
    which uploads both files with the JWT check off, as for version 4.
@@ -663,8 +679,8 @@ staging put `omvezsrkjizxdfeogccw` in their place.
    into an address.
 4. **`0046_removal_requests_reach_the_admins.sql`**, in the SQL Editor.
    Nothing calls it until the website in item 5.
-5. **The website, with the 1.2 Privacy Policy and Terms.** This is the
-   day the 1.2 text goes live, so `LEGAL_UPDATED` in
+5. **The website, with the 1.2 Privacy Policy and Terms.** Production
+   only. This is the day the 1.2 text goes live, so `LEGAL_UPDATED` in
    `src/legal/documents.ts` must be today's date. If it is not, change
    it, and the two dates in this file the tests hold to it (step 3, and
    item 2 of section 6), run `npm run build:legal`, and commit that
@@ -685,10 +701,13 @@ staging put `omvezsrkjizxdfeogccw` in their place.
    `ok` true. Verify script 12 still checks 0023 to 0042 in 70 rows, as
    in item 4; its rows 4 and 6 leave out 1.2's nine policies, which 17
    counts.
-8. **`supabase/production/18_hold_already_removed.sql`**, optional and
-   yours to decide: it moves the files of photographs removed before 0047
-   into the private bucket, as every removal does from 0047 on. It is safe
-   to run again, and it retries a hold that failed.
+8. **`supabase/production/18_hold_already_removed.sql`**, every time:
+   it moves the files of photographs removed before 0047 into the
+   private bucket, as every removal does from 0047 on. The Privacy
+   Policy live since item 5 says a removed photograph's file is moved
+   where no member can reach it and later deleted; without 18, those
+   removed earlier keep their files at their public addresses for good.
+   It is safe to run again, and it retries a hold that failed.
 9. **On release day** (the day 1.2 is released on the App Store), in the
    SQL Editor:
    `update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`
@@ -706,8 +725,9 @@ right. Run SQL in the SQL Editor.
   2. On your Mac, in the project folder: `git worktree add ../push-v4 08077c1`
   3. From `../push-v4`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
 - **0044:** run `0016_invitations_and_places.sql` lines 130 to 207 again
-  (`redeem_invite_link` as 0016 made it), then its grants (lines 224 to
-  231). Follows already filed stay; either member can unfollow.
+  (`redeem_invite_link` as 0016 made it), then its grants (lines 222 to
+  232: the whole `revoke` statement and the four grants). Follows
+  already filed stay; either member can unfollow.
 - **0045:** drop the seven policies, the two functions and the table:
 
   ```sql
@@ -739,7 +759,10 @@ right. Run SQL in the SQL Editor.
     ```
 
   - Full, deleting the records: **only with your explicit approval**.
-    `delete from public.reports where target_type = 'removal';`, then
+    First run the whole Functional rollback above: the trigger, the cron
+    jobs and the functions read the columns this drops, and left in
+    place they would make every new report fail, a block's included.
+    Then `delete from public.reports where target_type = 'removal';`, then
     drop the three report columns (`removal_request_id`, `remove_by`,
     `reminded_at`), put the old check back (`post`, `comment`,
     `profile`), and drop `removal_requests` and
@@ -788,7 +811,8 @@ one in the database do not match. Fix it once:
    `supabase/production/11_share_media_key.sql`, put the same key in place
    of `PASTE_KEY_HERE`, **Run**. It prints one row with `hash_length 64`.
    Do not save the file with the key in it.
-4. `npx vercel --prod`, then try the link again.
+4. `npx vercel --prod`, then try the link again. Before step 4's
+   "Release 1.2" item 5, deploy from `claude/release-1.1`.
 
 ### Step 6 · The review account's password
 
@@ -953,8 +977,9 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
 - Once 1.1 is live on the App Store, and not before: Vercel → project →
   **Settings** → **Environment Variables** → set `VINTAGE_INSTALL_URL`
   to the App Store address, `https://apps.apple.com/app/id6808026151` →
-  `npx vercel --prod`. Never a TestFlight or vercel.app address. Until
-  then the invitation page says the app is in private testing, which is
+  `npx vercel --prod` (from `claude/release-1.1` if step 4's "Release
+  1.2" item 5 is not done yet). Never a TestFlight or vercel.app
+  address. Until then the invitation page says the app is in private testing, which is
   right for TestFlight and wrong once it is public. With it set, the 1.2
   website's invitation page also shows Safari's App Store banner on an
   open invitation, and its Get started copies the invitation before it
@@ -1072,8 +1097,8 @@ write it here, since this file is public (`node scripts/reviewer-password.mjs ve
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.2,
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
-asked for and the removal form: it is 3,971 characters with REVIEW-CODE as written, so it
-fits with a code of up to 40 characters (the 1.1 text, 3,926 characters, is this file as it
+asked for and the removal form: it is 3,982 characters with REVIEW-CODE as written, so it
+fits with a code of up to 29 characters (the 1.1 text, 3,926 characters, is this file as it
 was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 (the sentences about Delete my account and
@@ -1139,8 +1164,8 @@ to check)
 > day reminders if turned on in Settings, worked out on the phone),
 > camera (taking a photograph), location while using the app (only on
 > tapping “Use my current location” under Where, after POST; optional),
-> notifications (asked only after you tap Continue on a card that offers
-> them, or Turn on notifications in Settings; optional). The
+> notifications (asked only when you tap a button or switch that needs
+> them, such as Continue on a card or Tell me when I’m in; optional). The
 > add-to-Photos prompt appears only on Save Image or Save Video in the
 > share sheet (paper plane → Share outside VINTAGE → Share the print).
 > Location is never used in the background or kept; only the chosen
@@ -1320,9 +1345,10 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 **Release 1.2 (1.2 only, after step 4's "Release 1.2")**
 27. Both doors ask for 18 or over. Apply for membership, and I have an
     invitation, each have the box "I am 18 or over." above their last
-    button; left unticked, the button says "Please confirm you are 18 or
-    over." and no account is made. In the waiting room, taking up an
-    invitation first asks "Before you join" (Cancel, or I am 18 or over).
+    button; left unticked, tapping the button shows "Please confirm you
+    are 18 or over." under the box, and no account is made. In the
+    waiting room, taking up an invitation first asks "Before you join"
+    (Cancel, or I am 18 or over).
 28. Paste. Copy an invitation link in Notes, then in VINTAGE → I have an
     invitation: while Invitation is empty, a Paste button sits under it.
     On iOS 16 and later a tap fills the field with no "Allow Paste"

@@ -153,9 +153,12 @@ describe("the review notes for 1.2", () => {
     const notes = flat(reviewNotes());
     expect(notes).toContain("tick “I am 18 or over”");
     expect(notes).not.toContain("asked after the first sign-in");
+    // Every path that brings up iOS's prompt is a tap: Continue on a card, Turn on notifications and the
+    // On this day switch in Settings, and Tell me when I’m in on the waiting screen.
     expect(notes).toContain(
-      "notifications (asked only after you tap Continue on a card that offers them, or Turn on notifications in Settings; optional)",
+      "notifications (asked only when you tap a button or switch that needs them, such as Continue on a card or Tell me when I’m in; optional)",
     );
+    expect(notes).not.toContain("asked only after you tap Continue");
     expect(notes).toContain("That account is approved at once; it and the review account follow each other.");
     expect(notes).toContain("Paste beside Invitation reads the clipboard only when tapped.");
     expect(notes).toContain('"Apply for membership" is the other path (it too asks for 18 or over):');
@@ -180,7 +183,7 @@ describe("the launch guide for 1.2", () => {
     expect(read("api/aasa.ts")).toMatch(/APPLE_TEAM_ID/);
   });
 
-  it("runs 1.2 in the release order, ending with script 17, the optional hold and the presence date", () => {
+  it("runs 1.2 in the release order, ending with script 17, the hold of earlier removals and the presence date", () => {
     const text = flat(release());
     const order = [
       "**Push version 5.**",
@@ -199,6 +202,13 @@ describe("the launch guide for 1.2", () => {
     expect(text).toContain("26 rows, every `ok` true");
     expect(text).toContain("`REMOVAL_REQUEST_KEY`");
     expect(text).toContain("`REMOVAL_CLIENT_SECRET`");
+    // The staging pass leaves the one website alone, and 18 is not optional once the 1.2 policy is live.
+    expect(text).toContain("So the staging pass leaves Vercel alone");
+    expect(text).toContain("it skips item 5 (on staging, item 6 follows item 4)");
+    expect(text).toContain("is run from a checkout of `claude/release-1.1`, never from the merged 1.2 branch");
+    expect(text).toContain("**The website, with the 1.2 Privacy Policy and Terms.** Production only.");
+    expect(text).toContain("**`supabase/production/18_hold_already_removed.sql`**, every time:");
+    expect(text).not.toMatch(/18_hold_already_removed\.sql`\*\*, optional/);
     expect(release()).toContain(
       "`update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`",
     );
@@ -214,6 +224,24 @@ describe("the launch guide for 1.2", () => {
     expect(back.indexOf("Drop 0047's trigger first")).toBeLessThan(back.indexOf("git worktree add"));
     expect(back).toContain("drop trigger if exists posts_removed_files_held on public.posts;");
     for (const n of ["0044", "0045", "0046", "0047", "0048", "0049"]) expect(back, n).toContain(`**${n}`);
+  });
+
+  it("gives 0044's way back as whole statements of 0016, and 0046's full way back only after the functional one", () => {
+    const back = flat(release()).slice(flat(release()).indexOf("**Rollbacks.**"));
+    expect(back).toContain("`0016_invitations_and_places.sql` lines 130 to 207 again");
+    expect(back).toContain("then its grants (lines 222 to 232: the whole `revoke` statement and the four grants)");
+    const lines = read("supabase/migrations/0016_invitations_and_places.sql").split("\n");
+    expect(lines[130 - 1]).toMatch(/^create or replace function public\.redeem_invite_link\(p_slug text\)/);
+    expect(lines[207 - 1]).toBe("$$;");
+    expect(lines[222 - 1]).toBe("revoke execute on function");
+    expect(lines[232 - 1]).toMatch(/^grant execute on function public\.redeem_invite_link\(text\)\s+to authenticated;$/);
+    expect(lines.slice(222 - 1, 232).filter((l) => l.startsWith("grant execute"))).toHaveLength(4);
+    // The trigger, cron jobs and functions read the columns the full way back drops.
+    const full = back.slice(back.indexOf("Full, deleting the records"));
+    expect(full.indexOf("First run the whole Functional rollback above")).toBeGreaterThan(0);
+    expect(full.indexOf("First run the whole Functional rollback above")).toBeLessThan(
+      full.indexOf("delete from public.reports where target_type = 'removal';"),
+    );
   });
 
   it("keeps the review account's 5 invitations as its own allowance, and the install address for when 1.1 is live", () => {
