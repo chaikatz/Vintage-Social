@@ -185,8 +185,8 @@ export function ExportCard({ post, source, format, paper, width, memberNo, showM
   );
 }
 
-/** The words under the wordmark on every print. */
-export const TAGLINE = "Members only";
+/** The words under the wordmark on every print, and on every film (src/utils/exportPost.ts): where the club is found. */
+export const TAGLINE = "Members only · vintagesocial.app";
 
 /** The app icon, as the card carries it. Shared with the film branding, which loads the same file. */
 export const EXPORT_ICON = require("../../assets/icon.png");

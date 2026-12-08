@@ -15,14 +15,19 @@ import * as Haptics from "expo-haptics";
 import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { Screen } from "@/components/Screen";
 import { useSession } from "@/providers/SessionProvider";
 import { LoadFailed } from "@/components/LoadFailed";
 import { MarkStage } from "@/components/MarkStage";
+import { NoticeOffer } from "@/components/NoticeOffer";
+import { UserRow } from "@/components/UserRow";
 import { Wordmark } from "@/components/Wordmark";
 import { colors, radii, spacing, type } from "@/theme";
 import { fetchInviteLink, rotateInviteLink, setInviteSlug } from "@/api/membership";
+import { fetchJoinedWithMyInvitation } from "@/api/invitations";
+import { postAge } from "@/utils/time";
 import {
   SLUG_MAX,
   SLUG_MIN,
@@ -55,11 +60,18 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  */
 
 export default function Invitations() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   // Keyed to the member: on a shared phone the next account must never see this one's link.
   const { session } = useSession();
   const myId = session?.user?.id ?? "";
   const link = useQuery({ queryKey: ["invite-link", myId], queryFn: fetchInviteLink, enabled: Boolean(myId) });
+  // The members who joined with this member's invitation, newest first (src/api/invitations.ts).
+  const joined = useQuery({
+    queryKey: ["joined-with-my-invitation", myId],
+    queryFn: () => fetchJoinedWithMyInvitation(myId),
+    enabled: Boolean(myId),
+  });
 
   const [suffix, setSuffix] = useState("");
   const [copied, setCopied] = useState(false);
@@ -70,6 +82,8 @@ export default function Invitations() {
   // ran on some renders and not others, and React threw the moment the
   // link arrived — which is what "Invitations crashes" was.
   const [codeCopied, setCodeCopied] = useState(false);
+  // An invitation went out through the share sheet: the offer to hear when they join may follow it.
+  const [sent, setSent] = useState(false);
 
   // The field starts as whatever the link currently is, so editing it reads
   // as changing something rather than filling something in.
@@ -133,6 +147,11 @@ export default function Invitations() {
       // A share sheet that could not open used to end in silence.
       showAlert("Couldn’t open sharing", "Copy the link or the code and send it yourself."),
     );
+  // Only a share that went somewhere counts as sent: a sheet put away unused, or one that never opened, does not.
+  const sendThenOffer = async () => {
+    const r = await send();
+    if (r && r.action === Share.sharedAction) setSent(true);
+  };
 
   const confirmRotate = () =>
     showAlert(
@@ -157,9 +176,11 @@ export default function Invitations() {
             {inviteUrlLabel(slug)}
           </Text>
         </View>
+        {/* After an invitation has gone out, the offer to hear when they join (it draws nothing unless one is due). */}
+        {sent && myId ? <NoticeOffer userId={myId} moment="invitation" /> : null}
 
         <View style={styles.actions}>
-          <Pressable style={({ pressed }) => [styles.word, pressed && styles.pressed]} onPress={send} accessibilityRole="button">
+          <Pressable style={({ pressed }) => [styles.word, pressed && styles.pressed]} onPress={sendThenOffer} accessibilityRole="button">
             <Text style={styles.wordText}>Send invitation</Text>
             <View style={[styles.wordRule, { width: ruleWidth("Send invitation") }]} />
           </Pressable>
@@ -195,6 +216,23 @@ export default function Invitations() {
             ? "One is spent when someone joins through your link, not when you send it. Share the same link with as many people as you like."
             : "Every invitation you were given has been taken up. Your link still opens VINTAGE, but no one else can join through it."}
         </Text>
+
+        {/* Who came in through it, newest first: their pages are a tap away. Nothing at all until someone has. */}
+        {joined.data && joined.data.length > 0 ? (
+          <View style={styles.joined}>
+            <Text style={[styles.sectionLabel, styles.joinedLabel]}>Joined with your invitation</Text>
+            {joined.data.map((member) => (
+              <UserRow
+                key={member.id}
+                username={member.username}
+                avatarPath={member.avatar_url}
+                title={member.full_name}
+                subtitle={member.approved_at ? postAge(member.approved_at) : null}
+                onPress={() => router.push(`/user/${member.username}`)}
+              />
+            ))}
+          </View>
+        ) : null}
 
         {!inviteLinkIsWeb() ? (
           <Text style={styles.note}>
@@ -353,6 +391,10 @@ const styles = StyleSheet.create({
   note: { ...type.caption, color: colors.inkFaint, marginTop: spacing.md, lineHeight: 18 },
 
   rule: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xl },
+
+  // The members who joined with it: rows edge to edge, as every list of members is (UserRow keeps its own inset).
+  joined: { marginTop: spacing.xl, marginHorizontal: -spacing.lg },
+  joinedLabel: { paddingHorizontal: spacing.lg, marginBottom: spacing.xs },
 
   sectionLabel: {
     fontFamily: type.mono,

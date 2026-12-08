@@ -1,10 +1,15 @@
-import React, { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { FlatList, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
 import { colors, spacing, type } from "@/theme";
 import { fetchFollowPage, searchProfiles, type FollowCursor } from "@/api/profiles";
+import { fetchInviteLink } from "@/api/membership";
 import { useNameFace } from "@/utils/nameFace";
+import { showAlert } from "@/utils/alert";
+import { errorMessage } from "@/utils/errorMessage";
+import { inviteUrl } from "@/utils/inviteLink";
+import { invitationsSpent, tagInviteContent } from "@/utils/inviteShare";
 import { Avatar } from "./Avatar";
 import { memberLabel } from "./memberLabel";
 import { LoadFailed } from "./LoadFailed";
@@ -70,6 +75,25 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
   }, [searching, results.data, following.data, myId]);
 
   const chosen = new Set(selected.map((p) => p.id));
+  // Somebody not in the club yet: the member's own invitation, with a line that says why it came
+  // (src/utils/inviteShare.ts). One sheet per tap: a second tap while the first is on its way does nothing.
+  const inviting = useRef(false);
+  const invite = async () => {
+    if (inviting.current) return;
+    inviting.current = true;
+    try {
+      const link = await fetchInviteLink();
+      if (invitationsSpent(link)) {
+        showAlert("No invitations left", "Your invitations have all been taken up.");
+        return;
+      }
+      await Share.share(tagInviteContent(inviteUrl(link.slug), Platform.OS));
+    } catch (err) {
+      showAlert("Couldn’t open sharing", errorMessage(err, "Copy your link from Invitations and send it yourself."));
+    } finally {
+      inviting.current = false;
+    }
+  };
   const toggle = (p: Taggable) => {
     if (chosen.has(p.id)) onChange(selected.filter((s) => s.id !== p.id));
     else if (selected.length < MAX_TAGS) onChange([...selected, p]);
@@ -132,15 +156,17 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
               <LoadFailed what="the search" onRetry={() => results.refetch()} />
             ) : !searching && following.isError ? (
               <LoadFailed what="who you follow" onRetry={() => following.refetch()} />
+            ) : searching && results.isFetched ? (
+              // Nobody in the club by that name: perhaps not in it yet.
+              <View>
+                <Text style={styles.empty}>Nobody by that name.</Text>
+                <Pressable style={styles.invite} onPress={invite} accessibilityRole="button" hitSlop={6}>
+                  <Text style={styles.inviteText}>Not a member yet? Send your invitation.</Text>
+                </Pressable>
+              </View>
             ) : (
               <Text style={styles.empty}>
-                {searching
-                  ? results.isFetched
-                    ? "Nobody by that name."
-                    : ""
-                  : following.isFetched
-                    ? "Follow a few members and they will be listed here."
-                    : ""}
+                {searching ? "" : following.isFetched ? "Follow a few members and they will be listed here." : ""}
               </Text>
             )
           }
@@ -220,6 +246,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xs,
   },
   empty: { ...type.caption, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  invite: { alignSelf: "flex-start", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  inviteText: { ...type.caption, color: colors.accent },
   row: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2, gap: spacing.md },
   rowText: { flex: 1 },
   username: { fontSize: 14, fontWeight: "600", color: colors.ink },

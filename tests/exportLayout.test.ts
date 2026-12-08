@@ -55,7 +55,8 @@ describe("the shape of a print", () => {
     // Words on the left, words on the right, never overlapping; the right
     // block reads top to bottom: place, date, member.
     expect(L.wordmark.x + L.wordmark.width).toBeLessThanOrEqual(L.byline.x);
-    // "Members only" sits directly under the wordmark, left-aligned with it, smaller and within the card.
+    // The tagline ("Members only · vintagesocial.app", tests/print-wordmark.test.ts) sits directly under the wordmark,
+    // left-aligned with it, smaller and within the card.
     expect(L.tagline.x).toBe(L.wordmark.x);
     expect(L.tagline.y).toBeCloseTo(L.wordmark.y + L.wordmark.height, 1);
     expect(L.tagline.size).toBeLessThan(L.wordmark.size);

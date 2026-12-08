@@ -13,9 +13,15 @@ interface Props {
   action?: React.ReactElement;
   /** Opens the list behind a count. Absent where the lists are not yours to see. */
   onPressStat?: (kind: "followers" | "following") => void;
+  /**
+   * The invitation between you and them (src/utils/profileTie.ts), on their
+   * page alone: they invited you, or they joined with yours. Drawn for the
+   * two of them only, and never on your own page.
+   */
+  tie?: "invited-you" | "joined-with-yours" | null;
 }
 
-export function ProfileHeader({ profile, action, onPressStat }: Props) {
+export function ProfileHeader({ profile, action, onPressStat, tie }: Props) {
   // Editorial (Preview): where the name falls back to the username, in the names' face.
   const face = useNameFace();
   // MEMBER for every member; the number after it only for one who chose to
@@ -53,6 +59,11 @@ export function ProfileHeader({ profile, action, onPressStat }: Props) {
       {/* The number is issued by the database when the member was let in,
           and permanent; whether it is shown is the member's own choice. */}
       {membership ? <Text style={styles.membership}>{membership}</Text> : null}
+      {tie ? (
+        <Text style={[styles.membership, styles.tie, membership ? styles.tieUnder : null]}>
+          {tie === "invited-you" ? "Invited you" : "Joined with your invitation"}
+        </Text>
+      ) : null}
       {action ? <View style={styles.action}>{action}</View> : null}
     </View>
   );
@@ -114,5 +125,8 @@ const styles = StyleSheet.create({
     color: colors.accent,
     marginTop: spacing.sm,
   },
+  // Set as MEMBER is, in capitals; just under it where it is there.
+  tie: { textTransform: "uppercase" },
+  tieUnder: { marginTop: spacing.xs },
   action: { marginTop: spacing.md },
 });
