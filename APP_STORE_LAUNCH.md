@@ -144,7 +144,9 @@ until Where is opened. Only the place a member chooses is kept. Before
   and has a Places paragraph. Apple reads it at review, so it must be
   live before you submit. Deploy it only after 1.0 (build 62) has passed
   review: until then a reviewer of build 62 could read about “Use my
-  current location”, which build 62 does not have.
+  current location”, which build 62 does not have. (Live since
+  8 December. The 1.2 text replaces it in step 4's "Release 1.2",
+  item 5.)
 - The Terms of Use carry the same date, because the two documents share
   one (`LEGAL_UPDATED`). Their words have not changed.
 - The policy now says that a film posted from a web browser goes up as it
@@ -169,6 +171,32 @@ suggest places and that the point is sent to Apple Maps to find them,
 with the way to the Privacy Policy: the policy promises that a change
 that matters is said in the app. On that first opening the photograph's
 point is sent only after the note is put away.
+
+**For 1.2: the invite loop, removal requests and the first weeks
+(written 8 December).** Release 1.2 is app version 1.2.0, migrations
+0044 to 0049 and version 5 of the `push` function. None of it is applied
+anywhere yet. Before 1.2 is submitted:
+
+- Step 4, "Release 1.2": the server pieces and the website, in the order
+  given there. The 1.2 Privacy Policy and Terms go live on the web with
+  the website (its item 5), before 0044 and 0045. What only the 1.2 app
+  does is worded "from version 1.2", so the text is true for 1.1 too.
+- `APPLE_TEAM_ID` on Vercel, then redeploy, before 1.2 reaches phones:
+  1.2 associates the domain, so `/i/<code>` opens the app, and the
+  association file answers 404 until it is set (section 1, "The web").
+- Paste the review notes in section 4 again. They now say what a new
+  account sees, the "I am 18 or over" box, Paste, when notifications are
+  asked for and the removal form.
+- App Privacy: no new data type. Product Interaction (Analytics, linked,
+  not used for tracking) now also covers the date a member first opens
+  the app each day (section 3). Answer the age rating again (section 4)
+  and keep 18+.
+- The review account has at least 2 invitations left
+  (`15_house_reach_check.sql` row 16).
+- `SAFETY_OPERATIONS.md` holds the 48-hour removal procedure, NCMEC and
+  the DMCA. Fill in its `OWNER: ` lines before the removal form is live,
+  and have counsel read what it marks "confirm with counsel".
+- On the 1.2 build, the checks at the end of section 6 (27 to 36).
 
 ---
 
@@ -242,7 +270,10 @@ point is sent only after the note is put away.
 - Security advisor: the `SECURITY DEFINER` warnings are the app's RPC
   surface and are by design. **Leaked-password protection is off** (step 7).
 - The review account `appreview@vintagesocial.app`: approved, email
-  confirmed, not banned, 5 invitations left, invitation link
+  confirmed, not banned, 5 invitations left (its own allowance, from
+  `10_reviewer_account.sql`, not the default; check it has at least 2
+  left before submitting 1.2: `15_house_reach_check.sql` row 16),
+  invitation link
   `applereview` (replaced on 3 December by a random code, because this
   file is public; `node scripts/reviewer-password.mjs verify` prints the
   current one). It follows 53 accounts (read 8 November), **all of them
@@ -262,7 +293,8 @@ point is sent only after the note is put away.
 | `/privacy`, `/terms` | 200, **but the 22 October text** ("Last updated October 22, 2026", and it still says "Darkroom"). The repository's text is dated 8 November. Fixed by redeploying the web (step 3) |
 | `/support.html` | 200, **but it is not a support page yet**: any address the web does not know is answered with the app's web shell (title "Vintage", no contact details). It becomes the support page only after step 1 (the file is committed) and step 3 (the web is redeployed). Do not enter the Support URL in App Store Connect (step 9) before then |
 | `/i/applereview` | 200, the invitation page (since 3 December: "no longer open"; the review invitation has a new, random code) |
-| `/.well-known/apple-app-site-association` | 404, by design: universal links are not part of 1.0 |
+| `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials. Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.2 reaches phones: 1.2's `associatedDomains` asks for this file |
+| `/support`, `/takedown` | from 1.2's website (step 4, "Release 1.2", item 5): `/support` is the support page, `/takedown` the form anyone can use to ask for a removal. Before it, both answer with the app's web page |
 
 The live web build has no `EXPO_PUBLIC_SUPPORT_EMAIL`. Whether the EAS
 production environment has it cannot be seen from here. Without it the
@@ -433,15 +465,19 @@ npx vercel --prod
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated December 4, 2026",
-  it says "Memory Room", not "Darkroom", and it names "Delete my account"
-  for an application that is waiting.
+- `https://vintagesocial.app/privacy` → "Last updated December 14, 2026",
+  it names "Delete my account" for an application that is waiting, and
+  (from the 1.2 text) it has "Opening the app." and a section "If you
+  are not a member".
 - `https://vintagesocial.app/terms` → "no tolerance for objectionable
-  content".
+  content", and (from the 1.2 text) "Intimate images shared without
+  consent" and "Copyright".
 - `https://vintagesocial.app/support.html` → "Support", your address as
   a link, and the Delete your account section, which names both Settings →
   Delete account and Delete my account on the waiting screen. If it shows the app's
   landing page instead, `public/support.html` was not committed (step 1).
+  From the 1.2 website, `/support` opens the same page, and it has "Ask
+  us to remove something", whose form link opens `/takedown`.
 
 ### Step 4 · Database changes from the sweep (only after you approve them)
 
@@ -486,10 +522,20 @@ notice, and how to undo it. If you approve, in the merged branch:
    member who asks it directly.
    If 0039 is ever run again, run 0041 again after it: 0039 takes back
    the switch's column.
+   Release 1.2's files, `0044` to `0049`, are not part of this run on
+   production: they go in the order of "Release 1.2" at the end of this
+   step, with the push function and the website between them. On a fresh
+   project, with version 5 of the `push` function deployed first, they
+   run in number order with the rest.
 4. Then run each verify script in `supabase/production` numbered **12 or
    higher** → **Run**, once, after the last file (some rows count what
    later files add, so part-way through they read false). The `13_` and
    `14_` files there are not verify scripts: see item 6.
+   Nor are `15_house_reach_check.sql` (a check that changes nothing, run
+   before 0045), `16_removal_request_key.sql` (it stores the website's
+   key) and `18_hold_already_removed.sql` (optional): "Release 1.2" below
+   says when each runs. Its verify script is
+   `17_release_1_2_verify.sql`, 26 rows.
    Verify script 12 today: `12_policies_read_once_verify.sql`, which checks 0023 to 0042 in 70 rows.
    Every row's `ok` must read true. Each file's own rows, so a false one
    points at its file:
@@ -578,6 +624,147 @@ notice, and how to undo it. If you approve, in the merged branch:
    production did the same day. Never run
    `13_restore_unsplash_house_photos.sql` as a step: it only undoes
    13_remove.
+
+#### Release 1.2
+
+Only after you approve it: nothing of 1.2 is applied anywhere yet. Read
+each file's header first; it says what the file changes, what members
+notice, and how to undo it (the ways back are below as well). Do it on
+staging (`omvezsrkjizxdfeogccw`) first, then on production, in this
+order and not in number order. Each item waits until the one before it
+has answered as it should.
+
+1. **Push version 5.** From the merged branch, in the project folder:
+   `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+   which uploads both files with the JWT check off, as for version 4.
+   **Edge Functions** → `push` must show version 5, JWT verification
+   off. It answers everything version 4 does, and three new doors,
+   `hold`, `release` and `unhold`, which move a removed photograph's
+   files; nothing calls them before 0047. Then comment on one of your
+   photographs from a second account: the notice must arrive.
+2. **`supabase/production/15_house_reach_check.sql`**, in the SQL Editor.
+   It reads and changes nothing. Every row's `ok` must read true (rows
+   whose expected value is `info` are there to read). If a row that must
+   read 0 does not, stop and ask Claude: 0045 would hide something a
+   member is part of. Row 16 is the review account's invitations: if it
+   reads `no`, give it more in **Admin → Members** first.
+3. **`supabase/production/16_removal_request_key.sql`**, with the
+   website's key, made on your Mac as the share key is (step 5, its
+   item 1): Vercel → project → **Settings** → **Environment Variables**
+   → add `REMOVAL_REQUEST_KEY` with it (Production and Preview,
+   **Sensitive**: only the server reads it); in the SQL Editor open
+   `16_removal_request_key.sql`, put the same key in place of
+   `PASTE_KEY_HERE`, **Run**, and do not save the file with the key in
+   it. Then make a second, different value the same way →
+   `REMOVAL_CLIENT_SECRET` on Vercel, the same way. It stays on Vercel
+   only, never in the database: the form makes the connection code with
+   it, and nobody with the database can turn that code back into an
+   address.
+4. **`0046_removal_requests_reach_the_admins.sql`**, in the SQL Editor.
+   Nothing calls it until the website in item 5.
+5. **The website, with the 1.2 Privacy Policy and Terms.** This is the
+   day the 1.2 text goes live, so `LEGAL_UPDATED` in
+   `src/legal/documents.ts` must be today's date. If it is not, change
+   it, and the two dates in this file the tests hold to it (step 3, and
+   item 2 of section 6), run `npm run build:legal`, and commit that
+   alone. Then `npx vercel --prod` from the merged branch, and check
+   step 3's pages, and:
+   - `https://vintagesocial.app/takedown` shows "Ask us to remove
+     something". Send one request from your own email, about a place
+     that is not on VINTAGE: the page says "Received. Your reference is
+     R-…", the admins' phones are told "A report is waiting.", and
+     Profile → shield → Reports has it. Then mark it handled (1.2:
+     **Mark handled**; build 64: **Dismiss**).
+   - Your invitation page (`/i/<your code>`) has **Copy invitation**.
+6. **0044, 0045, 0047, 0048 and 0049**, each by itself in the SQL
+   Editor, in that order. Run 0045 only if item 2 still reads ok. After
+   0045, an account that follows no house account finds none in Explore
+   or Search, and the review account still sees all of them.
+7. **`supabase/production/17_release_1_2_verify.sql`**: 26 rows, every
+   `ok` true. Verify script 12 still checks 0023 to 0042 in 70 rows, as
+   in item 4; its rows 4 and 6 leave out 1.2's nine policies, which 17
+   counts.
+8. **`supabase/production/18_hold_already_removed.sql`**, optional and
+   yours to decide: it moves the files of photographs removed before 0047
+   into the private bucket, as every removal does from 0047 on. It is safe
+   to run again, and it retries a hold that failed.
+9. **On release day** (the day 1.2 is released on the App Store), in the
+   SQL Editor:
+   `update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`
+   Growth counts activation for members who join from that day on; until
+   it is set, Growth says activation "Starts on release day."
+
+**Rollbacks.** Each migration's header has its way back; the lines below
+are taken from those headers (if one ever differs, the header is right).
+Run SQL in the SQL Editor.
+
+- **Push version 5:**
+  1. Drop 0047's trigger first (below): version 4 answers `hold` with
+     "Unknown kind", so a photograph removed afterwards would keep its
+     files public.
+  2. On your Mac, in the project folder: `git worktree add ../push-v4 08077c1`
+  3. From `../push-v4`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+- **0044:** run `0016_invitations_and_places.sql` lines 130 to 207 again
+  (`redeem_invite_link` as 0016 made it), then its grants (lines 224 to
+  231). Follows already filed stay; either member can unfollow.
+- **0045:** drop the seven policies, the two functions and the table:
+
+  ```sql
+  drop policy if exists "posts: house accounts to their followers" on public.posts;
+  drop policy if exists "comments: house accounts to their followers" on public.comments;
+  drop policy if exists "follows: house accounts to their followers" on public.follows;
+  drop policy if exists "follows: no house account you cannot see" on public.follows;
+  drop policy if exists "era_edits: house accounts to their followers" on public.era_edits;
+  drop policy if exists "post_tags: house accounts to their followers" on public.post_tags;
+  drop policy if exists "profiles: house accounts to their followers" on public.profiles;
+  drop function if exists private.house_hidden_from_me();
+  drop function if exists private.house_hidden(uuid);
+  drop table if exists private.house_viewers;
+  ```
+
+- **0046**, two ways:
+  - Functional, keeping every record (the form then answers with its
+    email fallback, because the function is missing):
+
+    ```sql
+    select cron.unschedule('vintage-removal-reminders');
+    select cron.unschedule('vintage-removal-purge');
+    drop function if exists public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean);
+    drop function if exists public.remind_removal_requests();
+    drop function if exists public.purge_old_removal_records();
+    drop trigger if exists reports_take_the_clock on public.reports;
+    drop function if exists private.report_takes_the_clock();
+    drop policy if exists "reports: removals only from the form" on public.reports;
+    ```
+
+  - Full, deleting the records: **only with your explicit approval**.
+    `delete from public.reports where target_type = 'removal';`, then
+    drop the three report columns (`removal_request_id`, `remove_by`,
+    `reminded_at`), put the old check back (`post`, `comment`,
+    `profile`), and drop `removal_requests` and
+    `removal_request_throttle`.
+- **0047:** before push version 4 is ever redeployed,
+  `drop trigger if exists posts_removed_files_held on public.posts;` and
+  `drop function if exists private.hold_removed_post();`. Keep the `held`
+  bucket and `held_files`: a bucket with files in it cannot be dropped,
+  and the rows are the record. To put one post's files back while
+  version 5 is deployed, clear its `removed_at` and run
+  `select public.push_event('unhold', '<post id>');`
+  (`SAFETY_OPERATIONS.md`, section 4).
+- **0048:** `drop function if exists public.attest_adult(text);`. The
+  table is dropped only with your approval. 1.2 treats the missing
+  function as nothing to do.
+- **0049:**
+
+  ```sql
+  select cron.unschedule('vintage-member-days-purge');
+  drop function if exists public.note_presence();
+  drop function if exists public.admin_growth();
+  drop table if exists public.member_days;
+  delete from public.app_settings where key in ('presence_since', 'growth_excluded');
+  ```
+
+  1.2 then notes nothing, and Growth says it needs migration 0049.
 
 Never run anything against `omvezsrkjizxdfeogccw` (staging) by mistake for
 production, or the other way round: the project name is at the top left of
@@ -753,13 +940,24 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
   4. Reply when it is done.
 - Apple's reviewer may join with the review account's invitation code. Each join
   spends one of the review account's 5 invitations and gives the new
-  account a real membership number, which is never reissued. Top the
-  invitations up in **Admin → Members** if they run low.
-- After approval: Vercel → project → **Settings** → **Environment
-  Variables** → set `VINTAGE_INSTALL_URL` to the App Store address →
-  `npx vercel --prod`. Until then the invitation page says the app is in
-  private testing, which is right for TestFlight and wrong once it is public.
-- Then **Release This Version** in App Store Connect.
+  account a real membership number, which is never reissued. The 5 are
+  the review account's own allowance, set by
+  `supabase/production/10_reviewer_account.sql`, not the default a new
+  member is given (`default_invite_quota`, 10 on production). From 0044
+  the new account and the review account also follow each other. Check
+  it has at least 2 left before submitting 1.2
+  (`15_house_reach_check.sql` row 16). Top the invitations up in
+  **Admin → Members** if they run low.
+- After approval: **Release This Version** in App Store Connect.
+- Once 1.1 is live on the App Store, and not before: Vercel → project →
+  **Settings** → **Environment Variables** → set `VINTAGE_INSTALL_URL`
+  to the App Store address, `https://apps.apple.com/app/id6808026151` →
+  `npx vercel --prod`. Never a TestFlight or vercel.app address. Until
+  then the invitation page says the app is in private testing, which is
+  right for TestFlight and wrong once it is public. With it set, the 1.2
+  website's invitation page also shows Safari's App Store banner on an
+  open invitation, and its Get started copies the invitation before it
+  opens the App Store.
 - A lawyer reading the Privacy Policy and Terms is still advised: the facts
   in them are accurate to the app as built; the legal framing has not been
   checked by a lawyer.
@@ -786,15 +984,23 @@ Every type below: **linked to the user: Yes · used for tracking: No**.
 | Location → **Coarse Location** | App Functionality | the city a member types on their profile or application |
 | Identifiers → **User ID** | App Functionality | the account and username |
 | Identifiers → **Device ID** | App Functionality | the push token, with the phone's make and model, if notifications are allowed |
-| Usage Data → **Product Interaction** | Analytics | the share notes: that a member began a share or made a link, and when the page is opened |
+| Usage Data → **Product Interaction** | Analytics | the share notes: that a member began a share or made a link, and when the page is opened; and the date a member first opens the app each day, used only to count active members (from 1.2; admins see totals only, none under five) |
 
 **Not collected:** Health & Fitness, Financial Info, Contacts, Browsing
 History, Search History (search history stays on the phone), Purchases,
 Sensitive Info, Diagnostics (no crash or analytics SDK), Other Data. The
 photo library is **not** collected: the Memory Room and the Post tab read it
-on the phone and only a photograph the member posts is uploaded.
+on the phone and only a photograph the member posts is uploaded. From 1.2,
+On this day from this iPhone (off unless the member turns it on) also
+counts photographs on the phone by their dates and sends nothing. Paste
+beside Invitation reads the clipboard only when tapped, and keeps only the
+invitation. The "I am 18 or over" box (1.2) keeps only that it was ticked,
+and when, with the account: no age and no date of birth, so it adds no
+type.
 
 **Tracking: No.** No advertising, no data brokers, no IDFA.
+
+The removal request form is on the website, not in the app, so it is not on this label; the Privacy Policy covers it.
 
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
@@ -845,89 +1051,101 @@ typed places, and places near a point), Vercel (web pages).
 16+ and 18+ (the full set is now 4+, 9+, 13+, 16+, 18+). Answer the
 questionnaire honestly: user-generated content **Yes**; messaging and chat
 **Yes**; advertising **No**; unrestricted web access **No**; parental
-controls and age checks **No**; every content category (violence, sexual
-content, profanity, drugs, gambling, horror, medical) **None**, because
-the Terms forbid it and reports remove it. The Privacy Policy says
-members must be **18 or over** (since 8 November; the Terms do not
-mention age). Where App Store Connect offers to set a higher rating than
-the one it calculated, choose **18+**, so the store and the policy say the
-same age. Never set it lower than Apple calculates.
+controls **No**; every content category (violence, sexual content,
+profanity, drugs, gambling, horror, medical) **None**, because the Terms
+forbid it and reports remove it. For 1.2, answer the question about age
+checks (age assurance) again, by Apple's own definition, the one App
+Store Connect shows beside the question: from 1.2 everyone joining ticks
+"I am 18 or over" and the server keeps that they did, and when, but
+nothing is checked (no document, no estimate, no one else asked). If
+Apple's definition counts a box the person ticks themselves, answer Yes;
+if it asks for a check, answer No; if it is unclear, ask counsel
+(`SAFETY_OPERATIONS.md`). The Privacy Policy says members must be **18
+or over** (since 8 November), and the 1.2 Terms say so too. Where App
+Store Connect offers to set a higher rating than the one it calculated,
+choose **18+**, so the store and the documents say the same age. Never
+set it lower than Apple calculates.
 
 **App Review notes (paste):** REVIEW-CODE stands for the review account's invitation code: never
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
-build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.1,
-which says when location is asked for: it is 3,926 characters with REVIEW-CODE as written,
-so it fits with a code of up to 85 characters. (the sentences about Delete my account and
+build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.2,
+which also says what a new account sees, the 18 or over box, Paste, when notifications are
+asked for and the removal form: it is 3,971 characters with REVIEW-CODE as written, so it
+fits with a code of up to 40 characters (the 1.1 text, 3,926 characters, is this file as it
+was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
+(the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
 that has `r13-door` merged in; "Before you build" in section 2 says how
 to check)
 
 > VINTAGE is a private club for photographs, joined by a member's
-> invitation or by an application a person approves. The account above is
-> a member: on the first screen tap "Sign in".
+> invitation or by an application a person approves. The account above
+> is a member: on the first screen tap "Sign in".
 >
-> Home shows the photographs of the accounts you follow, newest first. The
-> accounts the review account follows are the club's own house accounts:
-> they are not people, they cannot sign in, and they show photographs from
-> Wikimedia Commons that are public domain, CC0 or marked "no
-> restrictions". They also follow, like and comment on one another's
-> photographs: those likes and comments were made by script when the
-> accounts were made, not written by people; the Terms of Use say so. The
-> Post tab shows your newest photographs; tap one, then POST (it asks for
-> photo access only when you tap “Continue”; limited access works; no
-> photograph from the library leaves the phone unless you post it).
-> "Memory Room", beside "Recent" at the top, shows older photographs one
-> at a time; its Contents holds On this day and Set aside. LIBRARY opens
-> the system picker, VIDEO a clip of up to 60 seconds; then choose a
-> filter and "Share to VINTAGE". Profile shows your photographs by date,
-> as a Timeline, as Eras, on a Map and by Places.
+> Home shows the photographs of the accounts you follow, newest first.
+> The accounts the review account follows are the club's own house
+> accounts: they are not people, they cannot sign in, only accounts that
+> follow them see them, and they show photographs from Wikimedia Commons
+> that are public domain, CC0 or marked "no restrictions". They also
+> follow, like and comment on one another's photographs: those likes and
+> comments were made by script when the accounts were made, not written
+> by people; the Terms of Use say so. The Post tab shows your newest
+> photographs; tap one, then POST (it asks for photo access only when
+> you tap “Continue”; limited access works; no photograph from the
+> library leaves the phone unless you post it). Profile shows your
+> photographs by date, as a Timeline, as Eras, on a Map and by Places.
 >
 > Safety (Guideline 1.2). How objectionable content is filtered: by
 > admission first. Nobody can post, comment or message without being let
 > in: by a member's invitation (each member has only a few, and an
 > invitation is tied to the member who sent it) or by an application a
 > person approves. After that, by people: every report goes to a human
-> queue and is acted on within 24 hours; admins remove content and warn or
-> suspend members, and any member can block another. A reported photograph
-> leaves the reporter's feed, Explore and grids at once, for good. There
-> is no automatic content filter. Members accept the Terms of Use (no
-> tolerance for objectionable content or abuse) when they apply or accept
-> an invitation. Every photograph and profile has a "…" menu with Report;
-> to report a comment, press and hold it. A message thread's "…" menu
-> shows the other member's profile and lets you report or block them. A
-> profile's "…" menu also has Block member, which hides each member's
-> content from the other; Settings → Blocked members unblocks. A block
-> also tells the admins: it files a report about the blocked member in
-> their queue. Support: Profile → Settings → Support, and
-> https://vintagesocial.app/support.html.
+> queue and is acted on within 24 hours; admins remove content and warn
+> or suspend members, and any member can block another. A reported
+> photograph leaves the reporter's feed, Explore and grids at once, for
+> good. There is no automatic content filter. Members accept the Terms
+> of Use (no tolerance for objectionable content or abuse) when they
+> apply or accept an invitation. Every photograph and profile has a "…"
+> menu with Report; to report a comment, press and hold it. A message
+> thread's "…" menu shows the other member's profile and lets you report
+> or block them. A profile's "…" menu also has Block member, which hides
+> each member's content from the other; Settings → Blocked members
+> unblocks. A block also tells the admins: it files a report about the
+> blocked member in their queue. Support: Profile → Settings → Support,
+> and https://vintagesocial.app/support.html. Anyone, member or not, can
+> ask for a removal at https://vintagesocial.app/takedown, and a person
+> reads it.
 >
-> Account deletion: Profile → Settings (gear, top right) → Delete account,
-> then two confirmations; the account and everything it posted are
-> removed. Please try it on a second account (below), so the review
-> account stays available. An applicant not yet let in is deleted from the
-> waiting screen: Delete my account, then two confirmations.
+> Account deletion: Profile → Settings (gear, top right) → Delete
+> account, then two confirmations; the account and everything it posted
+> are removed. Please try it on a second account (below), so the review
+> account stays available. An applicant not yet let in is deleted from
+> the waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
 > REVIEW-CODE, a name, a new username, any new email and a password →
-> "Accept the invitation" (the line beneath says that accepting agrees to
-> the Terms of Use and Privacy Policy, both links). That account is
-> approved at once. "Apply for membership" is the other path: the
-> application waits for a person, as the screen says.
+> tick “I am 18 or over” → "Accept the invitation" (the line beneath
+> says that accepting agrees to the Terms of Use and Privacy Policy,
+> both links). That account is approved at once; it and the review
+> account follow each other. Paste beside Invitation reads the clipboard
+> only when tapped. "Apply for membership" is the other path (it too
+> asks for 18 or over): the application waits for a person, as the
+> screen says.
 >
-> Permissions: photo library (the Post tab and the Memory Room), camera
-> (taking a photograph), location while using the app (only on tapping
-> “Use my current location” under Where, after POST; optional),
-> notifications (asked after the first sign-in; optional). The
+> Permissions: photo library (the Post tab, the Memory Room, and On this
+> day reminders if turned on in Settings, worked out on the phone),
+> camera (taking a photograph), location while using the app (only on
+> tapping “Use my current location” under Where, after POST; optional),
+> notifications (asked only after you tap Continue on a card that offers
+> them, or Turn on notifications in Settings; optional). The
 > add-to-Photos prompt appears only on Save Image or Save Video in the
-> share sheet (paper plane → Share outside VINTAGE → Share the print). A
-> place on a post is always the member's choice: typed, or picked from
-> places near where the photograph was taken or, after “Use my current
-> location”, near the phone. Location is never used in the background or
-> kept; only the chosen place is saved with the post, which is why the
-> label lists Precise Location. No purchases, subscriptions, advertising
-> or tracking. iPhone only, portrait.
-
+> share sheet (paper plane → Share outside VINTAGE → Share the print).
+> Location is never used in the background or kept; only the chosen
+> place is saved with the post, which is why the label lists Precise
+> Location. No purchases, subscriptions, advertising or tracking. iPhone
+> only, portrait.
 ---
 
 ## 5. Screenshots
@@ -960,7 +1178,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 1. Delete the app, install from TestFlight, open. The landing page shows
    the V and three ways in, and Privacy · Terms at the foot. No flash of
    the wrong colour, in Light and in Dark.
-2. Privacy, then Terms: both open, dated December 4, 2026, and come back.
+2. Privacy, then Terms: both open, dated December 14, 2026, and come back.
 
 **Joining**
 3. Apply for membership with a throwaway email. It lands on Application
@@ -1098,6 +1316,65 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     finding, then what it found. Download a posted photograph
     and clip and look in Preview's Inspector: no location.
 
+**Release 1.2 (1.2 only, after step 4's "Release 1.2")**
+27. Both doors ask for 18 or over. Apply for membership, and I have an
+    invitation, each have the box "I am 18 or over." above their last
+    button; left unticked, the button says "Please confirm you are 18 or
+    over." and no account is made. In the waiting room, taking up an
+    invitation first asks "Before you join" (Cancel, or I am 18 or over).
+28. Paste. Copy an invitation link in Notes, then in VINTAGE → I have an
+    invitation: while Invitation is empty, a Paste button sits under it.
+    On iOS 16 and later a tap fills the field with no "Allow Paste"
+    question from iOS, and the card names who sent it. Copy ordinary
+    words instead: "That isn’t an invitation link or code."
+29. `/i/<code>` opens the app (once `APPLE_TEAM_ID` is set, section 1,
+    "The web"). With 1.2 installed, tap an invitation link in Messages or
+    Notes: VINTAGE opens on the invitation card with the code in it, not
+    Safari. The same link opened in Safari shows the page, with Copy
+    invitation, which says to paste it into Invitation.
+30. The waiting room's Tell me when I’m in. Apply with a throwaway email
+    on a phone where VINTAGE has never asked about notifications: under
+    Check status, Tell me when I’m in. Tap it: iOS asks at once. Allow:
+    "We’ll send one notice when a member lets you in." Approve it from
+    your own phone: the notice arrives.
+31. The pair. Join with your own invitation on a throwaway account: you
+    and it follow each other, its welcome ends "You and <your username>
+    follow each other.", and your Activity says "<its username> joined
+    VINTAGE on your invitation. You follow each other now.", which opens
+    its page. Then turn on Private account on the second account, and
+    join with its invitation on another throwaway account: the second
+    phone gets one notice, "… joined VINTAGE on your invitation and
+    asked to follow you.", which opens Requests, and no second one for
+    the request.
+32. Notifications. Install 1.2 fresh and sign in: iOS asks nothing on
+    entry. After the first post, Home shows a NOTICES card, "Hear when
+    someone likes it.", with one button, Continue, and no other way out;
+    Continue → iOS asks. On a phone not yet asked, Settings has Turn on
+    notifications, which asks the same way.
+33. On this day from this iPhone, in Settings: off by default. Turn it
+    on (notifications allowed, full access to the library): on the next
+    day in the coming two weeks with at least 3 photographs on the phone
+    from that date in earlier years, a notice "On this day" arrives at
+    10:00 saying how many and from which years, with no photograph; a tap
+    opens the Memory Room on On this day. With limited access the switch
+    stays on and says "Needs full access to your photo library." Sign
+    out: the reminders set are gone, and none arrives.
+34. House accounts. The throwaway accounts from 31 find none in
+    Explore, Search or Home. The review account (`app_review`) still has
+    all 53 in Home. Then delete the throwaway accounts (as in step 20).
+35. Growth. On your own account (an admin): Profile → shield → Growth
+    opens. Counts under five read "fewer than 5", and activation "Starts
+    on release day." until step 4's "Release 1.2" item 9 has run.
+36. Removal requests. In Safari, `https://vintagesocial.app/takedown`:
+    an intimate-image request naming a share link to one of your own
+    photographs, from your own email. The admins' phones are told "A
+    report is waiting." On build 64 the Reports card reads "removal",
+    prints the details, and offers View and Remove content (the link
+    matched) and Dismiss. On 1.2 it is "REMOVAL REQUEST · R-…", with the
+    time left counting down ("Remove by … · 47 hours left"), in the Due
+    section at the top of Reports. Remove the photograph: you are told it
+    was removed, never who asked. Then Mark handled.
+
 ---
 
 ## 7. The house accounts: what was decided on 8 November
@@ -1211,12 +1488,18 @@ say the photographs are yours.
 - The review account has no membership number (it was made by script, not
   approved through the sequence), so its profile shows no MEMBER line.
   Giving it one would spend a number in the permanent sequence.
-- Universal links are not configured. Invitation links open the web page,
-  which opens the app with `vintage://` when it is installed.
+- Invitation links open the web page, which opens the app with
+  `vintage://` when it is installed. From 1.2, once `APPLE_TEAM_ID` is
+  set on Vercel, `/i/<code>` opens the app directly (universal links),
+  and the web page stays for anyone without it.
 - `.env.staging` is committed with the **staging** project's publishable
   key, by design. No production value is in the repository.
 - Media and thumbnail storage is public-by-address (long random paths), as
-  it has always been; the share page adds no exposure.
+  it has always been; the share page adds no exposure. From 0047 and push
+  version 5, a photograph the admins remove has its files moved to a
+  private bucket (`held`) that no member can reach; they are kept 90 days,
+  or a year when held for the law, then deleted
+  (`SAFETY_OPERATIONS.md`, section 5).
 - Anonymous reads of `posts` and `profiles` error instead of returning
   nothing; nothing anonymous reads them, and no row is exposed.
 - The two Always location purpose sentences stay in the app although it
