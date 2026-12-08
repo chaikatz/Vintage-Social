@@ -9,11 +9,13 @@ import { colors, spacing, type } from "@/theme";
 import { enterApp, useSession } from "@/providers/SessionProvider";
 import { describeRedeem, fetchMyApplication, redeemInviteLink } from "@/api/membership";
 import { deleteMyAccount } from "@/api/account";
+import { attestAdult } from "@/api/age";
+import { askForNotices, noticePermission, pushSupported, type NoticeStatus } from "@/utils/push";
 import { slugFromInput } from "@/utils/inviteLink";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { SUPPORT_EMAIL, supportMailto } from "@/config/launch";
-import { awaitsDecision, invitationToOffer, takesInvitation, waitingRoomState } from "@/components/gate/waitingRoom";
+import { awaitsDecision, invitationToOffer, takesInvitation, waitingNotice, waitingRoomState } from "@/components/gate/waitingRoom";
 import { checkStatus } from "@/components/gate/checkStatus";
 import { DELETION_KEEPS_REPORTS } from "@/legal/documents";
 
@@ -95,6 +97,12 @@ export default function Pending() {
   // checked and set in the tap itself, asks nothing more.
   const [signingOut, setSigningOut] = React.useState(false);
   const leaving = React.useRef(false);
+  // "Tell me when I’m in" (waitingNotice): what the phone says of notices,
+  // read as the screen opens and each time the app comes back to the front
+  // (they can be changed in Settings meanwhile), and its answer once asked.
+  const [noticeRead, setNoticeRead] = React.useState<{ status: NoticeStatus; canAskAgain: boolean } | null>(null);
+  const [noticeAnswer, setNoticeAnswer] = React.useState<NoticeStatus | null>(null);
+  const [askingNotices, setAskingNotices] = React.useState(false);
   const approved = profile?.status === "approved";
   React.useEffect(() => {
     if (approved) enterApp();
@@ -112,8 +120,19 @@ export default function Pending() {
   // grants membership, or says why not. Above the redirect below with the
   // hooks, since the offer just after calls it.
   const takeUp = async (slug: string) => {
+    // The account was made without the question (an application, or an
+    // invitation refused after the account was made), so it is asked here,
+    // before an invitation makes it a member.
+    const adult = await new Promise<boolean>((resolve) =>
+      showAlert("Before you join", "VINTAGE is for people aged 18 and over. Are you?", [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "I am 18 or over", onPress: () => resolve(true) },
+      ]),
+    );
+    if (!adult) return;
     setRedeeming(true);
     try {
+      await attestAdult("waiting_room");
       const result = await redeemInviteLink(slug);
       const problem = describeRedeem(result);
       if (problem) {
@@ -163,6 +182,28 @@ export default function Pending() {
     };
   }, [session, refreshProfile]);
 
+  // What the phone says of notices, without asking: as the screen opens,
+  // and each time the app comes back to the front.
+  React.useEffect(() => {
+    if (!pushSupported()) return;
+    let live = true;
+    const read = () => {
+      noticePermission()
+        .then((now) => {
+          if (live) setNoticeRead(now);
+        })
+        .catch(() => undefined);
+    };
+    read();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") read();
+    });
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+
   if (session === null) return <Redirect href="/(gate)/landing" />;
 
   const status = waitingRoomState(profile?.status, application.isSuccess ? application.data : undefined);
@@ -178,6 +219,23 @@ export default function Pending() {
       setCheckedAt(new Date());
     } finally {
       setChecking(false);
+    }
+  };
+
+  // "Tell me when I’m in": the tap asks iOS straight away, nothing in
+  // between, and on a yes the phone's token is filed for this account, so
+  // the welcome an approval files reaches it.
+  const notices = waitingNotice(pushSupported(), noticeRead, noticeAnswer);
+  const tellMe = async () => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    setAskingNotices(true);
+    try {
+      setNoticeAnswer(await askForNotices(userId));
+    } catch (err) {
+      showAlert("Couldn’t turn on notices", errorMessage(err, "Nothing changed. Try again in a moment."));
+    } finally {
+      setAskingNotices(false);
     }
   };
 
@@ -294,6 +352,11 @@ export default function Pending() {
                   ? "Couldn’t reach VINTAGE just now. Check your connection and try again."
                   : `Still waiting · checked ${checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. The moment a member lets you in, this screen opens the door.`}
               </Text>
+            ) : null}
+            {notices === "ask" ? (
+              <GateButton title="Tell me when I’m in" variant="quiet" onPress={tellMe} loading={askingNotices} disabled={deleting} style={styles.gap} />
+            ) : notices === "told" ? (
+              <Text style={styles.checked}>We’ll send one notice when a member lets you in.</Text>
             ) : null}
           </>
         ) : null}

@@ -706,6 +706,46 @@ function welcomeMessage(memberNo: number): string {
   return `Welcome to VINTAGE. You are member ${printed}.`;
 }
 
+/**
+ * An invitation taken up makes a pair, as redeem_invite_link does (0044):
+ * the new member follows the inviter and the inviter follows the new
+ * member, each through demoFollow, so a private account gets a request
+ * rather than a follower. When both are accepted, the two follow notices
+ * give way to the named notes below.
+ */
+function pairOnInvitation(memberId: string, inviterId: string): "pair" | "asked" | "one-way" {
+  const before = new Set(state.activity.map((a) => a.id));
+  const inward = demoFollow(memberId, inviterId);
+  const outward = demoFollow(inviterId, memberId);
+  if (inward === "accepted" && outward === "accepted") {
+    const between = (a: ActivityRow) =>
+      (a.recipient_id === inviterId && a.actor_id === memberId) || (a.recipient_id === memberId && a.actor_id === inviterId);
+    state.activity = state.activity.filter((a) => before.has(a.id) || a.type !== "follow" || !between(a));
+    return "pair";
+  }
+  return inward === "pending" ? "asked" : "one-way";
+}
+
+/**
+ * The notes an invitation taken up files, as 0044 words them: the new
+ * member's welcome, which names the inviter when they follow each other,
+ * and the inviter's, which names the new member (its actor).
+ */
+function invitationNotes(memberId: string, inviterId: string, memberNo: number, made: "pair" | "asked" | "one-way"): void {
+  const member = state.profiles.find((p) => p.id === memberId)?.username ?? "Someone";
+  const inviter = state.profiles.find((p) => p.id === inviterId)?.username ?? "";
+  note(memberId, welcomeMessage(memberNo) + (made === "pair" ? ` You and ${inviter} follow each other.` : ""));
+  note(
+    inviterId,
+    made === "pair"
+      ? `${member} joined VINTAGE on your invitation. You follow each other now.`
+      : made === "asked"
+        ? `${member} joined VINTAGE on your invitation and asked to follow you.`
+        : `${member} joined VINTAGE on your invitation.`,
+    memberId,
+  );
+}
+
 export function demoUsernameAvailable(username: string): boolean {
   return !state.profiles.some((p) => p.username === username.toLowerCase());
 }
@@ -869,9 +909,9 @@ export function demoRedeemInviteLink(slug: string): "joined" | "already_member" 
   me.invited_by = owner;
   me.invite_quota = Math.max(me.invite_quota, 5);
   const memberNo = assignMemberNo(me.id);
-  note(me.id, welcomeMessage(memberNo));
-  note(owner, "Someone joined VINTAGE on your invitation.", me.id);
+  invitationNotes(me.id, owner, memberNo, pairOnInvitation(me.id, owner));
   recomputeCounts(state);
+  emit();
   return "joined";
 }
 
@@ -913,9 +953,9 @@ export function demoJoinWithInvite(input: {
     approved_at: new Date().toISOString(),
   });
   const memberNo = assignMemberNo(id);
-  note(id, welcomeMessage(memberNo));
-  // The member whose link it was sees that somebody came through it.
-  note(inviter, "Someone joined VINTAGE on your invitation.", id);
+  // The member whose link it was and the new member follow each other, and
+  // each is told so by name (pairOnInvitation, invitationNotes).
+  invitationNotes(id, inviter, memberNo, pairOnInvitation(id, inviter));
 
   // New members start by following a few of the regulars so Home is alive.
   // Routed through demoFollow rather than written straight into the table,

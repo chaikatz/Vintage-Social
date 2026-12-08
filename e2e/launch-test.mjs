@@ -71,6 +71,11 @@ const tap = async (label, ms = 1900) => {
   await wait(ms);
 };
 const fields = () => seen(page.locator("input:not([type=checkbox]), textarea"));
+// The door's "I am 18 or over." box (GateCheck): a checkbox to the browser, not a field.
+const tickAdult = async () => {
+  await seen(page.getByRole("checkbox", { name: "I am 18 or over." })).first().click();
+  await wait(300);
+};
 const go = async (path, ms = 2400) => {
   await page.goto(B + path, { waitUntil: "networkidle" });
   await wait(ms);
@@ -137,6 +142,8 @@ await f.nth(3).fill("vintage-demo");
 await f.nth(4).fill("@wrenshoots");
 await f.nth(5).fill("Edinburgh");
 await f.nth(7).fill("I shoot on a Rollei my father left me, mostly harbours and weather. I would like a smaller room to show them in.");
+// 18 or over, said on the form: Submit asks for it.
+await tickAdult();
 await shot("02-application");
 await tap("Submit application", 2900);
 const pendingText = await text();
@@ -269,6 +276,7 @@ await g.nth(1).fill("Ada Fen");
 await g.nth(2).fill("ada.fen");
 await g.nth(3).fill("ada@example.com");
 await g.nth(4).fill("vintage-demo");
+await tickAdult();
 await shot("08-nomination-card");
 await tap("Accept the invitation", 4200);
 // Assert positively that the feed is showing. The gate screens stay

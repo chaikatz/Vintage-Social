@@ -1,5 +1,6 @@
 import type { ApplicationStatus, MembershipStatus } from "@/types/db";
 import { describeSlugProblem, slugFromInput } from "@/utils/inviteLink";
+import type { NoticeStatus } from "@/utils/push";
 
 /**
  * What the waiting room says, from the member's profile and their own
@@ -54,4 +55,24 @@ export function invitationToOffer(
 /** Whether there is anything to look for with Check status: a decision still to come. */
 export function awaitsDecision(state: WaitingRoomState): boolean {
   return state === "applied" || state === "waitlisted" || state === "none";
+}
+
+/**
+ * "Tell me when I’m in", in the waiting room, while a decision is still to
+ * come: what it shows. The button, only on a phone that can be pushed to
+ * and has not been asked about notices yet (and may still be: iOS asks
+ * once). Once asked: on a yes, the line that says a notice will come (no
+ * longer once notices are turned off in Settings); on a no, nothing, for
+ * good. The applicant files no token otherwise (the tabs file it, for
+ * members), so without this the approval's welcome was never heard.
+ */
+export function waitingNotice(
+  supported: boolean,
+  read: { status: NoticeStatus; canAskAgain: boolean } | null,
+  answer: NoticeStatus | null,
+): "ask" | "told" | null {
+  if (!supported) return null;
+  if (answer === "granted") return read?.status === "denied" ? null : "told";
+  if (answer === "denied" || answer === "unsupported") return null;
+  return read?.status === "undetermined" && read.canAskAgain ? "ask" : null;
 }
