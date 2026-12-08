@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Button } from "@/components/Button";
 import { GRID_GAP, PhotoTile } from "@/components/PhotoGrid";
@@ -129,12 +129,30 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
 
   const choose = () => {
     const suggested = firstUsername(request.locations);
-    showPrompt(
-      "Whose photograph?",
-      suggested ? `The username of the member who posted it. What was sent points to ${suggested}.` : "The username of the member who posted it.",
-      (value) => void findMember(value),
-      suggested ?? undefined,
-    );
+    const title = "Whose photograph?";
+    const message = suggested
+      ? `The username of the member who posted it. What was sent points to ${suggested}.`
+      : "The username of the member who posted it.";
+    // showPrompt's prompt on iOS opens empty: this one opens with the name the request points at, to keep or change.
+    if (Platform.OS === "ios") {
+      Alert.prompt(
+        title,
+        message,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Find",
+            onPress: (value?: string) => {
+              if (value?.trim()) void findMember(value);
+            },
+          },
+        ],
+        "plain-text",
+        suggested ?? "",
+      );
+      return;
+    }
+    showPrompt(title, message, (value) => void findMember(value), suggested ?? undefined);
   };
 
   const copyAddress = () =>

@@ -18,9 +18,23 @@ const pressed = vi.hoisted(() => ({ buttons: {} as Record<string, () => void> })
 const calls = vi.hoisted(() => ({
   alerts: [] as { title: string; message?: string; buttons?: { text: string; style?: string; onPress?: () => void }[] }[],
   prompts: [] as { title: string; message?: string; onSubmit: (value: string) => void; fallback?: string }[],
+  // The prompt as iOS draws it: its buttons, and the text its field opens with.
+  iosPrompts: [] as {
+    title: string;
+    message?: string;
+    buttons: { text: string; style?: string; onPress?: (value?: string) => void }[];
+    kind?: string;
+    value?: string;
+  }[],
 }));
+// The platform the card is drawn on: iOS, where the app ships, unless a test says otherwise.
+const platform = vi.hoisted(() => ({ OS: "ios" }));
 vi.mock("react-native", () => ({
-  Platform: { OS: "ios", select: (choices: { ios?: unknown; default?: unknown }) => choices.ios ?? choices.default },
+  Platform: Object.assign(platform, { select: (choices: { ios?: unknown; default?: unknown }) => choices.ios ?? choices.default }),
+  Alert: {
+    prompt: (title: string, message: string | undefined, buttons: (typeof calls.iosPrompts)[number]["buttons"], kind?: string, value?: string) =>
+      calls.iosPrompts.push({ title, message, buttons, kind, value }),
+  },
   DynamicColorIOS: (pair: { light: string; dark: string }) => pair.light,
   StyleSheet: { create: <T,>(sheet: T) => sheet },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
@@ -186,6 +200,8 @@ describe("a removal request's card", () => {
   beforeEach(() => {
     calls.alerts.length = 0;
     calls.prompts.length = 0;
+    calls.iosPrompts.length = 0;
+    platform.OS = "ios";
     vi.clearAllMocks();
   });
 
@@ -253,13 +269,33 @@ describe("a removal request's card", () => {
   it("finds a photograph by its member, starting from the name the request points at", async () => {
     draw(null);
     pressed.buttons["Choose a photograph"]();
-    const prompt = calls.prompts.at(-1)!;
+    // On iOS the field opens with the name in it, to keep or change.
+    expect(calls.prompts).toEqual([]);
+    const prompt = calls.iosPrompts.at(-1)!;
     expect(prompt.title).toBe("Whose photograph?");
-    expect(prompt.fallback).toBe("elena.marchetti");
     expect(prompt.message).toContain("elena.marchetti");
-    prompt.onSubmit("@Elena.Marchetti");
+    expect(prompt.kind).toBe("plain-text");
+    expect(prompt.value).toBe("elena.marchetti");
+    expect(prompt.buttons.map((b) => [b.text, b.style])).toEqual([
+      ["Cancel", "cancel"],
+      ["Find", undefined],
+    ]);
+    // An emptied field finds nobody.
+    prompt.buttons[1].onPress!("  ");
+    expect(fetchProfileByUsername).not.toHaveBeenCalled();
+    prompt.buttons[1].onPress!("@Elena.Marchetti");
     await vi.waitFor(() => expect(fetchUserPosts).toHaveBeenCalledWith("id-of-elena.marchetti"));
     expect(fetchProfileByUsername).toHaveBeenCalledWith("elena.marchetti");
+    // Where what was sent points at no one, the field opens empty.
+    draw(null, { locations: "A photograph of me at the lake" });
+    pressed.buttons["Choose a photograph"]();
+    expect(calls.iosPrompts.at(-1)!.value).toBe("");
+    expect(calls.iosPrompts.at(-1)!.message).toBe("The username of the member who posted it.");
+    // On the web, the browser's prompt opens with it.
+    platform.OS = "web";
+    draw(null);
+    pressed.buttons["Choose a photograph"]();
+    expect(calls.prompts.at(-1)).toMatchObject({ title: "Whose photograph?", fallback: "elena.marchetti" });
     // A tap in the sheet asks first, then removes as the matched one does.
     const card = code("src/components/admin/RemovalCard.tsx");
     expect(card).toMatch(/<PhotoTile post=\{item\} size=\{tile\} onPress=\{\(\) => confirmRemove\(item\.id\)\}/);
