@@ -229,6 +229,8 @@ describe("a note that someone joined with your invitation", () => {
   it("is any other note where it names nobody, or is not about an invitation", () => {
     // Across a block: nobody named, no actor.
     expect(isNamedInvitation(note("Someone joined VINTAGE on your invitation.", null))).toBe(false);
+    // Written before 0044: nobody named, though the new member is its actor.
+    expect(isNamedInvitation(note("Someone joined VINTAGE on your invitation.", actor))).toBe(false);
     // The admins' notes, and the welcome.
     expect(isNamedInvitation(note("Your photograph was removed for breaking the club's rules."))).toBe(false);
     expect(isNamedInvitation(note("Welcome to VINTAGE. You and ana.k follow each other."))).toBe(false);
@@ -251,12 +253,14 @@ describe("a note that someone joined with your invitation", () => {
     expect(activity).toMatch(/case "follow_request":\s+return "asked to follow you\.";/);
   });
 
-  it("over a list that holds a like, a comment or a follow, the offer to hear about them as they happen", () => {
+  it("over a list that holds a like, a comment or a follow, and only while the tab is in view, the offer to hear about them as they happen", () => {
     const activity = code("app/(tabs)/activity.tsx");
     expect(activity).toMatch(
       /const hearable = \(activity\.data \?\? \[\]\)\.some\(\(a\) => a\.type === "like" \|\| a\.type === "comment" \|\| a\.type === "follow"\);/,
     );
-    expect(activity).toMatch(/ListHeaderComponent=\{hearable && userId \? <NoticeOffer userId=\{userId\} moment="activity" \/> : null\}/);
+    expect(activity).toMatch(/ListHeaderComponent=\{hearable && userId && isFocused \? <NoticeOffer userId=\{userId\} moment="activity" \/> : null\}/);
+    // The same focus that clears the badge, never a preloaded tab's.
+    expect(activity).toMatch(/const isFocused = useIsFocused\(\);/);
     expect(activity.match(/<NoticeOffer\b/g)).toHaveLength(1);
     expect(activity).toMatch(/^import \{ NoticeOffer \} from "@\/components\/NoticeOffer";$/m);
   });

@@ -106,7 +106,8 @@ export default function Activity() {
   };
 
   // The offer to hear about these as they happen, over a list that holds a like, a comment or a follow
-  // (it draws nothing unless one is due: src/components/NoticeOffer.tsx).
+  // (it draws nothing unless one is due: src/components/NoticeOffer.tsx). Only while the tab is in view:
+  // an offer counts from the moment it is drawn, and a preloaded tab is drawn unseen.
   const hearable = (activity.data ?? []).some((a) => a.type === "like" || a.type === "comment" || a.type === "follow");
 
   return (
@@ -116,7 +117,7 @@ export default function Activity() {
         keyExtractor={(a) => a.id}
         refreshing={activity.isRefetching}
         onRefresh={() => activity.refetch()}
-        ListHeaderComponent={hearable && userId ? <NoticeOffer userId={userId} moment="activity" /> : null}
+        ListHeaderComponent={hearable && userId && isFocused ? <NoticeOffer userId={userId} moment="activity" /> : null}
         ListEmptyComponent={
           // A read that failed is no answer: "Nothing yet" would not be true.
           activity.isError ? (
