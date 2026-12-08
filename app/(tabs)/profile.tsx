@@ -13,6 +13,7 @@ import { EraList } from "@/components/EraList";
 import { OnThisDayLine } from "@/components/OnThisDayLine";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { FirstThree, useFirstThree } from "@/components/FirstThree";
 import { LoadFailed } from "@/components/LoadFailed";
 import { readState } from "@/components/readState";
 import { profileRows } from "@/components/profileRows";
@@ -72,6 +73,8 @@ export default function OwnProfile() {
   // Your own posts from this date in earlier years, from the posts already here: On this day's way in.
   const today = new Date().toDateString();
   const memories = useMemo(() => onThisDay(posts.data ?? [], new Date(today)), [posts.data, today]);
+  // A new member's first three, in place of "No photographs yet" while it is due.
+  const firstThree = useFirstThree(userId, profile);
 
   if (!profile) {
     return (
@@ -190,6 +193,20 @@ export default function OwnProfile() {
             posts.refetch();
             eraEdits.refetch();
           }}
+        />
+      ) : gridRead === "empty" && firstThree ? (
+        // Nothing posted yet, and the card is due: it stands where "No photographs yet" would.
+        <PhotoGrid
+          posts={rows}
+          onOpenPost={openPost}
+          refreshing={posts.isRefetching}
+          onRefresh={() => {
+            posts.refetch();
+            tagged.refetch();
+            refreshProfile().catch(() => undefined);
+          }}
+          empty={<FirstThree userId={userId} done={firstThree.done} />}
+          header={header}
         />
       ) : (
         <PhotoGrid

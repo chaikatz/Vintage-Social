@@ -11,6 +11,7 @@ import { openNoticeRoute, tapFollower, tokenFiler, type NavState } from "./pushR
 import { onReturnFromBackground } from "./appReturn";
 import { noteToken, pushSupported, stopReceiving, takeToken, tokenRemoved } from "./pushKept";
 import { fromThreadOnScreen } from "./threadOnScreen";
+import { noticesAsked } from "./noticeAsk";
 
 /**
  * The phone's side of notifications.
@@ -113,9 +114,12 @@ export async function noticePermission(): Promise<{ status: NoticeStatus; canAsk
 }
 
 /**
- * Ask the phone, once the member has chosen to hear (an offer's Continue),
- * and give back its answer. On yes, the token is filed as registerForPush
- * files it. A request that fails gives back what the phone says now.
+ * Ask the phone, once the member has chosen to hear (an offer's Continue,
+ * Settings' "Turn on notifications", the waiting room's button), and give
+ * back its answer. The one place the app asks. On yes, the token is filed
+ * as registerForPush files it. A request that fails gives back what the
+ * phone says now. Either way every offer on screen looks again
+ * (src/components/NoticeOffer.tsx), and goes once there is an answer.
  */
 export async function askForNotices(userId: string): Promise<NoticeStatus> {
   if (!pushSupported()) return "unsupported";
@@ -123,9 +127,12 @@ export async function askForNotices(userId: string): Promise<NoticeStatus> {
   try {
     status = noticeStatus((await Notifications.requestPermissionsAsync()).status);
   } catch {
-    return (await noticePermission()).status;
+    status = (await noticePermission()).status;
+    noticesAsked();
+    return status;
   }
   if (status === "granted") await registerForPush(userId);
+  noticesAsked();
   return status;
 }
 

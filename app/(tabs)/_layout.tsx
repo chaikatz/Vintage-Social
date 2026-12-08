@@ -15,6 +15,8 @@ import { useSession } from "@/providers/SessionProvider";
 import { emitHomeAgain } from "@/utils/homeRefresh";
 import { emitPostAgain } from "@/post/again";
 import { usePushRegistration } from "@/utils/push";
+import { usePresence } from "@/utils/presence";
+import { useDayNotices } from "@/memories/dayNotices";
 import { useFeedBackground } from "@/utils/feedPaper";
 import { useNameTitleStyle } from "@/utils/nameFace";
 
@@ -35,8 +37,12 @@ export default function TabsLayout() {
   // it is on screen, before any pinch can begin. See src/utils/pagerTouches.
   const root = useRef<View>(null);
   const toldPager = useRef(false);
-  // An approved member on a real phone: ask once, file the token.
+  // An approved member on a real phone: the token filed, once the phone allows notices. Nothing is asked here.
   usePushRegistration(session?.user?.id, profileLoaded && profile?.status === "approved");
+  // That the member opened the app today, once a UTC day, for the admins' totals.
+  usePresence(session?.user?.id, profileLoaded && profile?.status === "approved");
+  // On this day from this iPhone, when the member turned it on: not known until the profile is read.
+  useDayNotices(session?.user?.id, profileLoaded ? profile?.status === "approved" : null);
   // Editorial (Preview): while Home is in front, the tab bar is on the feed's paper too.
   const paper = useFeedBackground();
 
