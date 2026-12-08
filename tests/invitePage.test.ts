@@ -62,22 +62,39 @@ const settle = () => new Promise((done) => setImmediate(done));
 /**
  * The page's copy script, run against a stand-in for the page: the note's
  * first sentence as the page renders it, the Copy button, Get started, and
- * a clipboard that either takes the text or refuses it (the hidden-textarea
- * fallback refuses too). Timers are held, never run, so only a copy can move
- * the page on.
+ * a clipboard that takes the text, refuses it (the hidden-textarea fallback
+ * refuses too), never answers, or refuses it while the fallback copies.
+ * The stand-in answers only the selectors the page's own markup matches,
+ * and records what was written, what the fallback copied, each
+ * preventDefault and each timer. Timers are held, never run unless a test
+ * runs one, so only a copy can move the page on.
  */
-async function stage(body: string, clipboard: "works" | "refuses") {
+async function stage(body: string, clipboard: "works" | "refuses" | "hangs" | "fallback") {
   const { runInNewContext } = await import("node:vm");
   const script = body.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
   const said = body.match(/<span data-copied-note[^>]*>([^<]*)<\/span>/)?.[1];
   const clicks = new Map<object, (event: unknown) => void>();
+  const written: string[] = [];
+  const viaTextarea: string[] = [];
+  const timers: { run: () => void; ms: number }[] = [];
+  let prevented = 0;
   const element = (textContent: string, attributes: Record<string, string>) => {
     const el = {
       textContent,
       href: attributes.href ?? "",
       getAttribute: (name: string) => attributes[name] ?? null,
       addEventListener: (_type: string, listener: (event: unknown) => void) => void clicks.set(el, listener),
-      click: () => clicks.get(el)?.({ preventDefault() {}, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }),
+      click: (modifiers: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}) =>
+        clicks.get(el)?.({
+          preventDefault() {
+            prevented += 1;
+          },
+          metaKey: false,
+          ctrlKey: false,
+          shiftKey: false,
+          altKey: false,
+          ...modifiers,
+        }),
     };
     return el;
   };
@@ -88,18 +105,30 @@ async function stage(body: string, clipboard: "works" | "refuses") {
     : null;
   const note = said === undefined ? null : { textContent: said };
   const location = { href: "" };
+  let area: { value: string } | null = null;
   const document = {
     querySelector: (selector: string) => (selector === "[data-copied-note]" ? note : selector === "a.cta[data-copy]" ? start : null),
     querySelectorAll: (selector: string) => (selector === "button.copy[data-copy]" ? [button] : []),
-    createElement: () => ({ value: "", style: {}, setAttribute() {}, select() {}, setSelectionRange() {} }),
-    execCommand: () => false,
+    createElement: () => (area = { value: "", style: {}, setAttribute() {}, select() {}, setSelectionRange() {} } as { value: string }),
+    execCommand: (command: string) => {
+      if (command === "copy" && area) viaTextarea.push(area.value);
+      return clipboard === "fallback";
+    },
     body: { appendChild() {}, removeChild() {} },
   };
   const navigator = {
-    clipboard: { writeText: () => (clipboard === "works" ? Promise.resolve() : Promise.reject(new Error("refused"))) },
+    clipboard: {
+      writeText: (text: string) => {
+        written.push(text);
+        if (clipboard === "works") return Promise.resolve();
+        if (clipboard === "hangs") return new Promise<void>(() => {});
+        return Promise.reject(new Error("refused"));
+      },
+    },
   };
-  runInNewContext(script, { document, navigator, location, setTimeout: () => 0, clearTimeout: () => {} });
-  return { note: note ?? { textContent: "" }, button, start, location };
+  const setTimeout = (run: () => void, ms: number) => timers.push({ run, ms });
+  runInNewContext(script, { document, navigator, location, setTimeout, clearTimeout: () => {} });
+  return { note: note ?? { textContent: "" }, button, start, location, written, viaTextarea, timers, prevented: () => prevented };
 }
 
 describe("the invitation page", () => {
@@ -318,6 +347,65 @@ describe("the invitation page", () => {
       expect(at.note.textContent, clipboard).toBe(clipboard === "works" ? "Your invitation is copied." : "Couldn’t copy. Enter the code below.");
       expect(at.location.href, clipboard).toBe("https://apps.apple.com/app/id6808026151");
     }
+  });
+
+  it("runs its own script: each button copies the link itself, and Get started goes only once the copy is done", async () => {
+    process.env.VINTAGE_INSTALL_URL = "https://apps.apple.com/app/id6808026151";
+    const { body } = await get("chai");
+    const link = "https://vintage.example/i/chai";
+    const store = "https://apps.apple.com/app/id6808026151";
+
+    // Copy invitation writes the link, nothing else, and says so.
+    let at = await stage(body, "works");
+    at.button.click();
+    await settle();
+    expect(at.written).toEqual([link]);
+    expect(at.button.textContent).toBe("Copied");
+
+    // Get started: the link's own navigation is stopped, the link is written, and the App Store waits for the copy.
+    at = await stage(body, "works");
+    at.start?.click();
+    expect(at.prevented()).toBe(1);
+    expect(at.written).toEqual([link]);
+    expect(at.location.href).toBe("");
+    await settle();
+    expect(at.location.href).toBe(store);
+    // The 300 ms wait, once the copy has gone, goes nowhere a second time.
+    at.location.href = "elsewhere";
+    at.timers.find((t) => t.ms === 300)?.run();
+    expect(at.location.href).toBe("elsewhere");
+
+    // A copy that never answers: the App Store after 300 ms, not before.
+    at = await stage(body, "hangs");
+    at.start?.click();
+    await settle();
+    expect(at.written).toEqual([link]);
+    expect(at.location.href).toBe("");
+    const wait = at.timers.find((t) => t.ms === 300);
+    expect(wait).toBeDefined();
+    wait?.run();
+    expect(at.location.href).toBe(store);
+
+    // A modifier-click is the browser's own: nothing stopped, nothing copied, nowhere sent.
+    for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey"] as const) {
+      at = await stage(body, "works");
+      at.start?.click({ [key]: true });
+      await settle();
+      expect({ key, prevented: at.prevented(), written: at.written, href: at.location.href }).toEqual({ key, prevented: 0, written: [], href: "" });
+    }
+
+    // writeText refused: the hidden textarea copies the same link, the page says it is copied, and Get started still goes.
+    at = await stage(body, "fallback");
+    at.button.click();
+    await settle();
+    expect(at.viaTextarea).toEqual([link]);
+    expect(at.button.textContent).toBe("Copied");
+    at = await stage(body, "fallback");
+    at.start?.click();
+    await settle();
+    expect(at.viaTextarea).toEqual([link]);
+    expect(at.note.textContent).toBe("Your invitation is copied.");
+    expect(at.location.href).toBe(store);
   });
 
   it("says when Copy invitation fails on the page without an install link, where the note has nothing to change", async () => {

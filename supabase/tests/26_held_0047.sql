@@ -298,6 +298,46 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from storage.buckets where id = 'held') || ',' ||
    (select count(*)::text from public.held_files where post_id::text like '0a471000-%'));
 
+-- While 0047 (or push version 5) is rolled back, held files are released
+-- by hand (APP_STORE_LAUNCH.md, step 4, "The text live since item 5"):
+-- its list, as written there, is what version 5's release lets go, and its
+-- clear leaves a record as version 5 leaves it. Q1 is due; Q2 preserved;
+-- Q3 live again; Q4 not due yet; Q5's photograph is gone (its account
+-- deleted); Q6 never held.
+\set q1 '0a472000-0000-4000-8000-000000000001'
+\set q2 '0a472000-0000-4000-8000-000000000002'
+\set q3 '0a472000-0000-4000-8000-000000000003'
+\set q4 '0a472000-0000-4000-8000-000000000004'
+\set q5 '0a472000-0000-4000-8000-000000000005'
+\set q6 '0a472000-0000-4000-8000-000000000006'
+insert into public.posts (id, author_id, media_type, media_path, thumb_path, filter_id, caption, removed_at) values
+  (:'q1', :'ana', 'photo', :'ana' || '/q1.jpg', null, 'kodachrome', 'q one', now() - interval '91 days'),
+  (:'q2', :'ana', 'photo', :'ana' || '/q2.jpg', null, 'kodachrome', 'q two', now() - interval '91 days'),
+  (:'q3', :'ana', 'photo', :'ana' || '/q3.jpg', null, 'kodachrome', 'q three', null),
+  (:'q4', :'ana', 'photo', :'ana' || '/q4.jpg', null, 'kodachrome', 'q four', now() - interval '1 day'),
+  (:'q6', :'ana', 'photo', :'ana' || '/q6.jpg', null, 'kodachrome', 'q six', now() - interval '91 days');
+insert into public.held_files (post_id, author_id, media_type, media_path, thumb_path, held_at, keep_until, preserve) values
+  (:'q1', :'ana', 'photo', :'ana' || '/q1.jpg', null, now() - interval '91 days', now() - interval '1 day', false),
+  (:'q2', :'ana', 'photo', :'ana' || '/q2.jpg', null, now() - interval '91 days', now() - interval '1 day', true),
+  (:'q3', :'ana', 'photo', :'ana' || '/q3.jpg', null, now() - interval '91 days', now() - interval '1 day', false),
+  (:'q4', :'ana', 'photo', :'ana' || '/q4.jpg', null, now() - interval '1 day', now() + interval '89 days', false),
+  (:'q5', :'ana', 'photo', :'ana' || '/q5.jpg', null, now() - interval '91 days', now() - interval '1 day', false),
+  (:'q6', :'ana', 'photo', :'ana' || '/q6.jpg', null, null, now() - interval '1 day', false);
+create temp table h47_by_hand as
+select h.post_id from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null);
+insert into tests.results (name, expected, actual) values
+  ('by hand: the list is what release lets go, never preserved, live again, not due or not held', :'q1' || ',' || :'q5',
+   (select string_agg(post_id::text, ',' order by post_id) from h47_by_hand where post_id::text like '0a472000-%'));
+update public.held_files set released_at = now(), author_id = null, media_path = null, thumb_path = null where post_id = :'q1';
+insert into tests.results (name, expected, actual) values
+  ('by hand: a record cleared as version 5 clears it, and off the list', 'none|photo|none|none|true|' || :'q5',
+   (select coalesce(author_id::text, 'none') || '|' || media_type || '|' || coalesce(media_path, 'none') || '|' || coalesce(thumb_path, 'none')
+           || '|' || (released_at is not null)::text
+      from public.held_files where post_id = :'q1') || '|' ||
+   (select string_agg(h.post_id::text, ',' order by h.post_id) from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null) and h.post_id::text like '0a472000-%'));
+delete from public.held_files where post_id::text like '0a472000-%';
+delete from public.posts where id::text like '0a472000-%';
+
 \o /dev/null
 \ir ../migrations/0047_removed_photographs_held_privately.sql
 \o

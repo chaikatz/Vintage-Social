@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PRIVACY_POLICY } from "@/legal/documents";
 
 /**
  * SAFETY_OPERATIONS.md: what the admins do with a removal request, an image
@@ -138,10 +139,16 @@ describe("SAFETY_OPERATIONS.md", () => {
     expect(sql).toContain("select cron.schedule('vintage-held-release', '37 5 * * *',");
     expect(held).toContain("asked for again by the database every ten minutes (`vintage-hold-retry`, 0047)");
     expect(sql).toContain("select cron.schedule('vintage-hold-retry', '*/10 * * * *',");
-    // The waiting list is the retry's own: removed, not held, with a file of ours.
+    // The waiting list is the retry's own: removed, not held, with a file of ours. A house photograph at an
+    // https: address, or a file: placeholder, has no file to hold and must never wait here for good.
     expect(held).toContain(
       "select h.post_id, h.created_at from public.held_files h join public.posts p on p.id = h.post_id and p.removed_at is not null where h.held_at is null and h.released_at is null and (h.media_path is not null or h.thumb_path is not null);",
     );
+    const waiting =
+      "from public.held_files h join public.posts p on p.id = h.post_id and p.removed_at is not null where h.held_at is null and h.released_at is null and (h.media_path is not null or h.thumb_path is not null)";
+    expect(held).toContain(`select h.post_id, h.created_at ${waiting};`);
+    expect(sql, "0047's vintage-hold-retry reads the same rows").toContain(`$$select public.push_event('hold', h.post_id) ${waiting} and h.created_at < now() - interval '5 minutes' limit 50$$`);
+    expect(held).not.toContain("select post_id, created_at from public.held_files where held_at is null and released_at is null;");
     // What a released record keeps, as version 5 clears it.
     expect(held).toContain("Who posted it and where its files were are cleared");
     expect(readFileSync(path.join(root, "supabase/functions/push/index.ts"), "utf8")).toContain(
@@ -150,7 +157,44 @@ describe("SAFETY_OPERATIONS.md", () => {
     // The old public address is checked, on production's plan, never assumed.
     expect(held).toContain("`cf-cache-status: HIT`");
     expect(held).toContain("must answer 400 or 404, never 200 or HIT");
+    // Without Smart CDN a cached copy can answer for the whole max-age photographs are uploaded with.
+    expect(held).toContain("can go on answering there for up to a year (photographs are uploaded with `max-age=31536000`)");
+    expect(held).toContain("so production must be on the Pro plan or above.");
+    expect(held).not.toContain("until it expires");
+    expect(readFileSync(path.join(root, "src/uploads/storageUpload.ts"), "utf8")).toContain("export const IMMUTABLE_CACHE_SECONDS = 31_536_000;");
     expect(held).not.toContain("neither can anyone holding their old address");
+  });
+
+  it("saves a reported account's details before a deletion could take them, and keeps them a year", () => {
+    const csam = flat(section(3));
+    const save = "select a.id as account_id, a.username, u.email, a.created_at as joined, p.id as photograph_id, p.created_at as posted from public.posts p join public.profiles a on a.id = p.author_id join auth.users u on u.id = a.id where p.id = '<id>';";
+    expect(csam).toContain(save);
+    // Saved before the report and before the suspension, after which the waiting screen can delete the account.
+    expect(csam.indexOf(save)).toBeLessThan(csam.indexOf("Report it through the CyberTipline's portal"));
+    expect(csam.indexOf(save)).toBeLessThan(csam.indexOf("Suspend the account"));
+    expect(csam).toContain("Keep them for a year from the day the report was submitted, even if the member deletes the account.");
+    expect(readFileSync(path.join(root, "app/(gate)/pending.tsx"), "utf8")).toMatch(/Delete my account/);
+    // The columns the query reads.
+    const schema = readFileSync(path.join(root, "supabase/migrations/0001_schema.sql"), "utf8");
+    expect(schema).toMatch(/create table public\.profiles \([\s\S]*?created_at\s+timestamptz not null default now\(\)/);
+    // Records keep a CyberTipline case's details, which the Privacy Policy says it keeps.
+    const records = flat(section(4));
+    expect(records).toContain("A CyberTipline report is the exception: the account's details saved with it (section 3) are kept, even if the account is deleted,");
+    expect(PRIVACY_POLICY).toContain(
+      "The other is an account we must report to the authorities: what we report about it, such as its username and email address, is kept for as long as the law requires, even if the account is deleted.",
+    );
+  });
+
+  it("tells a member their counter-notice goes to whoever sent the notice, as the Privacy Policy says", () => {
+    const templates = flat(section(7));
+    const removed = templates.slice(templates.indexOf("**Copyright removed**"));
+    expect(removed).toContain(
+      "We send a copy of your counter-notice, with your name, address and phone number, to the person who sent the notice, as the law requires.",
+    );
+    expect(flat(section(4))).toContain("Send a copy to whoever sent the notice, with \"Counter-notice received\"");
+    expect(PRIVACY_POLICY).toContain(
+      "If you answer a copyright notice with a counter-notice, we send it, with your name, address and phone number, to the person who sent the notice.",
+    );
   });
 
   it("checks a restore's held record is gone, so a later removal holds again", () => {

@@ -291,7 +291,7 @@ describe("the harness runs them", () => {
     }
   });
 
-  it("then 16 with a test key, 17 in 26 rows every one ok, and 15 without error, in the first database", () => {
+  it("then 16 with a test key, 17 in 26 rows every one ok, and 15 without error on the bare database, in the first database", () => {
     const r = runner();
     expect(r).toContain(`readFileSync(releaseKey, "utf8").replace("'PASTE_KEY_HERE'", "'test-removal-request-key'")`);
     const first = r.slice(r.indexOf('"28_presence_growth_0049.sql"'), r.indexOf("The staging runbook"));
@@ -300,6 +300,32 @@ describe("the harness runs them", () => {
     expect(first).toContain("r.status !== 0 || rows.length !== 26 || failing.length > 0 || errors.length > 0");
     expect(first).toMatch(/psql\(\["-U", "vintage_owner", "-A", "-F", "\|", "-f", houseReach\]/);
     expect(first).toContain("r.status !== 0 || rows.length !== 16 || errors.length > 0");
+  });
+
+  it("and 15 read as the gate it is: every row ok with the review account as production has it, rows 3 and 16 f when broken", () => {
+    const r = runner();
+    const first = r.slice(r.indexOf('"28_presence_growth_0049.sql"'), r.indexOf("The staging runbook"));
+    const gate = first.slice(first.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
+    expect(gate.length).toBeGreaterThan(0);
+    // One transaction, rolled back, so the staging steps and the second database see nothing of it.
+    expect(gate.indexOf('"begin;"')).toBeGreaterThan(0);
+    // The source writes psql's backslash as two characters.
+    const broken = gate.indexOf('"\\\\echo gate-broken"');
+    expect(broken).toBeGreaterThan(gate.indexOf('"begin;"'));
+    expect(gate.indexOf('"rollback;"')).toBeGreaterThan(broken);
+    // The review account as 10 leaves it (5 invitations) and following every house account, accepted.
+    expect(read("supabase/production/10_reviewer_account.sql")).toMatch(/invite_quota = 5\b/);
+    expect(gate).toContain("update public.profiles set status = 'approved', invite_quota = 5 where username = 'app_review';");
+    expect(gate).toContain("and h.is_house;");
+    expect(gate).toContain("set status = 'accepted' where follower_id = (select id from public.profiles where username = 'app_review') and status = 'pending';");
+    // Every row t as production has it; a house like and one invitation left read f on rows 3 and 16.
+    expect(gate).toContain('const notOk = asProduction.filter((l) => !l.endsWith("|t"));');
+    expect(gate).toContain('row(broken, 3).endsWith("|f")');
+    expect(gate).toContain('row(broken, 16) === "16|app_review has at least 2 invitations left|no|yes|f"');
+    expect(gate).toContain('row(asProduction, 16) === "16|app_review has at least 2 invitations left|yes|yes|t"');
+    expect(gate).toContain("asProduction.length !== 16 || notOk.length > 0 || broken.length !== 16 || !caught || errors.length > 0");
+    // Row 16's words are 15's own.
+    expect(read("supabase/production/15_house_reach_check.sql")).toContain("select 16, 'app_review has at least 2 invitations left',");
   });
 
   it("and 16 and 17 again in the 0038-first database, which applies every migration too", () => {

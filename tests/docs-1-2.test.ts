@@ -73,8 +73,12 @@ describe("the Privacy Policy for 1.2", () => {
     expect(removed).toBeGreaterThan(who);
     expect(removed).toBeLessThan(indexOf("## Where it is kept"));
     expect(policy[removed]).toContain("It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it");
-    // (e2) The one exception, straight after the deletion paragraph, which is unchanged.
-    expect(policy[indexOf("As a member you can") + 1]).toBe("Photographs the admins removed are the one exception: see “Who can see what”.");
+    // (e2) The two exceptions, straight after the deletion paragraph, which is unchanged: removed photographs,
+    // and what is kept of an account reported to NCMEC (SAFETY_OPERATIONS.md section 3), which deleting it cannot undo.
+    expect(policy[indexOf("As a member you can") + 1]).toBe(
+      "Photographs the admins removed are one exception: see “Who can see what”. The other is an account we must report to the authorities: what we report about it, such as its username and email address, is kept for as long as the law requires, even if the account is deleted.",
+    );
+    expect(PRIVACY_POLICY).not.toContain("the one exception");
     // (f) Children, 18 and over, with the 1.2 confirmation.
     expect(policy[indexOf("## Children") + 1]).toMatch(/^VINTAGE is for people aged 18 and over\. From version 1\.2, the application and the invitation each ask you to confirm/);
     expect(policy[indexOf("## Children") + 1]).toContain("If we learn that an account belongs to someone under 18, we suspend it and delete it.");
@@ -265,14 +269,77 @@ describe("the launch guide for 1.2", () => {
     expect(item5.indexOf("check production's storage CDN")).toBeGreaterThan(0);
     expect(item5.indexOf("check production's storage CDN")).toBeLessThan(item5.indexOf("Then `npx vercel --prod` from the merged branch"));
     expect(item5).toContain("Smart CDN");
+    // Photographs are uploaded to be cached for a year, and the Free plan's CDN forgets nothing on a move:
+    // the 48 hours cannot be kept there, so the plan is required, never a softer sentence in the policy.
+    expect(read("src/uploads/storageUpload.ts")).toContain("export const IMMUTABLE_CACHE_SECONDS = 31_536_000;");
+    expect(item5).toContain("for up to a year, because photographs are uploaded to be kept that long (`max-age=31536000`)");
+    expect(item5).toContain("So production must be on Pro or above, with Smart CDN on, before this item.");
+    expect(item5).not.toMatch(/sentence counsel approves|for a time/);
     const item8 = text.slice(text.indexOf("**`supabase/production/18_hold_already_removed.sql`**"), text.indexOf("**On release day**"));
     expect(item8).toContain("`cf-cache-status: HIT`");
     expect(item8).toContain("it must answer 400 or 404, never 200 or HIT");
+    expect(item8).not.toContain("put live the sentence item 5 describes");
     // Approving 0047 approves the daily deletion it starts.
     const item6 = text.slice(text.indexOf("**0044, 0045, 0047, 0048 and 0049**"), text.indexOf("`supabase/production/17_release_1_2_verify.sql`"));
     expect(item6).toContain("so approving 0047 approves that deletion");
     expect(item6).toContain("`vintage-held-release`");
     expect(item6).toContain("`vintage-hold-retry`");
+  });
+
+  it("says, for each way back and a skipped 0045, which words live since item 5 stop being true", () => {
+    const text = flat(release());
+    const back = text.slice(text.indexOf("**Rollbacks.**"));
+    const legal = back.slice(back.indexOf("**The text live since item 5.**"));
+    expect(legal.length).toBeGreaterThan("**The text live since item 5.**".length);
+    expect(legal).toContain("change it the same day: edit `src/legal/documents.ts`, run `npm run build:legal`, commit, and run `npx vercel --prod` from the merged branch.");
+    const notes = flat(reviewNotes());
+    // Every sentence it quotes is in the text it names, word for word, so the owner can find it.
+    const quoted: [string, string, string][] = [
+      ["**Push version 5 or 0047:**", PRIVACY_POLICY, "A photograph the admins remove leaves the club at once"],
+      ["**0045, rolled back or skipped:**", TERMS_OF_USE, "Only members who already follow them see them."],
+      ["**0045, rolled back or skipped:**", notes, "only accounts that follow them see them,"],
+      [
+        "**0044:**",
+        PRIVACY_POLICY,
+        "You and the member who invited you follow each other, unless that member’s account is private, when your follow is a request they answer. Either of you can unfollow.",
+      ],
+      [
+        "**0044:**",
+        TERMS_OF_USE,
+        "When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow.",
+      ],
+      ["**0044:**", notes, "That account is approved at once; it and the review account follow each other."],
+      ["**0049:**", PRIVACY_POLICY, "Opening the app."],
+    ];
+    for (const [bullet, doc, words] of quoted) {
+      const item = legal.slice(legal.indexOf(bullet), legal.indexOf(" - **", legal.indexOf(bullet) + 1) >>> 0);
+      expect(legal.indexOf(bullet), bullet).toBeGreaterThan(0);
+      expect(item, `${bullet} ${words}`).toContain(`"${words}"`);
+      expect(doc, words).toContain(words);
+    }
+    // 0048's way back cuts the Children sentence where the kept record begins.
+    expect(legal).toContain('In the Privacy Policy\'s "Children", end the second sentence at "before you join." and add after it');
+    expect(PRIVACY_POLICY).toContain("each ask you to confirm that you are before you join, and we keep that you did, when, and on which of them, with your account.");
+    // Held files released by hand while version 5 or 0047 is back are cleared as version 5 clears them,
+    // and the photographs removed in the gap are held once both are back.
+    const list =
+      "select h.post_id from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null);";
+    const clear = "update public.held_files set released_at = now(), author_id = null, media_path = null, thumb_path = null where post_id = '<post id>';";
+    expect(legal).toContain(`List it with \`${list}\` then delete each one's \`<post id>\` folder in Storage → \`held\``);
+    expect(legal).toContain(`\`${clear}\``);
+    // The harness runs both, as written, while 0047 is rolled back (26_held_0047.sql).
+    const held = read("supabase/tests/26_held_0047.sql");
+    expect(held).toContain(`create temp table h47_by_hand as\n${list}`);
+    expect(held).toContain(clear.replace("'<post id>'", ":'q1'"));
+    // And version 5's release reads the same rows.
+    const push = read("supabase/functions/push/index.ts");
+    expect(push).toContain('.not("held_at", "is", null)\n      .is("released_at", null)\n      .eq("preserve", false)\n      .lt("keep_until", now);');
+    expect(push).toContain('await admin.from("posts").select("id").in("id", ids).is("removed_at", null);');
+    expect(push).toContain(".update({ released_at: now, author_id: null, media_path: null, thumb_path: null })");
+    expect(legal).toContain("then run `18_hold_already_removed.sql`, which holds every photograph removed in the gap.");
+    // Item 6 points there when 0045 is skipped.
+    const item6 = text.slice(text.indexOf("**0044, 0045, 0047, 0048 and 0049**"), text.indexOf("`supabase/production/17_release_1_2_verify.sql`"));
+    expect(item6).toContain("if it does not, skip 0045, stop and ask Claude, and that day make the change that \"The text live since item 5\" (the end of Rollbacks) gives for a skipped 0045.");
   });
 
   it("keeps the review account's 5 invitations as its own allowance, and the install address for when 1.1 is live", () => {
@@ -379,10 +446,30 @@ describe("the 1.2 documents, held to the merged code", () => {
 
   it("name every count the opening days feed, as admin_growth counts them", () => {
     expect(starting("Opening the app.")).toContain(
-      "used only to count how many members use the club each day, week and month, how many of those post, and how many new members open it on three days of their first week.",
+      "used only to count how many members use the club each day, week and month, how many of those post, how many new members open it on three days of their first week, and how many of those also, in that week, post three photographs and follow five members who follow them back.",
     );
     const growth = read("supabase/migrations/0049_presence_and_growth.sql");
-    for (const key of ["'day', w.day_w", "'week_posted', w.week_posted_w", "'days_3', case when a.days_n >= 5"]) expect(growth, key).toContain(key);
+    for (const key of [
+      "'day', w.day_w",
+      "'week_posted', w.week_posted_w",
+      "'days_3', case when a.days_n >= 5",
+      // Activation (and its rate) needs the three opening days too, with the follows and the photographs.
+      "'activated', case when a.activated_n >= 5",
+      "count(*) filter (where s.mutual and s.posted and s.opened) as activated_n",
+      "(select count(distinct d.day) from public.member_days d",
+    ]) {
+      expect(growth, key).toContain(key);
+    }
+  });
+
+  it("say On this day leaves screenshots out, as dayCount counts", () => {
+    const onThisDay = starting("On this day reminders.");
+    expect(onThisDay).toContain("for photographs taken on the coming days in earlier years, by their dates, leaving out screenshots, and asks iOS");
+    expect(onThisDay).not.toContain("by their dates alone");
+    const discovery = read("src/darkroom/discovery.ts");
+    expect(discovery).toContain('const [all, screenshots, lost] = await Promise.all([lib.count(range), lib.count(range, "screenshot"), lostIn(lib, range)]);');
+    expect(discovery).toContain("const counts = await Promise.all(list.map((year) => photographs(lib, around(anniversary(year, month, day), 0))));");
+    expect(read("src/memories/dayNotices.ts")).toMatch(/import \{ dayCount,[^}]*\} from "@\/darkroom\/discovery";/);
   });
 
   it("keep the 18-or-over door as 0048 records it, the waiting room's included", () => {

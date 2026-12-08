@@ -189,12 +189,27 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
   asks again every ten minutes; if it is still empty after half an hour,
   tell the owner, who reads why in the `push` function's logs (section 5).
 
+- Save the account's details straight away: a member can delete their
+  account at any time (a suspended one from the waiting screen), and
+  that deletes its email, profile and photographs. The report needs
+  them, and the law asks for what was reported to be kept for a year
+  (18 U.S.C. §2258A(h)). **Confirm with counsel.** In the SQL Editor:
+
+  ```sql
+  select a.id as account_id, a.username, u.email, a.created_at as joined, p.id as photograph_id, p.created_at as posted from public.posts p join public.profiles a on a.id = p.author_id join auth.users u on u.id = a.id where p.id = '<id>';
+  ```
+
+  Put the row in the records (section 4, Records), never in this
+  repository or a chat. Only the admins and counsel read it.
 - Report it through the CyberTipline's portal for electronic service
   providers, as soon as reasonably possible: the account (username, email,
   account id), when it was posted, the photograph's id, and what was seen.
   What goes with the report, the file included, follows the portal's
   instructions and counsel's advice. **Confirm with counsel.**
-- Record the CyberTipline report number (section 4, Records).
+- Record the CyberTipline report number with the details you saved
+  (section 4, Records). Keep them for a year from the day the report was
+  submitted, even if the member deletes the account. **Confirm with
+  counsel.**
 - Suspend the account (Profile → shield → Members → Suspend). Never tell
   the member why, or that a report was made. **Confirm with counsel.**
 - If anyone is in immediate danger, call the police first.
@@ -245,7 +260,9 @@ address and phone; and their consent to the jurisdiction of a federal court
 (§512(g)(3)). **Confirm with counsel.**
 
 - Send a copy to whoever sent the notice, with "Counter-notice received"
-  (section 7).
+  (section 7), the member's name, address and phone included, as the
+  "Copyright removed" template and the Privacy Policy tell the member.
+  **Confirm with counsel.**
 - Restore the material no sooner than 10 and no later than 14 business
   days after the counter-notice arrived, unless the sender has told you
   they filed a court action. **Confirm with counsel.** To restore, in the
@@ -279,15 +296,20 @@ address and phone; and their consent to the jurisdiction of a federal court
 
 **Records.** For each notice and counter-notice: its reference (R-…), when
 it arrived, what was removed and when, what was sent to whom and when, and
-when anything was restored; and each CyberTipline report number.
+when anything was restored; and each CyberTipline report number, with the
+account's details section 3 saves.
 
 - OWNER: where the records are kept (never in this repository)
 - The Privacy Policy promises that a removal request is deleted a year
   after it is received (the database does this for its own copy), so keep
   your copies, the mailbox's included, no longer than that. Report
   numbers, dates and what was done may be kept without the person's
-  details. If counsel says something must be kept longer, change the
-  Privacy Policy first. **Confirm with counsel.**
+  details. A CyberTipline report is the exception: the account's details
+  saved with it (section 3) are kept, even if the account is deleted,
+  for a year from the day the report was submitted, and then deleted
+  (the Privacy Policy says: for as long as the law requires). If counsel
+  says something must be kept longer, change the Privacy Policy first.
+  **Confirm with counsel.**
 
 ## 5. Held files
 
@@ -296,7 +318,9 @@ when anything was restored; and each CyberTipline report number.
   the CDN in front of storage to forget its copy at the old public
   address. With Smart CDN (Supabase's Pro plan and above) the old address
   stops answering within about a minute; without it, a copy the CDN
-  already keeps may go on answering there until it expires.
+  already keeps can go on answering there for up to a year (photographs
+  are uploaded with `max-age=31536000`), far past the 48 hours of
+  section 2, so production must be on the Pro plan or above.
   `APP_STORE_LAUNCH.md` step 4 ("Release 1.2") checks the plan before
   the Privacy Policy goes live (item 5), and checks the old address on
   production once 0047 is applied (item 8): open a test photograph's
@@ -458,7 +482,9 @@ procedure does not keep. **Confirm with counsel** before first use.
 > jurisdiction of the federal district court for your address (or, outside
 > the United States, any judicial district in which VINTAGE may be found),
 > and that you will accept service of process from the person who sent the
-> notice; and your signature.
+> notice; and your signature. We send a copy of your counter-notice,
+> with your name, address and phone number, to the person who sent the
+> notice, as the law requires.
 
 The Privacy Policy promises the member is never told who asked. If counsel
 advises sending the notice itself to the member, change the policy first.

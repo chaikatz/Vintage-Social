@@ -411,6 +411,57 @@ try {
         console.log(`ok (${rows.length} rows, no error)`);
       }
     }
+    // 15 is the gate before 0045 (APP_STORE_LAUNCH.md step 4, "Release
+    // 1.2", item 2): every row's ok must read true. Here nothing in the
+    // database is the review account, so read the gate as production has
+    // it, in one transaction that is rolled back, so nothing after sees a
+    // change: the review account approved with 5 invitations and following
+    // every house account, as 10_reviewer_account.sql and the 8 November
+    // follows leave it (made by hand: the stand-in auth.users is narrower
+    // than 10's insert). Every row must end in t. Then, still inside, a
+    // house account's like on a member's photograph and one invitation
+    // left: row 3 and row 16 must read f, row 16 with "no".
+    if (existsSync(houseReach) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/15_house_reach_check.sql with the review account (rolled back) … ");
+      const gate = join(dir, "15_house_reach_gate.sql");
+      writeFileSync(gate, [
+        "begin;",
+        "insert into auth.users (id, email, raw_user_meta_data) values ('0a150000-0000-4000-8000-000000000015', 'app-review@example.test', '{\"username\": \"app_review\", \"full_name\": \"App Review\"}');",
+        "update public.profiles set status = 'approved', invite_quota = 5 where username = 'app_review';",
+        "insert into public.follows (follower_id, followee_id) select r.id, h.id from public.profiles r cross join public.profiles h where r.username = 'app_review' and h.is_house;",
+        // A private house account's follow is filed as a request (0038); the review account's are accepted.
+        "update public.follows set status = 'accepted' where follower_id = (select id from public.profiles where username = 'app_review') and status = 'pending';",
+        "\\echo gate-as-production",
+        `\\i '${houseReach}'`,
+        "update public.profiles set invite_quota = 1 where username = 'app_review';",
+        "insert into public.likes (user_id, post_id) select (select id from public.profiles where is_house order by id limit 1), (select p.id from public.posts p join public.profiles a on a.id = p.author_id where not a.is_house and a.username <> 'app_review' and p.removed_at is null order by p.id limit 1);",
+        "\\echo gate-broken",
+        `\\i '${houseReach}'`,
+        "rollback;",
+      ].join("\n") + "\n");
+      if (runAs) execFileSync("chown", [runAs, gate]);
+      const r = psql(["-U", "vintage_owner", "-q", "-A", "-F", "|", "-f", gate], { allowFail: true });
+      const out = r.stdout ?? "";
+      const rowsIn = (part) => part.split("\n").filter((l) => /^\d+\|/.test(l));
+      const asProduction = rowsIn(out.slice(out.indexOf("gate-as-production"), out.indexOf("gate-broken")));
+      const broken = rowsIn(out.slice(out.indexOf("gate-broken")));
+      const notOk = asProduction.filter((l) => !l.endsWith("|t"));
+      const row = (rows, n) => rows.find((l) => l.startsWith(`${n}|`)) ?? "";
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      const caught =
+        row(broken, 3).endsWith("|f") &&
+        row(broken, 16) === "16|app_review has at least 2 invitations left|no|yes|f" &&
+        row(asProduction, 16) === "16|app_review has at least 2 invitations left|yes|yes|t" &&
+        !/\|0\|0\|t$/.test(row(asProduction, 11));
+      if (r.status !== 0 || out.indexOf("gate-broken") < 0 || asProduction.length !== 16 || notOk.length > 0 || broken.length !== 16 || !caught || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(out);
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${asProduction.length} rows ok as production has the review account; a house like and one invitation left read f)`);
+      }
+    }
   }
 
   // The staging runbook is SQL a person pastes by hand into the Supabase

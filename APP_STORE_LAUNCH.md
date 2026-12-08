@@ -691,18 +691,18 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    item 2 of section 6), run `npm run build:legal`, and commit that
    alone. Before the deploy, check production's storage CDN, because the
    policy says a removed photograph's file is moved where no member can
-   reach it: Supabase → **Settings** → **Billing** names the plan, and
-   on Pro or above **Storage** → **Settings** shows Smart CDN on. With
-   Smart CDN, a removed photograph's old public address stops answering
-   within about a minute of its hold (item 8 checks it). Without it (the
-   Free plan), a copy the CDN already keeps can answer there until it
-   expires: either move production to Pro first, or, before this item,
-   add a sentence counsel approves to the held-files paragraph of the
-   Privacy Policy (`src/legal/documents.ts`, then `npm run build:legal`)
-   and to `SAFETY_OPERATIONS.md` section 5, saying a copy the network's
-   cache already keeps may answer at its old address for a time, and
-   commit it. Then `npx vercel --prod` from the merged branch, and check
-   step 3's pages, and:
+   reach it, and `SAFETY_OPERATIONS.md` section 2 removes an intimate
+   image within 48 hours: Supabase → **Settings** → **Billing** names
+   the plan, and on Pro or above **Storage** → **Settings** shows Smart
+   CDN on. With Smart CDN, a removed photograph's old public address
+   stops answering within about a minute of its hold (item 8 checks it).
+   Without it (the Free plan), a copy the CDN already keeps can go on
+   answering there for up to a year, because photographs are uploaded to
+   be kept that long (`max-age=31536000`): far past those 48 hours, and
+   no sentence in the policy would change that. So production must be on
+   Pro or above, with Smart CDN on, before this item. If it is not, move
+   it to Pro first, or stop here and ask Claude. Then `npx vercel --prod`
+   from the merged branch, and check step 3's pages, and:
    - `https://vintagesocial.app/takedown` shows "Ask us to remove
      something". Send one request from your own email, about a place
      that is not on VINTAGE: the page says "Received. Your reference is
@@ -713,14 +713,17 @@ branch, which would put the 1.2 text and `/takedown` live too early.
      while you have invitations left (a spent link offers Apply for
      membership instead).
 6. **0044, 0045, 0047, 0048 and 0049**, each by itself in the SQL
-   Editor, in that order. Run 0045 only if item 2 still reads ok. After
-   0045, an account that follows no house account finds none in Explore
-   or Search, and the review account still sees all of them. Applying
-   0047 also starts two jobs in the database: every day at 05:37 UTC,
-   push version 5 deletes the held files whose 90 days are over and that
-   are not preserved (`vintage-held-release`), with no step of yours, so
-   approving 0047 approves that deletion; and every ten minutes a hold
-   that did not finish is asked for again (`vintage-hold-retry`). After
+   Editor, in that order. Run 0045 only if item 2 still reads ok; if it
+   does not, skip 0045, stop and ask Claude, and that day make the
+   change that "The text live since item 5" (the end of Rollbacks) gives
+   for a skipped 0045. After 0045, an account that follows no house
+   account finds none in Explore or Search, and the review account still
+   sees all of them. Applying 0047 also starts two jobs in the database:
+   every day at 05:37 UTC, push version 5 deletes the held files whose
+   90 days are over and that are not preserved (`vintage-held-release`),
+   with no step of yours, so approving 0047 approves that deletion; and
+   every ten minutes a hold that did not finish is asked for again
+   (`vintage-hold-retry`). After
    0047, `select jobname, schedule from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry');`
    reads both.
 7. **`supabase/production/17_release_1_2_verify.sql`**: 26 rows, every
@@ -742,8 +745,9 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    an answer shows `cf-cache-status: HIT`. Remove the photograph as an
    admin, wait two minutes, and run the same `curl` again: it must answer
    400 or 404, never 200 or HIT. If it still answers, the policy live
-   since item 5 says more than is true: that day, move production to a
-   plan with Smart CDN, or put live the sentence item 5 describes.
+   since item 5 says more than is true, and a removal cannot keep the 48
+   hours of `SAFETY_OPERATIONS.md` section 2: that day, check the plan
+   and Smart CDN again as item 5 says, and ask Claude.
 9. **On release day** (the day 1.2 is released on the App Store), in the
    SQL Editor:
    `update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`
@@ -854,6 +858,48 @@ be run twice.
   ```
 
   1.2 then notes nothing, and Growth says it needs migration 0049.
+
+**The text live since item 5.** The Privacy Policy and Terms go live in
+item 5, before most of what they describe. Each of these ways back, and
+skipping 0045 in item 6, makes part of that text untrue, so change it
+the same day: edit `src/legal/documents.ts`, run `npm run build:legal`,
+commit, and run `npx vercel --prod` from the merged branch. A quoted
+sentence is taken out whole.
+
+- **Push version 5 or 0047:** treat either as short-lived. While one is
+  back, a photograph the admins remove keeps its files at their public
+  addresses, against the Privacy Policy's paragraph that starts "A
+  photograph the admins remove leaves the club at once", and nothing
+  deletes held files by itself. Put both back as soon as you can (push
+  version 5 as in item 1, then 0047 again), then run
+  `18_hold_already_removed.sql`, which holds every photograph removed in
+  the gap. Until then, release what is due by hand. List it with
+  `select h.post_id from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null);`
+  then delete each one's `<post id>` folder in Storage → `held`, and
+  clear its record as version 5 would:
+  `update public.held_files set released_at = now(), author_id = null, media_path = null, thumb_path = null where post_id = '<post id>';`
+  If both cannot be back the same day, stop and ask Claude to reword
+  that paragraph for what is then true, and put it live that day.
+- **0045, rolled back or skipped:** take out of the Terms "Only members
+  who already follow them see them.", and out of the review notes (and
+  in App Store Connect, if 1.2 is still to be reviewed) "only accounts
+  that follow them see them,".
+- **0044:** take out of the Privacy Policy's "Who invited you" "You and
+  the member who invited you follow each other, unless that member’s
+  account is private, when your follow is a request they answer. Either
+  of you can unfollow.", and out of the Terms' "Invitations" "When
+  someone joins on your invitation, you and they follow each other,
+  unless your account is private, when their follow is a request you
+  answer. Either of you can unfollow."; in the review notes, "That
+  account is approved at once; it and the review account follow each
+  other." becomes "That account is approved at once."
+- **0048:** new members' confirmations are no longer kept. In the
+  Privacy Policy's "Children", end the second sentence at "before you
+  join." and add after it "For those who joined before <the day of the
+  way back>, we keep that they did, when, and on which of them, with
+  their account."; take that sentence out once the table is dropped.
+- **0049:** take out the Privacy Policy's paragraph that starts "Opening
+  the app.".
 
 Never run anything against `omvezsrkjizxdfeogccw` (staging) by mistake for
 production, or the other way round: the project name is at the top left of

@@ -70,7 +70,7 @@ describe("the web copies of the documents", () => {
       "We do not read your clipboard, except when you tap Paste beside Invitation in the iPhone app (from version 1.2)",
       "Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club;",
       "A photograph the admins remove leaves the club at once",
-      "Photographs the admins removed are the one exception: see “Who can see what”.",
+      "Photographs the admins removed are one exception: see “Who can see what”. The other is an account we must report to the authorities:",
       "VINTAGE is for people aged 18 and over. From version 1.2,",
       "## If you are not a member",
       "Invitation pages, and the form for asking us to remove something, are hosted on Vercel;",
