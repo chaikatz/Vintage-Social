@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { enterApp, useSession } from "@/providers/SessionProvider";
-import { shouldGoIn } from "./door";
+import { cardOpenIn, shouldGoIn } from "./door";
 
 /**
  * Sends a signed-in visitor through the door, once (see `shouldGoIn`).
@@ -24,4 +25,26 @@ export function useDoorClosesBehind(busy: boolean, invitation?: string): () => P
     if (shouldGoIn(signedIn, busy, gone.current)) void goIn();
   }, [signedIn, busy, goIn]);
   return goIn;
+}
+
+/**
+ * For the route a tapped invitation opens (app/i/[slug].tsx,
+ * app/invite/[slug].tsx): when the card is already open beneath it, back
+ * to that card, which is handed the link's code and moves on to it
+ * (arrivalUpdate), and true, so the route draws nothing. Redirected, the
+ * link laid a second card over the first, which stayed open beneath with
+ * the old invitation and its own door, and could take the visitor in with
+ * that one in the middle of the new card's join. False when no card is
+ * open: the route redirects to a new one, as it always has.
+ */
+export function useBackToTheCard(code: string): boolean {
+  const navigation = useNavigation();
+  const router = useRouter();
+  const open = cardOpenIn(navigation.getState()?.routes);
+  useFocusEffect(
+    useCallback(() => {
+      if (open) router.dismissTo({ pathname: "/(gate)/invite", params: { slug: code } });
+    }, [open, code, router]),
+  );
+  return open;
 }

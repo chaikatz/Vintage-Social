@@ -8,6 +8,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { GateLayout, GateHeading } from "@/components/gate/GateLayout";
 import { GateField } from "@/components/gate/GateField";
 import { GateButton } from "@/components/gate/GateButton";
+import { GateCheck } from "@/components/gate/GateCheck";
 import { colors, spacing, type } from "@/theme";
 import { validateEmail, validatePassword, validateUsername } from "@/utils/validation";
 import { checkUsernameAvailable, submitApplication } from "@/api/membership";
@@ -38,6 +39,8 @@ export default function Apply() {
   const [city, setCity] = useState("");
   const [inviter, setInviter] = useState("");
   const [reason, setReason] = useState("");
+  // Said, not assumed: VINTAGE is for people aged 18 and over.
+  const [adult, setAdult] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [busy, setBusy] = useState(false);
   // Once Submit has been pressed, the filled-in form stays until the
@@ -75,6 +78,7 @@ export default function Apply() {
       username: validateUsername(username),
       fullName: fullName.trim() ? null : "Please tell us your name.",
       reason: reason.trim().length >= 20 ? null : "A sentence or two, at least.",
+      adult: adult ? null : "Please confirm you are 18 or over.",
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -93,6 +97,7 @@ export default function Apply() {
       await submitApplication({
         email,
         password,
+        adult: true,
         fullName,
         desiredUsername: username,
         avatarUri,
@@ -163,6 +168,9 @@ export default function Apply() {
         onChangeText={setPassword}
         error={errors.password}
         secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        passwordRules="minlength: 8;"
       />
       <GateField
         label="Where your photographs live"
@@ -192,6 +200,8 @@ export default function Apply() {
         multiline
         placeholder="A sentence or two, in your own words."
       />
+
+      <GateCheck checked={adult} onChange={setAdult} label="I am 18 or over." error={errors.adult} />
 
       <GateButton title="Submit application" variant="solid" onPress={submit} loading={busy} />
 

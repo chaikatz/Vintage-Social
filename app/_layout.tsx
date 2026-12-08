@@ -71,8 +71,10 @@ export default function RootLayout() {
           <Stack.Screen name="(gate)/landing" options={{ headerShown: false, gestureEnabled: false, fullScreenGestureEnabled: false }} />
           <Stack.Screen name="(gate)/apply" options={{ headerShown: false }} />
           <Stack.Screen name="(gate)/invite" options={{ headerShown: false }} />
-          {/* Carries a tapped invitation's suffix through to the card. */}
+          {/* Carry a tapped invitation's suffix through to the card: the
+              app's own scheme, and the web address a universal link opens. */}
           <Stack.Screen name="invite/[slug]" options={{ headerShown: false }} />
+          <Stack.Screen name="i/[slug]" options={{ headerShown: false }} />
           <Stack.Screen name="(gate)/sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="(gate)/pending" options={{ headerShown: false, gestureEnabled: false, fullScreenGestureEnabled: false }} />
           {/* The tabs are the floor of the signed-in app. Nothing is "back"
@@ -142,6 +144,7 @@ export default function RootLayout() {
           <Stack.Screen name="admin/applications" options={{ title: "Applications" }} />
           <Stack.Screen name="admin/reports" options={{ title: "Reports" }} />
           <Stack.Screen name="admin/members" options={{ title: "Members" }} />
+          <Stack.Screen name="admin/growth" options={{ title: "Growth" }} />
         </Stack>
       </SessionProvider>
     </QueryClientProvider>

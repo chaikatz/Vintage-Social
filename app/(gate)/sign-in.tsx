@@ -73,6 +73,7 @@ export default function SignIn() {
         autoCorrect={false}
         keyboardType="email-address"
         autoComplete="email"
+        textContentType="username"
       />
       <GateField
         label="Password"
@@ -80,6 +81,7 @@ export default function SignIn() {
         onChangeText={setPassword}
         secureTextEntry
         autoComplete="password"
+        textContentType="password"
       />
 
       <GateButton title="Sign in" variant="solid" onPress={submit} loading={busy} />

@@ -44,9 +44,11 @@ describe("an unknown address", () => {
 
 /**
  * One unknown address is an invitation: /i/<code> is the web address a
- * member shares (inviteUrl). Should it open the app (universal links are
- * not in 1.0), it goes to the invitation with its code rather than home
- * with the code lost. The screen's own reader, run as written.
+ * member shares (inviteUrl). From 1.2 the domain opens the app and the
+ * address has its own route (app/i/[slug].tsx, tests/doors-1-2.test.ts);
+ * should one still arrive here, it goes to the invitation with its code
+ * rather than home with the code lost. The screen's own reader, run as
+ * written.
  */
 describe("an invitation's web address", () => {
   const src = code("app/+not-found.tsx");

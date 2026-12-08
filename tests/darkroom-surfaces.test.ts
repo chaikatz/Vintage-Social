@@ -618,7 +618,7 @@ describe("the routes", () => {
 // ---------------------------------------------------------------------------
 
 const PURPOSE =
-  "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. Photographs are read on this iPhone, and none is uploaded unless you post it.";
+  "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. If you turn on On this day from this iPhone in Settings, it reminds you of the days some were taken. Photographs are read on this iPhone, and none is uploaded unless you post it.";
 
 describe("the purpose string", () => {
   it("is one sentence, the same in all three places, and location stays off", () => {
