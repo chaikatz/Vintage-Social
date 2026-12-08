@@ -7,8 +7,9 @@
  * the server running them has neither, a migration that creates one is
  * applied from a copy that makes, in its place, the functions the
  * migrations call from it (net.http_post, cron.schedule and, for a
- * rollback, cron.unschedule), with the same names and arguments and no
- * effect. Nothing else in the file changes, and
+ * rollback, cron.unschedule), with the same names and arguments. None
+ * sends or runs anything; the cron ones keep the jobs in cron.job, as
+ * pg_cron does. Nothing else in the file changes, and
  * a server that has the real extension is given the real one.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -37,11 +38,32 @@ export function extensionStandIns(available) {
       statement: "create extension if not exists pg_cron;",
       sql: [
         "create schema if not exists cron;",
+        // The jobs, kept as pg_cron keeps them, so a test can read what a migration scheduled and
+        // run a rollback as its header writes it (a select from cron.job).
+        "create table if not exists cron.job (jobid bigserial primary key, schedule text not null, command text not null, jobname text unique);",
         "create or replace function cron.schedule(job_name text, schedule text, command text)",
-        "returns bigint language sql as 'select 1::bigint';",
-        // For a migration's rollback, tried in a test: true, as pg_cron answers for a job it had.
+        "returns bigint language sql as $$",
+        "  insert into cron.job (jobname, schedule, command) values ($1, $2, $3)",
+        "  on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command",
+        "  returning jobid",
+        "$$;",
+        // For a migration's rollback, as pg_cron answers: true for a job it had, an error for one it has not.
         "create or replace function cron.unschedule(job_name text)",
-        "returns boolean language sql as 'select true';",
+        "returns boolean language plpgsql as $$",
+        "begin",
+        "  delete from cron.job j where j.jobname = job_name;",
+        "  if not found then raise exception 'could not find valid entry for job ''%''', job_name; end if;",
+        "  return true;",
+        "end",
+        "$$;",
+        "create or replace function cron.unschedule(job_id bigint)",
+        "returns boolean language plpgsql as $$",
+        "begin",
+        "  delete from cron.job j where j.jobid = job_id;",
+        "  if not found then raise exception 'could not find valid entry for job %', job_id; end if;",
+        "  return true;",
+        "end",
+        "$$;",
       ].join("\n"),
     });
   }
@@ -59,7 +81,8 @@ export function withStandIns(file, standIns, scratch, onCopy = () => {}) {
   const stood = [];
   for (const s of standIns) {
     if (!text.includes(s.statement)) continue;
-    text = text.replace(s.statement, s.sql);
+    // A function, so a $ in the stand-in (its dollar quotes) is kept as written.
+    text = text.replace(s.statement, () => s.sql);
     stood.push(s.name);
   }
   if (stood.length === 0) return { path: file, stood };

@@ -105,7 +105,10 @@ which carries every migration's rollback too:
   where no member can reach it. It moves the files of photographs removed
   before 0047 into the private bucket `held`, as 0047 does for every
   removal from then on. Run it with push function version 5 deployed; it
-  is safe to run again, and doubles as a retry for a hold that failed.
+  is safe to run again, and doubles as a retry for a hold that failed
+  (0047's own job retries every ten minutes too). Applying 0047 also
+  starts the daily release that deletes held files once their 90 days
+  are over (`SAFETY_OPERATIONS.md`, section 5).
 
 `10_reviewer_account.sql` also puts the App Review account among the
 house viewers (0045), who see every house account; its last block does

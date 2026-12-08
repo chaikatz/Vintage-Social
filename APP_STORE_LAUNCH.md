@@ -689,7 +689,19 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    `src/legal/documents.ts` must be today's date. If it is not, change
    it, and the two dates in this file the tests hold to it (step 3, and
    item 2 of section 6), run `npm run build:legal`, and commit that
-   alone. Then `npx vercel --prod` from the merged branch, and check
+   alone. Before the deploy, check production's storage CDN, because the
+   policy says a removed photograph's file is moved where no member can
+   reach it: Supabase → **Settings** → **Billing** names the plan, and
+   on Pro or above **Storage** → **Settings** shows Smart CDN on. With
+   Smart CDN, a removed photograph's old public address stops answering
+   within about a minute of its hold (item 8 checks it). Without it (the
+   Free plan), a copy the CDN already keeps can answer there until it
+   expires: either move production to Pro first, or, before this item,
+   add a sentence counsel approves to the held-files paragraph of the
+   Privacy Policy (`src/legal/documents.ts`, then `npm run build:legal`)
+   and to `SAFETY_OPERATIONS.md` section 5, saying a copy the network's
+   cache already keeps may answer at its old address for a time, and
+   commit it. Then `npx vercel --prod` from the merged branch, and check
    step 3's pages, and:
    - `https://vintagesocial.app/takedown` shows "Ask us to remove
      something". Send one request from your own email, about a place
@@ -703,7 +715,14 @@ branch, which would put the 1.2 text and `/takedown` live too early.
 6. **0044, 0045, 0047, 0048 and 0049**, each by itself in the SQL
    Editor, in that order. Run 0045 only if item 2 still reads ok. After
    0045, an account that follows no house account finds none in Explore
-   or Search, and the review account still sees all of them.
+   or Search, and the review account still sees all of them. Applying
+   0047 also starts two jobs in the database: every day at 05:37 UTC,
+   push version 5 deletes the held files whose 90 days are over and that
+   are not preserved (`vintage-held-release`), with no step of yours, so
+   approving 0047 approves that deletion; and every ten minutes a hold
+   that did not finish is asked for again (`vintage-hold-retry`). After
+   0047, `select jobname, schedule from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry');`
+   reads both.
 7. **`supabase/production/17_release_1_2_verify.sql`**: 26 rows, every
    `ok` true. Verify script 12 still checks 0023 to 0042 in 70 rows, as
    in item 4; its rows 4 and 6 leave out 1.2's nine policies, which 17
@@ -715,6 +734,16 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    where no member can reach it and later deleted; without 18, those
    removed earlier keep their files at their public addresses for good.
    It is safe to run again, and it retries a hold that failed.
+   Then check, on production, that a removed photograph's old address
+   stops answering: post a test photograph from your own account, and
+   read its public address in the SQL Editor:
+   `select 'https://scfwowqsqrnzpknzurmm.supabase.co/storage/v1/object/public/media/' || media_path from public.posts where author_id = (select id from public.profiles where username = '<your username>') order by created_at desc limit 1;`
+   On your Mac, run `curl -s -o /dev/null -D - '<that address>'` until
+   an answer shows `cf-cache-status: HIT`. Remove the photograph as an
+   admin, wait two minutes, and run the same `curl` again: it must answer
+   400 or 404, never 200 or HIT. If it still answers, the policy live
+   since item 5 says more than is true: that day, move production to a
+   plan with Smart CDN, or put live the sentence item 5 describes.
 9. **On release day** (the day 1.2 is released on the App Store), in the
    SQL Editor:
    `update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`
@@ -723,12 +752,14 @@ branch, which would put the 1.2 text and `/takedown` live too early.
 
 **Rollbacks.** Each migration's header has its way back, and the lines
 below say the same; if one ever differs from its header, the header is
-right. Run SQL in the SQL Editor.
+right. Run SQL in the SQL Editor. Each job is stopped with a select from
+`cron.job`, which does nothing once the job is gone, so a way back can
+be run twice.
 
 - **Push version 5:**
-  1. Drop 0047's trigger first (below): version 4 answers `hold` with
-     "Unknown kind", so a photograph removed afterwards would keep its
-     files public.
+  1. Drop 0047's trigger first, and stop its two jobs (below): version
+     4 answers `hold` and `release` with "Unknown kind", so a photograph
+     removed afterwards would keep its files public.
   2. On your Mac, in the project folder: `git worktree add ../push-v4 08077c1`
   3. From `../push-v4`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
 - **0044:** run `0016_invitations_and_places.sql` lines 130 to 207 again
@@ -752,44 +783,70 @@ right. Run SQL in the SQL Editor.
 
 - **0046**, two ways:
   - Functional, keeping every record (the form then answers with its
-    email fallback, because the function is missing):
+    email fallback, because the function is missing). The year's purge
+    stays, so the records are still deleted when the Privacy Policy says:
 
     ```sql
-    select cron.unschedule('vintage-removal-reminders');
-    select cron.unschedule('vintage-removal-purge');
+    select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-reminders';
     drop function if exists public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean);
     drop function if exists public.remind_removal_requests();
-    drop function if exists public.purge_old_removal_records();
     drop trigger if exists reports_take_the_clock on public.reports;
     drop function if exists private.report_takes_the_clock();
     drop policy if exists "reports: removals only from the form" on public.reports;
     ```
 
   - Full, deleting the records: **only with your explicit approval**.
-    First run the whole Functional rollback above: the trigger, the cron
-    jobs and the functions read the columns this drops, and left in
-    place they would make every new report fail, a block's included.
-    Then `delete from public.reports where target_type = 'removal';`, then
+    First run the whole Functional rollback above (run already, it does
+    nothing again): left in place, the form and the reminder would go on
+    writing what this deletes, and the clock's trigger would make every
+    new report fail once the columns are dropped, a block's included.
+    Then, while any 1.2 build is in use, delete the records only, because
+    1.2's Reports reads `removal_requests` and `remove_by` for every tab
+    and, with either gone, shows no report at all, members' reports
+    included: `delete from public.reports where target_type = 'removal';`,
+    then
+
+    ```sql
+    update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;
+    delete from public.removal_requests;
+    delete from public.removal_request_throttle;
+    delete from public.app_settings where key = 'removal_request_key';
+    ```
+
+    The three report columns, the two tables and the `removal` check
+    stay. Only once no build whose Reports reads `removal_requests` is in
+    use: stop and drop the purge
+    (`select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-purge';`
+    and `drop function if exists public.purge_old_removal_records();`),
     drop the three report columns (`removal_request_id`, `remove_by`,
     `reminded_at`), put the old check back (`post`, `comment`,
-    `profile`), drop `removal_requests` and
-    `removal_request_throttle`, and delete the `removal_request_key`
-    setting (`delete from public.app_settings where key = 'removal_request_key';`).
-- **0047:** before push version 4 is ever redeployed,
-  `drop trigger if exists posts_removed_files_held on public.posts;` and
-  `drop function if exists private.hold_removed_post();`. Keep the `held`
-  bucket and `held_files`: a bucket with files in it cannot be dropped,
-  and the rows are the record. To put one post's files back while
-  version 5 is deployed, clear its `removed_at` and run
+    `profile`), and drop `removal_requests` and
+    `removal_request_throttle`, as 0046's header writes them.
+- **0047:** before push version 4 is ever redeployed:
+
+  ```sql
+  select cron.unschedule(jobid) from cron.job where jobname = 'vintage-held-release';
+  select cron.unschedule(jobid) from cron.job where jobname = 'vintage-hold-retry';
+  drop trigger if exists posts_removed_files_held on public.posts;
+  drop function if exists private.hold_removed_post();
+  ```
+
+  Keep the `held` bucket and `held_files`: a bucket with files in it
+  cannot be dropped, and the rows are the record. To put one post's files
+  back while version 5 is deployed, clear its `removed_at` and run
   `select public.push_event('unhold', '<post id>');`
-  (`SAFETY_OPERATIONS.md`, section 4).
+  (`SAFETY_OPERATIONS.md`, section 4). With the release job stopped,
+  nothing deletes held files when their 90 days are over, which the
+  Privacy Policy promises: while version 5 is deployed, run
+  `select public.push_event('release', null);` each day; once version 4
+  is back, delete them by hand (Storage → `held`).
 - **0048:** `drop function if exists public.attest_adult(text);`. The
   table is dropped only with your approval. 1.2 treats the missing
   function as nothing to do.
 - **0049:**
 
   ```sql
-  select cron.unschedule('vintage-member-days-purge');
+  select cron.unschedule(jobid) from cron.job where jobname = 'vintage-member-days-purge';
   drop function if exists public.note_presence();
   drop function if exists public.admin_growth();
   drop table if exists public.member_days;
@@ -1545,7 +1602,7 @@ say the photographs are yours.
   it has always been; the share page adds no exposure. From 0047 and push
   version 5, a photograph the admins remove has its files moved to a
   private bucket (`held`) that no member can reach; they are kept 90 days,
-  or a year when held for the law, then deleted
+  or a year when held for the law, then deleted by a daily job
   (`SAFETY_OPERATIONS.md`, section 5).
 - Anonymous reads of `posts` and `profiles` error instead of returning
   nothing; nothing anonymous reads them, and no row is exposed.

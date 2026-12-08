@@ -92,7 +92,7 @@ describe("SAFETY_OPERATIONS.md", () => {
     }
     const fills = (n: number) => section(n).split("\n").filter((l) => l.startsWith("- OWNER: ")).length;
     // 1: where the duty roster is kept; 3: ESP registration, contacts; 4: the agent, the repeat-infringer
-    // number, where the records are kept; 5: who releases held files each month.
+    // number, where the records are kept; 5: who checks the preserved held files and the daily release each month.
     expect({ 1: fills(1), 3: fills(3), 4: fills(4), 5: fills(5) }).toEqual({ 1: 1, 3: 2, 4: 3, 5: 1 });
     expect(text.split("\n").filter((l) => l.startsWith("- OWNER: "))).toHaveLength(7);
     expect(text).not.toMatch(/\bTODO\b|\bTBD\b|\bFIXME\b|\bXXX\b|\?\?\?|_{3,}|\[fill/i);
@@ -128,6 +128,47 @@ describe("SAFETY_OPERATIONS.md", () => {
     expect(held).toContain(due);
     expect(held).toContain(letGo);
     expect(held.indexOf(letGo)).toBeLessThan(held.indexOf("select public.push_event('release', null);"));
+  });
+
+  it("says the database releases held files every day and retries a hold, as 0047 schedules them", () => {
+    const held = flat(section(5));
+    const sql = readFileSync(path.join(root, "supabase/migrations/0047_removed_photographs_held_privately.sql"), "utf8");
+    expect(held).not.toContain("Nothing runs the release by itself");
+    expect(held).toContain("The database releases what is due every day at 05:37 UTC (`vintage-held-release`, 0047)");
+    expect(sql).toContain("select cron.schedule('vintage-held-release', '37 5 * * *',");
+    expect(held).toContain("asked for again by the database every ten minutes (`vintage-hold-retry`, 0047)");
+    expect(sql).toContain("select cron.schedule('vintage-hold-retry', '*/10 * * * *',");
+    // The waiting list is the retry's own: removed, not held, with a file of ours.
+    expect(held).toContain(
+      "select h.post_id, h.created_at from public.held_files h join public.posts p on p.id = h.post_id and p.removed_at is not null where h.held_at is null and h.released_at is null and (h.media_path is not null or h.thumb_path is not null);",
+    );
+    // What a released record keeps, as version 5 clears it.
+    expect(held).toContain("Who posted it and where its files were are cleared");
+    expect(readFileSync(path.join(root, "supabase/functions/push/index.ts"), "utf8")).toContain(
+      ".update({ released_at: now, author_id: null, media_path: null, thumb_path: null })",
+    );
+    // The old public address is checked, on production's plan, never assumed.
+    expect(held).toContain("`cf-cache-status: HIT`");
+    expect(held).toContain("must answer 400 or 404, never 200 or HIT");
+    expect(held).not.toContain("neither can anyone holding their old address");
+  });
+
+  it("checks a restore's held record is gone, so a later removal holds again", () => {
+    const copyright = flat(section(4));
+    expect(copyright).toContain("select count(*) from public.held_files where post_id = '<id>';");
+    expect(copyright.indexOf("select public.push_event('unhold', '<id>');")).toBeLessThan(copyright.indexOf("select count(*) from public.held_files where post_id = '<id>';"));
+  });
+
+  it("gives the form's limits and its ceiling as 0046 has them, with the email open past it", () => {
+    const misuse = flat(section(6));
+    const sql = readFileSync(path.join(root, "supabase/migrations/0046_removal_requests_reach_the_admins.sql"), "utf8");
+    expect(misuse).not.toContain("never refuses");
+    expect(misuse).toContain("5 an hour or 20 a day from one connection, or 10 removal requests an hour from everyone together, not counting those marked possibly automated");
+    expect(misuse).toContain("Past its ceiling (30 a day from one connection, or 500 a day from everyone together), the form files nothing more");
+    expect(misuse).toContain("hands them their whole request as an email to support@vintagesocial.app");
+    for (const limit of ["interval '1 hour') >= 5", "interval '1 day') >= 20", "and not coalesce(q.suspect, false)) >= 10", "interval '1 day') >= 30)", "interval '1 day') >= 500 then"]) {
+      expect(sql, limit).toContain(limit);
+    }
   });
 
   it("replies only from the support address, and never says who asked", () => {

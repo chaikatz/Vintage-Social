@@ -7,8 +7,8 @@
 -- it. What the database asks of the push function is read from
 -- net.http_post, replaced for this transaction by one that writes it
 -- down. The file is applied once at the start, again over itself, and a
--- third time after its functional rollback. Runs in one transaction and
--- rolls back.
+-- third time after its functional rollback (run twice) and the records
+-- part of its full one. Runs in one transaction and rolls back.
 
 begin;
 
@@ -331,7 +331,7 @@ insert into tests.results (name, expected, actual) values
    split_part(tests.r46_file(tests.r46_base() || jsonb_build_object('locations', 'https://vintagesocial.app/user/someone', 'description', E'A photograph of me,\nshared without my consent.', 'client', repeat('f', 64))), '|', 1));
 
 -- ---------------------------------------------------------------------------
--- 6. quiet, never refused
+-- 6. quiet, then refused past the ceiling
 -- ---------------------------------------------------------------------------
 -- Out of the last hour, so these counts start from nothing.
 update public.reports set created_at = created_at - interval '2 hours' where target_type = 'removal';
@@ -389,6 +389,74 @@ insert into tests.results (name, expected, actual) values
    (select plain || ',' || capitals || ',' || short from r46_malformed) || ',' ||
    (select count(*)::text from public.removal_request_throttle where client_hash !~ '^[a-f0-9]{64}$') || ',' ||
    ((select count(*) from public.removal_request_throttle) = (select n from r46_throttle))::text);
+
+-- Ten requests marked possibly automated in the hour, from ten
+-- connections, mute nothing: they push nobody, so they are not counted.
+update public.reports set created_at = created_at - interval '2 hours' where target_type = 'removal';
+update public.removal_request_throttle set at = at - interval '2 hours';
+do $suspects$
+begin
+  for i in 1..10 loop
+    perform tests.r46_file(tests.r46_base() || jsonb_build_object(
+      'kind', 'other', 'description', 'Possibly automated, request number ' || i || '.', 'suspect', true,
+      'client', lpad(to_hex(4096 + i), 64, 'c')));
+  end loop;
+end
+$suspects$;
+insert into tests.results (name, expected, actual) values
+  ('ten marked possibly automated in an hour: each filed quietly', '10',
+   (select count(*)::text from public.reports r join public.removal_requests q on q.id = r.removal_request_id
+     where q.suspect and r.created_at > now() - interval '1 hour' and r.pushed_at is not null));
+insert into tests.results (name, expected, actual) values
+  ('and an intimate request after them, from a new connection, is still pushed', 'received,to push',
+   (select split_part(f, '|', 1) || ',' || split_part(pg_temp.r46_report(split_part(f, '|', 2)), '|', 5)
+      from (select tests.r46_file(tests.r46_base() || jsonb_build_object(
+              'description', 'A photograph of me, after a run of automated requests.', 'client', repeat('7', 64))) as f) x));
+
+-- The ceiling, per connection: thirty in a day. Twenty-nine already, none
+-- in the last hour; the thirtieth is filed (quietly), the thirty-first is
+-- refused and writes nothing.
+insert into public.removal_request_throttle (client_hash, at)
+select repeat('8', 64), now() - interval '3 hours' from generate_series(1, 29);
+insert into tests.results (name, expected, actual) values
+  ('the thirtieth from one connection in a day is filed', 'received,filed quietly',
+   (select split_part(f, '|', 1) || ',' || split_part(pg_temp.r46_report(split_part(f, '|', 2)), '|', 5)
+      from (select tests.r46_file(tests.r46_base() || jsonb_build_object(
+              'kind', 'other', 'description', 'The thirtieth from one connection today.', 'client', repeat('8', 64))) as f) x));
+create temp table r46_before_busy as select (select count(*) from public.removal_requests) as requests, (select count(*) from public.reports) as reports,
+  (select count(*) from public.removal_request_throttle) as throttle;
+insert into tests.results (name, expected, actual) values
+  ('the thirty-first is refused: busy, which the website answers with its email', 'ERROR:53400:busy',
+   tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'The thirty-first from one connection today.', 'client', repeat('8', 64))));
+insert into tests.results (name, expected, actual) values
+  ('and nothing of it is written: no request, no report, no connection code', 'true',
+   ((select count(*) from public.removal_requests) = (select requests from r46_before_busy)
+    and (select count(*) from public.reports) = (select reports from r46_before_busy)
+    and (select count(*) from public.removal_request_throttle) = (select throttle from r46_before_busy))::text),
+  ('a request already filed, sent again from there, still gets its reference', 'already_received|' || (select ref from r46_refs where label = 'client 1'),
+   tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'From one connection, request number 1.', 'client', repeat('8', 64)))),
+  ('another connection meanwhile is filed', 'received',
+   split_part(tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'From another connection, while one is refused.', 'client', repeat('6', 64))), '|', 1));
+
+-- The ceiling, for everyone: five hundred in a day. Filled to 499; the
+-- five hundredth is filed, then every request is refused, from any
+-- connection or none.
+insert into public.removal_requests (kind, email, name, acting_for, locations, description, good_faith, signature, statement_version, dedupe_key)
+select 'other', 'filler@example.test', 'Filler', 'self', 'x', 'A filler request, to make a busy day.', true, 'Filler', '1', 'filler ' || g
+  from generate_series(1, 499 - (select count(*) from public.removal_requests where received_at > now() - interval '1 day')) g;
+insert into tests.results (name, expected, actual) values
+  ('four hundred and ninety-nine in the day', '499',
+   (select count(*)::text from public.removal_requests where received_at > now() - interval '1 day'));
+insert into tests.results (name, expected, actual) values
+  ('the five hundredth from everyone in a day is filed', 'received',
+   split_part(tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'The five hundredth today, from anyone.', 'client', repeat('d', 63) || 'e')), '|', 1));
+insert into tests.results (name, expected, actual) values
+  ('then any other is refused, from a new connection or with none', 'ERROR:53400:busy,ERROR:53400:busy,500',
+   tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'The five hundred and first today.', 'client', repeat('d', 63) || 'f')) || ',' ||
+   tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'The five hundred and first, with no code.', 'client', '')) || ',' ||
+   (select count(*)::text from public.removal_requests where received_at > now() - interval '1 day'));
+-- A day on, the fillers are gone.
+delete from public.removal_requests where dedupe_key like 'filler %';
 
 -- ---------------------------------------------------------------------------
 -- 7. members' reports, and who reads and writes what
@@ -537,7 +605,7 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from pg_trigger where tgrelid = 'public.reports'::regclass and tgname = 'reports_take_the_clock'));
 
 -- ---------------------------------------------------------------------------
--- 11. again over itself, its functional rollback, and once more
+-- 11. again over itself, its rollbacks, and once more
 -- ---------------------------------------------------------------------------
 \o /dev/null
 \ir ../migrations/0046_removal_requests_reach_the_admins.sql
@@ -549,28 +617,83 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from pg_policies where policyname in ('removal_requests: admins read', 'reports: removals only from the form')) || ',' ||
    ((select count(*) from public.removal_requests) > 0)::text);
 
--- The header's functional rollback.
+-- The header's functional rollback, as written there.
 \o /dev/null
-select cron.unschedule('vintage-removal-reminders');
-select cron.unschedule('vintage-removal-purge');
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-reminders';
 \o
 drop function if exists public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean);
 drop function if exists public.remind_removal_requests();
-drop function if exists public.purge_old_removal_records();
 drop trigger if exists reports_take_the_clock on public.reports;
 drop function if exists private.report_takes_the_clock();
 drop policy if exists "reports: removals only from the form" on public.reports;
 insert into tests.results (name, expected, actual) values
   ('after the functional rollback the website finds no function, and every record is kept', 'ERROR:42883,true',
    split_part(tests.r46_file(tests.r46_base()), ':', 1) || ':' || split_part(tests.r46_file(tests.r46_base()), ':', 2) || ',' ||
-   ((select count(*) from public.removal_requests) > 0)::text);
+   ((select count(*) from public.removal_requests) > 0)::text),
+  ('the reminder''s job is gone; the year''s purge and its job stay, so the records still go on time', '0,1,true',
+   (select count(*)::text from cron.job where jobname = 'vintage-removal-reminders') || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-removal-purge') || ',' ||
+   (to_regprocedure('public.purge_old_removal_records()') is not null)::text);
 
+-- Run again, the header's form has nothing to do; pg_cron's by name would fail.
+create temp table r46_again (n serial, said text);
+do $again$
+begin
+  perform cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-reminders';
+  insert into r46_again (said) values ('again: nothing to do');
+  begin
+    perform cron.unschedule('vintage-removal-reminders');
+    insert into r46_again (said) values ('by name: no error');
+  exception when others then
+    insert into r46_again (said) values ('by name: refused');
+  end;
+end
+$again$;
+drop function if exists public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean);
+drop function if exists public.remind_removal_requests();
+drop trigger if exists reports_take_the_clock on public.reports;
+drop function if exists private.report_takes_the_clock();
+drop policy if exists "reports: removals only from the form" on public.reports;
+insert into tests.results (name, expected, actual) values
+  ('the functional rollback runs again without an error', 'again: nothing to do,by name: refused',
+   (select string_agg(said, ',' order by n) from r46_again));
+
+-- The header's full rollback, while an app from 1.2 is in use: the records
+-- only. 1.2's Reports still reads every report, with its request.
+\o /dev/null
+delete from public.reports where target_type = 'removal';
+update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;
+delete from public.removal_requests;
+delete from public.removal_request_throttle;
+delete from public.app_settings where key = 'removal_request_key';
+\o
+insert into tests.results (name, expected, actual) values
+  ('the full rollback deletes every request, its report, the codes and the key, and no clock is left', '0,0,0,0,0',
+   (select count(*)::text from public.reports where target_type = 'removal') || ',' ||
+   (select count(*)::text from public.removal_requests) || ',' ||
+   (select count(*)::text from public.removal_request_throttle) || ',' ||
+   (select count(*)::text from public.app_settings where key = 'removal_request_key') || ',' ||
+   (select count(*)::text from public.reports where remove_by is not null or reminded_at is not null)),
+  ('and keeps what 1.2''s Reports reads: the three columns, the table, the check', '3,true,true',
+   (select count(*)::text from information_schema.columns where table_schema = 'public' and table_name = 'reports'
+     and column_name in ('removal_request_id', 'remove_by', 'reminded_at')) || ',' ||
+   (to_regclass('public.removal_requests') is not null)::text || ',' ||
+   (select (pg_get_constraintdef(oid) like '%removal%')::text from pg_constraint where conrelid = 'public.reports'::regclass and conname = 'reports_target_type_check')),
+  ('so an admin still reads the reports with their requests and deadlines, as 1.2 asks for them', 'OK:',
+   left(tests.r46_as(:'admin', 'select r.id, q.reference, q.kind, r.remove_by from public.reports r left join public.removal_requests q on q.id = r.removal_request_id where r.remove_by is null order by r.remove_by nulls last'), 3));
+
+-- The file again, and the website's key again (16).
 \o /dev/null
 \ir ../migrations/0046_removal_requests_reach_the_admins.sql
 \o
+insert into public.app_settings (key, value, updated_at)
+values ('removal_request_key', jsonb_build_object('sha256', encode(sha256(convert_to('test-key-0046', 'UTF8')), 'hex')), now())
+on conflict (key) do update set value = excluded.value, updated_at = now();
 insert into tests.results (name, expected, actual) values
-  ('and the file puts it back', 'received',
-   split_part(tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'Filed after the way back and forward again.')), '|', 1));
+  ('and the file puts it back, both jobs with it', 'received,1,1',
+   split_part(tests.r46_file(tests.r46_base() || jsonb_build_object('kind', 'other', 'description', 'Filed after the way back and forward again.')), '|', 1) || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-removal-reminders') || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-removal-purge'));
 
 \pset border 2
 select r.seq, r.name, r.expected, r.actual,

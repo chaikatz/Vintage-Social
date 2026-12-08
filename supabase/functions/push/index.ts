@@ -11,15 +11,18 @@
 //   { kind: "hold", id }      a photograph removed — move its files out of
 //                             the public buckets into the private one,
 //                             held (0047)
-//   { kind: "release" }       the owner's step: delete the held files kept
-//                             past their time and not preserved
+//   { kind: "release" }       once a day (0047's job, vintage-held-release):
+//                             delete the held files kept past their time
+//                             and not preserved, and clear their records
+//                             down to the photograph's id and the dates
 //   { kind: "unhold", id }    a removed photograph restored — move its
 //                             files back where they were
 //
 // Version 5 (release 1.2). The way back is version 4, the repository's
 // push function at 08077c1, deployed the same way (--no-verify-jwt), and
-// only after 0047's trigger is dropped (its header says how): version 4
-// answers "Unknown kind" to a hold, and the files would stay public.
+// only after 0047's trigger and its two jobs are dropped (its header says
+// how): version 4 answers "Unknown kind" to a hold, and the files would
+// stay public.
 //
 // Called by database triggers (pg_net) with the push hook's secret in
 // x-push-secret (push_event, 0040), so the function knows the call is the
@@ -611,10 +614,17 @@ async function send(messages: Message[]): Promise<{ sent: number; failed: number
 // The files move inside storage, server side (storage-js's move with a
 // destinationBucket): nothing is downloaded. A file already gone, or
 // already moved by an earlier call, answers "not found", which for one
-// file is not an error. Logs say ids and counts, never a path or a key.
+// file is not an error. Logs say ids, counts and status codes, never a
+// path or a key. A hold that stops part way is asked for again by 0047's
+// job (vintage-hold-retry, every ten minutes), so each step here may run
+// twice.
 
-/** The most held records one release lets go. */
+/** The most held records one batch of the release lets go. */
 const RELEASE_A_RUN = 100;
+/** The most batches one release runs: a thousand records a day, far above what the club removes. */
+const RELEASE_BATCHES = 10;
+/** How long the CDN is given to forget a moved file's copy, which never holds up the hold. */
+const PURGE_TIMEOUT_MS = 5_000;
 
 /** A storage answer that the file is not there: gone already, or moved already. */
 function notFound(error: unknown): boolean {
@@ -622,32 +632,65 @@ function notFound(error: unknown): boolean {
   return String(e.statusCode ?? e.status ?? "") === "404" || /not found/i.test(String(e.message ?? ""));
 }
 
+/** A storage answer's status code, for a log line: never its message, which may name the file. */
+function statusOf(error: unknown): string {
+  const e = (error ?? {}) as { statusCode?: unknown; status?: unknown };
+  return String(e.statusCode ?? e.status ?? "no status");
+}
+
 /**
- * A photograph removed (0047's trigger, or 18_hold_already_removed.sql):
- * its own files move from media and thumbnails into held, then its record
- * says when. Only while it is still removed and not held yet. A move that
- * fails leaves the record as it was, so the hold can be asked again.
+ * Best effort, and never in the hold's way: ask the CDN to forget its copy
+ * of a file moved out of a public bucket, so its old public address stops
+ * answering (storage-js's purgeCache). Whether the project's CDN can is a
+ * matter of its plan; SAFETY_OPERATIONS.md section 5 says how to check
+ * that the old address stops answering.
+ */
+async function purgeCopy(postId: string, bucket: string, name: string): Promise<void> {
+  try {
+    const { error } = await admin.storage.from(bucket).purgeCache(name, undefined, { signal: AbortSignal.timeout(PURGE_TIMEOUT_MS) });
+    if (error) console.warn(`hold ${postId}: cache not purged (${statusOf(error)})`);
+  } catch {
+    console.warn(`hold ${postId}: cache not purged`);
+  }
+}
+
+/**
+ * A photograph removed (0047's trigger, its retry job, or
+ * 18_hold_already_removed.sql): its own files move from media and
+ * thumbnails into held, then its record says when. Only while it is still
+ * removed and not held yet. A read or a move that fails leaves the record
+ * as it was, and says so, so the retry asks again.
  */
 async function handleHold(postId: string): Promise<unknown> {
   if (!postId) return { held: 0, reason: "no id" };
-  const { data: row } = await admin
+  const { data: row, error } = await admin
     .from("held_files")
     .select("post_id, author_id, media_path, thumb_path")
     .eq("post_id", postId)
     .is("held_at", null)
     .maybeSingle();
+  if (error) {
+    console.error(`hold ${postId}: its record could not be read, and the hold will be asked again`);
+    return { held: 0, reason: "read failed" };
+  }
   if (!row) return { held: 0, reason: "already held or unknown" };
-  const { data: post } = await admin.from("posts").select("id, removed_at").eq("id", postId).maybeSingle();
+  const { data: post, error: postError } = await admin.from("posts").select("id, removed_at").eq("id", postId).maybeSingle();
+  if (postError) {
+    console.error(`hold ${postId}: its photograph could not be read, and the hold will be asked again`);
+    return { held: 0, reason: "read failed" };
+  }
   if (!post?.removed_at) return { held: 0, reason: "not removed" };
 
   let moved = 0;
   for (const step of holdPlan(row as HeldRow)) {
-    const { error } = await admin.storage.from(step.bucket).move(step.from, step.to, { destinationBucket: "held" });
-    if (error && !notFound(error)) {
-      console.error(`hold ${postId}: a file could not be moved, and the hold can be asked again`);
+    const { error: moveError } = await admin.storage.from(step.bucket).move(step.from, step.to, { destinationBucket: "held" });
+    if (moveError && !notFound(moveError)) {
+      console.error(`hold ${postId}: a file could not be moved (${statusOf(moveError)}), and the hold will be asked again`);
       return { held: moved, reason: "move failed" };
     }
-    if (!error) moved += 1;
+    if (!moveError) moved += 1;
+    // Moved now or by an earlier call whose purge may never have run: either way, the old address.
+    await purgeCopy(postId, step.bucket, step.from);
   }
   await admin.from("held_files").update({ held_at: new Date().toISOString() }).eq("post_id", postId).is("held_at", null);
   console.log(`hold ${postId}: ${moved} files held`);
@@ -655,37 +698,70 @@ async function handleHold(postId: string): Promise<unknown> {
 }
 
 /**
- * The owner's step (select public.push_event('release', null);): the held
- * files kept past their time and not marked to be preserved are deleted,
- * up to RELEASE_A_RUN records a call, and their records say when.
+ * Once a day (0047's job; by hand, select public.push_event('release', null);):
+ * the held files kept past their time and not marked to be preserved are
+ * deleted, RELEASE_A_RUN records a batch and at most RELEASE_BATCHES
+ * batches a call, and each record is cleared down to the photograph's id,
+ * its kind and the dates: who posted it and where its files were go. A
+ * photograph that is live again (restored, its unhold not finished) keeps
+ * its files and its record, and is counted as left alone.
  */
 async function handleRelease(): Promise<unknown> {
   const now = new Date().toISOString();
-  const { data: rows, error } = await admin
-    .from("held_files")
-    .select("post_id, author_id, media_path, thumb_path")
-    .not("held_at", "is", null)
-    .is("released_at", null)
-    .eq("preserve", false)
-    .lt("keep_until", now)
-    .order("keep_until", { ascending: true })
-    .limit(RELEASE_A_RUN);
-  if (error || !rows || rows.length === 0) return { released: 0 };
-
-  const paths = rows.flatMap((r) => holdPlan(r as HeldRow).map((step) => step.to));
-  if (paths.length > 0) {
-    const { error: removeError } = await admin.storage.from("held").remove(paths);
-    if (removeError) {
-      console.error(`release: ${rows.length} held records could not be let go, and nothing was changed`);
-      return { released: 0, reason: "remove failed" };
+  let released = 0;
+  let leftAlone = 0;
+  let after: string | null = null;
+  for (let batch = 0; batch < RELEASE_BATCHES; batch += 1) {
+    let query = admin
+      .from("held_files")
+      .select("post_id, author_id, media_path, thumb_path")
+      .not("held_at", "is", null)
+      .is("released_at", null)
+      .eq("preserve", false)
+      .lt("keep_until", now);
+    if (after !== null) query = query.gt("post_id", after);
+    const { data: rows, error } = await query.order("post_id", { ascending: true }).limit(RELEASE_A_RUN);
+    if (error) {
+      console.error(`release: the held records could not be read, after ${released} let go`);
+      return { released, leftAlone, reason: "read failed" };
     }
+    if (!rows || rows.length === 0) break;
+    after = rows[rows.length - 1].post_id as string;
+
+    const ids = rows.map((r) => r.post_id as string);
+    const { data: live, error: liveError } = await admin.from("posts").select("id").in("id", ids).is("removed_at", null);
+    if (liveError) {
+      console.error(`release: ${rows.length} held records' photographs could not be read, and nothing of them was changed`);
+      return { released, leftAlone, reason: "read failed" };
+    }
+    const restored = new Set((live ?? []).map((p) => p.id as string));
+    const due = rows.filter((r) => !restored.has(r.post_id as string));
+    leftAlone += rows.length - due.length;
+
+    if (due.length > 0) {
+      const paths = due.flatMap((r) => holdPlan(r as HeldRow).map((step) => step.to));
+      if (paths.length > 0) {
+        const { error: removeError } = await admin.storage.from("held").remove(paths);
+        if (removeError) {
+          console.error(`release: ${due.length} held records could not be let go (${statusOf(removeError)}), and nothing of them was changed`);
+          return { released, leftAlone, reason: "remove failed" };
+        }
+      }
+      const { error: clearError } = await admin
+        .from("held_files")
+        .update({ released_at: now, author_id: null, media_path: null, thumb_path: null })
+        .in("post_id", due.map((r) => r.post_id as string));
+      if (clearError) {
+        console.error(`release: ${due.length} held records' files were deleted but their records not cleared, and the next release clears them`);
+        return { released, leftAlone, reason: "record not cleared" };
+      }
+      released += due.length;
+    }
+    if (rows.length < RELEASE_A_RUN) break;
   }
-  await admin
-    .from("held_files")
-    .update({ released_at: now })
-    .in("post_id", rows.map((r) => r.post_id as string));
-  console.log(`release: ${rows.length} held records let go`);
-  return { released: rows.length };
+  if (leftAlone > 0) console.warn(`release: ${leftAlone} held records left alone, their photographs live again`);
+  console.log(`release: ${released} held records let go`);
+  return { released, leftAlone };
 }
 
 /**
@@ -716,7 +792,11 @@ async function handleUnhold(postId: string): Promise<unknown> {
     }
     if (!error) moved += 1;
   }
-  await admin.from("held_files").delete().eq("post_id", postId);
+  const { error: gone } = await admin.from("held_files").delete().eq("post_id", postId);
+  if (gone) {
+    console.error(`unhold ${postId}: files back, record not deleted; ask again`);
+    return { unheld: moved, reason: "record not deleted" };
+  }
   console.log(`unhold ${postId}: ${moved} files back`);
   return { unheld: moved };
 }

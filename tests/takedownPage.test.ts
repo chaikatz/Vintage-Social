@@ -517,7 +517,15 @@ describe("when the database cannot be reached", () => {
     await unavailable(() => {});
   });
 
-  it("never answers 429: there is no limit to hit", async () => {
+  it("answers the database's ceiling (busy, 53400, a 503) with the request as an email, never as refused", async () => {
+    answer = { status: 503, json: { code: "53400", message: "busy", details: null, hint: null } };
+    const { body } = await unavailable(() => {});
+    expect(calls).toHaveLength(1);
+    expect(body).toMatch(/<a href="mailto:support@vintagesocial\.app\?subject=/);
+    expect(body).not.toContain("did not come from the form on this site");
+  });
+
+  it("never answers 429: the website has no limit of its own", async () => {
     for (let i = 0; i < 25; i++) expect((await post(intimate)).status).toBe(200);
   });
 

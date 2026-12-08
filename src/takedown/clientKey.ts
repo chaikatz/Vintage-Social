@@ -3,10 +3,11 @@ import { createHmac } from "node:crypto";
 /**
  * The connection code the removal form files with a request.
  *
- * The database files every request, and never refuses one; but it needs to
- * tell one sender sending fifty from fifty people sending one, so that a
- * flood is filed quietly instead of pushing the admins fifty times. This is
- * how it tells them apart without ever holding an address.
+ * The database files every request up to a ceiling; but it needs to tell
+ * one sender sending fifty from fifty people sending one, so that a flood
+ * is filed quietly instead of pushing the admins fifty times, and refused
+ * past thirty a day from one connection. This is how it tells them apart
+ * without ever holding an address.
  *
  * The visitor's address is cut to its network, a /24 for IPv4 and a /48
  * for IPv6, because one person's address moves within those, and then

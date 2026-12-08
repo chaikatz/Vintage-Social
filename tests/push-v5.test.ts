@@ -129,7 +129,8 @@ describe("the push function, version 5", () => {
     expect(release).toMatch(/\.limit\(RELEASE_A_RUN\)/);
     expect(src).toMatch(/const RELEASE_A_RUN = 100;/);
     expect(release).toMatch(/admin\.storage\.from\("held"\)\.remove\(paths\)/);
-    expect(release).toMatch(/\.update\(\{ released_at: now \}\)/);
+    // A released record keeps only the photograph's id, its kind and the dates (the Privacy Policy says so).
+    expect(release).toMatch(/\.update\(\{ released_at: now, author_id: null, media_path: null, thumb_path: null \}\)/);
     const unhold = src.slice(src.indexOf("async function handleUnhold("));
     expect(unhold).toMatch(/if \(!post \|\| post\.removed_at\) return/);
     expect(unhold).toMatch(/admin\.storage\.from\("held"\)\.move\(step\.to, step\.from, \{ destinationBucket: step\.bucket \}\)/);
@@ -138,6 +139,64 @@ describe("the push function, version 5", () => {
     expect(src.match(/\.move\(/g)?.length).toBe(2);
     expect(src.match(/destinationBucket:/g)?.length).toBe(2);
     expect(src).not.toMatch(/\.download\(|\.upload\(/);
+  });
+
+  it("says why a hold failed, by id and status code, so the retry job's next try can be read against it", () => {
+    const src = code();
+    const hold = src.slice(src.indexOf("async function handleHold("), src.indexOf("async function handleRelease("));
+    // A read that fails is said, not taken for "already held" or "not removed".
+    expect(hold).toMatch(/const \{ data: row, error \} = await admin\s*\.from\("held_files"\)/);
+    expect(hold).toMatch(/if \(error\) \{\s*console\.error\(`hold \$\{postId\}: its record could not be read[^`]*`\);\s*return \{ held: 0, reason: "read failed" \};/);
+    expect(hold).toMatch(/const \{ data: post, error: postError \} = await admin\.from\("posts"\)/);
+    expect(hold).toMatch(/if \(postError\) \{\s*console\.error\(`hold \$\{postId\}: its photograph could not be read[^`]*`\);\s*return \{ held: 0, reason: "read failed" \};/);
+    expect(hold.indexOf("if (error)")).toBeLessThan(hold.indexOf('if (!row) return'));
+    expect(hold.indexOf("if (postError)")).toBeLessThan(hold.indexOf("if (!post?.removed_at) return"));
+    expect(hold).toMatch(/console\.error\(`hold \$\{postId\}: a file could not be moved \(\$\{statusOf\(moveError\)\}\)/);
+    // The retry job asks again (0047), so each try may find its files moved already.
+    expect(read("supabase/migrations/0047_removed_photographs_held_privately.sql")).toContain("select cron.schedule('vintage-hold-retry'");
+  });
+
+  it("asks the CDN to forget a moved file's copy, best effort, never holding up the hold", () => {
+    const src = code();
+    const hold = src.slice(src.indexOf("async function handleHold("), src.indexOf("async function handleRelease("));
+    const purge = src.slice(src.indexOf("async function purgeCopy("), src.indexOf("async function handleHold("));
+    expect(purge).toMatch(/admin\.storage\.from\(bucket\)\.purgeCache\(name, undefined, \{ signal: AbortSignal\.timeout\(PURGE_TIMEOUT_MS\) \}\)/);
+    expect(src).toMatch(/const PURGE_TIMEOUT_MS = 5_000;/);
+    // Errors and throws are only logged, by id.
+    expect(purge).toMatch(/try \{[\s\S]*\} catch \{\s*console\.warn\(`hold \$\{postId\}: cache not purged`\);\s*\}/);
+    expect(purge).not.toMatch(/return \{|throw /);
+    // After each move that succeeded or found the file gone, before held_at is set.
+    const loop = hold.slice(hold.indexOf("for (const step of holdPlan("), hold.indexOf('.update({ held_at:'));
+    expect(loop.indexOf('return { held: moved, reason: "move failed" }')).toBeLessThan(loop.indexOf("await purgeCopy(postId, step.bucket, step.from);"));
+    expect(loop).toContain("await purgeCopy(postId, step.bucket, step.from);");
+  });
+
+  it("releases in batches, keeps the files of a photograph live again, and clears what it released", () => {
+    const src = code();
+    const release = src.slice(src.indexOf("async function handleRelease("), src.indexOf("async function handleUnhold("));
+    expect(src).toMatch(/const RELEASE_BATCHES = 10;/);
+    expect(release).toMatch(/for \(let batch = 0; batch < RELEASE_BATCHES; batch \+= 1\)/);
+    // Keyset paging by id, so a record left alone is passed over, never read again.
+    expect(release).toMatch(/if \(after !== null\) query = query\.gt\("post_id", after\);/);
+    expect(release).toMatch(/\.order\("post_id", \{ ascending: true \}\)\.limit\(RELEASE_A_RUN\)/);
+    // A photograph whose removed_at was cleared is not released.
+    expect(release).toMatch(/admin\.from\("posts"\)\.select\("id"\)\.in\("id", ids\)\.is\("removed_at", null\)/);
+    expect(release).toMatch(/const due = rows\.filter\(\(r\) => !restored\.has\(r\.post_id as string\)\);/);
+    expect(release.indexOf("const due = rows.filter")).toBeLessThan(release.indexOf('admin.storage.from("held").remove(paths)'));
+    expect(release).toMatch(/const paths = due\.flatMap/);
+    expect(release).toMatch(/\.in\("post_id", due\.map/);
+    // A read that fails stops it before anything is deleted.
+    expect(release.indexOf("if (liveError)")).toBeLessThan(release.indexOf('admin.storage.from("held").remove(paths)'));
+    // The database asks for it every day (0047).
+    expect(read("supabase/migrations/0047_removed_photographs_held_privately.sql")).toContain(
+      "select cron.schedule('vintage-held-release', '37 5 * * *', $$select public.push_event('release', null)$$);",
+    );
+  });
+
+  it("says when an unhold moved the files back but could not delete the record", () => {
+    const unhold = code().slice(code().indexOf("async function handleUnhold("));
+    expect(unhold).toMatch(/const \{ error: gone \} = await admin\.from\("held_files"\)\.delete\(\)\.eq\("post_id", postId\);/);
+    expect(unhold).toMatch(/if \(gone\) \{\s*console\.error\(`unhold \$\{postId\}: files back, record not deleted; ask again`\);\s*return \{ unheld: moved, reason: "record not deleted" \};/);
   });
 
   it("logs ids and counts, never a path or a key", () => {

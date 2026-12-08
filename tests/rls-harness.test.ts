@@ -60,6 +60,11 @@ describe("the policy runner on a server without Supabase's extensions", () => {
     const cron = extensionStandIns(new Set()).find((s: { name: string }) => s.name === "pg_cron")!.sql as string;
     expect(original).toMatch(/select cron\.schedule\(\s*'[^']+',\s*'[^']+',/);
     expect(cron).toMatch(/cron\.schedule\(job_name text, schedule text, command text\)/);
+    // The jobs kept where pg_cron keeps them, so a rollback written as a select from cron.job runs as it would there,
+    // and unscheduling by a name it does not have is refused, as pg_cron refuses it.
+    expect(cron).toMatch(/create table if not exists cron\.job \(jobid bigserial primary key/);
+    expect(cron).toMatch(/cron\.unschedule\(job_name text\)[\s\S]*if not found then raise exception 'could not find valid entry for job/);
+    expect(cron).toMatch(/cron\.unschedule\(job_id bigint\)/);
   });
 
   it("leaves a migration that creates no extension alone", () => {

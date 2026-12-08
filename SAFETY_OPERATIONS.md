@@ -32,7 +32,8 @@ How to read it:
   and after every new phone or reinstall.
 - Someone on duty reads support@vintagesocial.app at least once a day.
   Requests also come by email, and the form sends people there whenever it
-  cannot reach the database.
+  cannot reach the database, or a flood has reached its ceiling (section
+  6).
 - The clock does not stop for nights, weekends or holidays: 48 hours are
   48 hours from receipt. **Confirm with counsel.**
 
@@ -97,7 +98,8 @@ receipt (the Terms promise action on reports and removal requests within
   gives), tap the photograph in
   their grid, and confirm "Remove this photograph?".
 - A removed photograph leaves the club at once, and its files move to the
-  private store by themselves (section 5). Nothing more to do with them.
+  private store by themselves (section 5); a move that did not finish is
+  asked for again every ten minutes. Nothing more to do with them.
 - If nothing on VINTAGE matches, look further (Search, the accounts it
   names, Explore) before you reply with "Not valid" (section 7).
 
@@ -177,6 +179,16 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
   U.S.C. §2258A(h)). If the report goes in on a later day, run the same
   line again that day. **Confirm with counsel.**
 
+  A minute later, check that its files are held:
+
+  ```sql
+  select held_at, preserve from public.held_files where post_id = '<id>';
+  ```
+
+  It must show a time and `true`. If `held_at` is empty, the database
+  asks again every ten minutes; if it is still empty after half an hour,
+  tell the owner, who reads why in the `push` function's logs (section 5).
+
 - Report it through the CyberTipline's portal for electronic service
   providers, as soon as reasonably possible: the account (username, email,
   account id), when it was posted, the photograph's id, and what was seen.
@@ -245,7 +257,17 @@ address and phone; and their consent to the jurisdiction of a federal court
   ```
 
   Push version 5 moves the files back from the private store. Check that
-  the photograph shows again in its member's grid.
+  the photograph shows again in its member's grid, and, a minute later,
+  that its held record is gone:
+
+  ```sql
+  select count(*) from public.held_files where post_id = '<id>';
+  ```
+
+  It must be 0. If it is not, run the `unhold` line again: a file already
+  moved back is skipped, and then the record goes. A record left behind
+  would keep a later removal of the same photograph from holding its
+  files.
 
 **Repeat infringers.**
 
@@ -270,22 +292,50 @@ when anything was restored; and each CyberTipline report number.
 ## 5. Held files
 
 - When the admins remove a photograph, its files move to the private
-  `held` bucket. No member can reach them, and neither can anyone holding
-  their old address. (Check once on staging that the old address stops
-  answering after a removal: a copy the network's cache keeps may last a
-  little while.)
+  `held` bucket, and no member can reach them. Push version 5 also asks
+  the CDN in front of storage to forget its copy at the old public
+  address. With Smart CDN (Supabase's Pro plan and above) the old address
+  stops answering within about a minute; without it, a copy the CDN
+  already keeps may go on answering there until it expires.
+  `APP_STORE_LAUNCH.md` step 4 ("Release 1.2") checks the plan before
+  the Privacy Policy goes live (item 5), and checks the old address on
+  production once 0047 is applied (item 8): open a test photograph's
+  public address until the answer shows `cf-cache-status: HIT`, remove
+  the photograph, and two minutes later the same address must answer 400
+  or 404, never 200 or HIT. Run that check again after any change of
+  plan.
+- A hold that did not finish is asked for again by the database every
+  ten minutes (`vintage-hold-retry`, 0047), for every removed photograph
+  whose files are not held five minutes after its removal. To see
+  whether one is waiting:
+
+  ```sql
+  select h.post_id, h.created_at from public.held_files h join public.posts p on p.id = h.post_id and p.removed_at is not null where h.held_at is null and h.released_at is null and (h.media_path is not null or h.thumb_path is not null);
+  ```
+
+  It should list none, or only photographs removed in the last few
+  minutes. One older than half an hour means its hold keeps failing: the
+  `push` function's logs (Supabase → Edge Functions → `push` → Logs) say
+  why, by the photograph's id. `supabase/production/18_hold_already_removed.sql`
+  asks again for all of them at once, and is safe to run again.
 - Each has a row in `held_files`. It is kept 90 days (`keep_until`) by
   default. `preserve = true` keeps it for the law: release never touches
   a preserved row, whatever its `keep_until` (section 3 sets it, with a
   year). So a preserved row is let go by hand, in the monthly routine
   below; nothing else ever clears it.
-- Deleting a member's account does not delete their held files: they are
-  kept until `keep_until`, as the Privacy Policy says, and deleted by the
-  monthly release below. Nothing runs the release by itself.
-- The `held_files` row stays after its files are released, as the record
-  (the photograph's and its member's ids, where the files were, and the
-  dates), even after the member's account is deleted; nothing deletes it.
-  **Confirm with counsel** how long that record may be kept.
+- The database releases what is due every day at 05:37 UTC
+  (`vintage-held-release`, 0047): push version 5 deletes the held files
+  whose `keep_until` has passed and which are not preserved, in batches
+  of 100 and up to 1,000 a day, and sets their `released_at`. Nobody
+  needs to run it. Deleting a member's account does not delete their
+  held files: they are kept until `keep_until`, as the Privacy Policy
+  says, and then released the same way. A photograph restored and live
+  again is never released: its row waits for its `unhold` (section 4).
+- Once its files are released, a `held_files` row keeps only the
+  photograph's id, its kind and the dates (removed, held, kept until,
+  released). Who posted it and where its files were are cleared, as the
+  Privacy Policy says. **Confirm with counsel** how long that much may be
+  kept.
 - Once a month, in the SQL Editor, first list the preserved photographs
   whose year has passed:
 
@@ -302,15 +352,14 @@ when anything was restored; and each CyberTipline report number.
   ```
 
   **Confirm with counsel.** One that must stay longer keeps `preserve`,
-  with a new `keep_until` counsel gives. Then release what is due:
+  with a new `keep_until` counsel gives. The next daily release deletes
+  the ones let go; to delete them now instead:
 
   ```sql
   select public.push_event('release', null);
   ```
 
-  Version 5 deletes up to 100 held photographs whose `keep_until` has
-  passed and which are not preserved, and sets their `released_at`. After
-  a minute, check:
+  After a minute, check:
 
   ```sql
   select count(*) as released_in_the_last_hour from public.held_files where released_at > now() - interval '1 hour';
@@ -318,33 +367,36 @@ when anything was restored; and each CyberTipline report number.
   select count(*) as still_due from public.held_files where held_at is not null and released_at is null and not preserve and keep_until < now();
   ```
 
-  `preserved_but_released` must be 0. If `still_due` is above 0, run the
-  release again.
-- OWNER: who releases held files each month, and on which day
-- A hold that failed (a removed photograph whose `held_at` is still
-  empty) is retried by `supabase/production/18_hold_already_removed.sql`,
-  which is safe to run again. To see whether any did:
-
-  ```sql
-  select post_id, created_at from public.held_files where held_at is null and released_at is null;
-  ```
+  `preserved_but_released` must be 0. `still_due` must be 0, apart from
+  a photograph live again whose `unhold` did not finish (section 4). If
+  it stays above 0 after the next day's release, the release is failing:
+  the `push` function's logs say why.
+- OWNER: who checks the preserved held files and the daily release each month, and on which day
 
 ## 6. Misuse of the form
 
-- The form never refuses a request. Over its limits (5 an hour or 20 a
-  day from one connection, or more than 10 removal requests an hour from
-  everyone together), a request is filed without a push: it is in Reports,
-  and in Due if it is intimate, but no phone is told when it arrives. An
-  intimate one is still reminded of from 24 hours before its deadline, as
-  in section 2. A request with the hidden field filled in is filed the
-  same quiet way, and marked "possibly automated".
+- Over its quiet limits (5 an hour or 20 a day from one connection, or
+  10 removal requests an hour from everyone together, not counting those
+  marked possibly automated), a request is filed without a push: it is
+  in Reports, and in Due if it is intimate, but no phone is told when it
+  arrives. An intimate one is still reminded of from 24 hours before its
+  deadline, as in section 2. A request with the hidden field filled in is
+  filed the same quiet way, and marked "possibly automated".
+- Past its ceiling (30 a day from one connection, or 500 a day from
+  everyone together), the form files nothing more: it tells the person it
+  cannot reach us just now, and hands them their whole request as an
+  email to support@vintagesocial.app, with the words to copy. A flood
+  cannot fill the database, and a real request still reaches us, by
+  email, on the same clock (section 2). While a flood lasts, read the
+  mailbox more than once a day.
 - The same request (the same email, kind, places and words) sent again
   within 24 hours is not filed twice; the sender gets the first reference.
 - When the form is flooded: read the Due section first, then the rest of
   Reports by date, oldest first. Never close requests in bulk: a real one
   may be among them.
 - A Vercel firewall rule against a flood is added only with the owner's
-  approval, and never one that closes the form to everyone.
+  approval, and never one that closes the form to everyone: the ceiling
+  already closes it to a flood, and leaves the email open.
 - The email channel, support@vintagesocial.app, always stays open, and the
   form's own fallback page sends people there when it cannot reach the
   database.

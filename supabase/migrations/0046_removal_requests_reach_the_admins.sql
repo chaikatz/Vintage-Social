@@ -19,15 +19,22 @@
 -- and the details whole, offers View and Remove when post_id is set, and
 -- Dismiss always.
 --
--- Nothing is ever refused for its volume. A request sent with the form's
--- hidden field filled in (p_suspect), the sixth from one connection in an
--- hour or the twenty-first in a day, or one arriving after ten removal
--- reports in the last hour, is filed in full without a push (its report
--- is filed already claimed, pushed_at set). The connection is known only
--- by p_client, an HMAC the website makes with a secret the database never
--- sees; nothing else about the sender's device or address is kept. The
--- same request (email, kind, locations and description) within a day is
--- answered with the first one's reference and files nothing new. Nothing
+-- Quiet first, refused only past a ceiling. A request sent with the
+-- form's hidden field filled in (p_suspect), the sixth from one
+-- connection in an hour or the twenty-first in a day, or one arriving
+-- after ten removal reports in the last hour that are not marked possibly
+-- automated, is filed in full without a push (its report is filed already
+-- claimed, pushed_at set). Past the ceiling, the thirty-first from one
+-- connection in a day, or any request once five hundred have arrived in
+-- a day from everyone together, is refused with 'busy' (53400) and
+-- nothing is written, so a flood cannot fill the database. The website
+-- reads that answer as the database out of reach and hands the person
+-- their whole request as an email to the support address, so the way to
+-- reach us stays open. The connection is known only by p_client, an HMAC
+-- the website makes with a secret the database never sees; nothing else
+-- about the sender's device or address is kept. The same request (email,
+-- kind, locations and description) within a day is answered with the
+-- first one's reference and files nothing new, ceiling or not. Nothing
 -- the function answers says whether anything was found.
 --
 -- What it resolves, lightly: the first location line that holds a share
@@ -60,24 +67,39 @@
 -- and policies dropped or replaced and made again; the cron jobs replaced
 -- by name.
 --
+-- The rollbacks unschedule each job by a select from cron.job, which
+-- does nothing once the job is gone, so either can be run again.
+--
 -- Rollback, functional (keeps every record; the owner may run it):
---   select cron.unschedule('vintage-removal-reminders');
---   select cron.unschedule('vintage-removal-purge');
+--   select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-reminders';
 --   drop function if exists public.file_removal_request(text, text, text, text, text, text, text, text, text, text, boolean, boolean, text, text, boolean);
 --   drop function if exists public.remind_removal_requests();
---   drop function if exists public.purge_old_removal_records();
 --   drop trigger if exists reports_take_the_clock on public.reports;
 --   drop function if exists private.report_takes_the_clock();
 --   drop policy if exists "reports: removals only from the form" on public.reports;
 -- The website then answers with its email address, because the function
--- is missing.
+-- is missing. The year's purge stays (purge_old_removal_records and its
+-- job, vintage-removal-purge): the records kept are still deleted when
+-- the Privacy Policy says.
 --
 -- Rollback, full (deletes every removal request and its report; only with
 -- the owner's explicit approval). First run the whole functional rollback
--- above: the clock's trigger, the cron jobs and the functions read the
--- columns this drops, and left in place they would make every new report
--- fail, a block's included. Then:
+-- above (run already, it does nothing again): left in place, the form and
+-- the reminder would go on writing what this deletes, and the clock's
+-- trigger would make every new report fail once the columns are dropped,
+-- a block's included. Then, while any app from 1.2 on is in use, the
+-- records only, because 1.2's Reports reads removal_requests and
+-- remove_by for every tab and, with either gone, shows no report at all:
 --   delete from public.reports where target_type = 'removal';
+--   update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;
+--   delete from public.removal_requests;
+--   delete from public.removal_request_throttle;
+--   delete from public.app_settings where key = 'removal_request_key';
+-- The three report columns, the two tables and the 'removal' check stay.
+-- Only once no app whose Reports reads removal_requests is in use, the
+-- purge and the schema:
+--   select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-purge';
+--   drop function if exists public.purge_old_removal_records();
 --   alter table public.reports drop column if exists removal_request_id;
 --   alter table public.reports drop column if exists remove_by;
 --   alter table public.reports drop column if exists reminded_at;
@@ -86,7 +108,6 @@
 --     check (target_type in ('post','comment','profile'));
 --   drop table if exists public.removal_request_throttle;
 --   drop table if exists public.removal_requests;
---   delete from public.app_settings where key = 'removal_request_key';
 
 set local lock_timeout = '5s';
 
@@ -309,12 +330,22 @@ begin
     return;
   end if;
 
-  -- 6. Quiet, never refused.
+  -- 6. Past the ceiling, refused, and nothing written: thirty a day from
+  -- one connection, five hundred a day from everyone. 'busy' is a 503 to
+  -- the website, which hands the person their request as an email.
+  if (v_client <> '' and (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 day') >= 30)
+     or (select count(*) from public.removal_requests q where q.received_at > now() - interval '1 day') >= 500 then
+    raise exception 'busy' using errcode = '53400';
+  end if;
+  -- Under it, quiet: suspect, over one connection's limits, or after ten
+  -- removal reports in the hour that are not marked possibly automated
+  -- (a suspect request pushes nobody, so suspect ones cannot mute the rest).
   v_quiet := v_suspect
     or (v_client <> '' and (
           (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 hour') >= 5
        or (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 day') >= 20))
-    or (select count(*) from public.reports r where r.target_type = 'removal' and r.created_at > now() - interval '1 hour') >= 10;
+    or (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id
+         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10;
   if v_client <> '' then
     insert into public.removal_request_throttle (client_hash) values (v_client);
   end if;

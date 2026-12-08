@@ -247,6 +247,34 @@ describe("the launch guide for 1.2", () => {
     );
   });
 
+  it("keeps the full way back of 0046 from breaking 1.2's Reports, and its functional one from stopping the purge", () => {
+    const back = flat(release()).slice(flat(release()).indexOf("**Rollbacks.**"));
+    const functional = back.slice(back.indexOf("Functional, keeping every record"), back.indexOf("Full, deleting the records"));
+    expect(functional).toContain("The year's purge stays");
+    expect(functional).not.toContain("vintage-removal-purge");
+    const full = back.slice(back.indexOf("Full, deleting the records"), back.indexOf("**0047:**"));
+    const keep = full.indexOf("The three report columns, the two tables and the `removal` check stay.");
+    expect(full.indexOf("delete from public.removal_requests;")).toBeLessThan(keep);
+    expect(keep).toBeLessThan(full.indexOf("Only once no build whose Reports reads `removal_requests` is in use"));
+    expect(full).toContain("while any 1.2 build is in use, delete the records only");
+  });
+
+  it("checks production's CDN before the 1.2 policy goes live, and the old address once 0047 holds", () => {
+    const text = flat(release());
+    const item5 = text.slice(text.indexOf("**The website, with the 1.2 Privacy Policy and Terms.**"), text.indexOf("**0044, 0045, 0047, 0048 and 0049**"));
+    expect(item5.indexOf("check production's storage CDN")).toBeGreaterThan(0);
+    expect(item5.indexOf("check production's storage CDN")).toBeLessThan(item5.indexOf("Then `npx vercel --prod` from the merged branch"));
+    expect(item5).toContain("Smart CDN");
+    const item8 = text.slice(text.indexOf("**`supabase/production/18_hold_already_removed.sql`**"), text.indexOf("**On release day**"));
+    expect(item8).toContain("`cf-cache-status: HIT`");
+    expect(item8).toContain("it must answer 400 or 404, never 200 or HIT");
+    // Approving 0047 approves the daily deletion it starts.
+    const item6 = text.slice(text.indexOf("**0044, 0045, 0047, 0048 and 0049**"), text.indexOf("`supabase/production/17_release_1_2_verify.sql`"));
+    expect(item6).toContain("so approving 0047 approves that deletion");
+    expect(item6).toContain("`vintage-held-release`");
+    expect(item6).toContain("`vintage-hold-retry`");
+  });
+
   it("keeps the review account's 5 invitations as its own allowance, and the install address for when 1.1 is live", () => {
     expect(read("supabase/production/10_reviewer_account.sql")).toMatch(/invite_quota = 5\b/);
     const step10 = flat(between(guide(), "### Step 10", "\n---\n"));
@@ -339,6 +367,14 @@ describe("the 1.2 documents, held to the merged code", () => {
     const notices = read("src/memories/dayNotices.ts");
     expect(notices).toContain('const FILE = "day-notices.json";');
     expect(notices).toMatch(/writeTallies\(userId, tallies\);/);
+  });
+
+  it("say a removed photograph's file is deleted by itself, and what its record keeps after, as 0047 and version 5 do", () => {
+    const removed = starting("A photograph the admins remove leaves the club at once");
+    expect(removed).toContain("That deletion runs by itself every day.");
+    expect(removed).toContain("Once the file is deleted, the record of it keeps only whether it was a photograph or a film, and its dates, not who posted it or where it was kept.");
+    expect(read("supabase/migrations/0047_removed_photographs_held_privately.sql")).toContain("select cron.schedule('vintage-held-release', '37 5 * * *',");
+    expect(read("supabase/functions/push/index.ts")).toContain(".update({ released_at: now, author_id: null, media_path: null, thumb_path: null })");
   });
 
   it("name every count the opening days feed, as admin_growth counts them", () => {

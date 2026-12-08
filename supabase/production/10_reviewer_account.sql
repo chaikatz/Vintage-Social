@@ -11,8 +11,10 @@
 -- `node scripts/reviewer-password.mjs verify` prints the current code.
 --
 -- Nothing about membership security changes for anyone else. There is no
--- special role, flag, or bypass: the reviewer is an ordinary approved
--- member whose password was set here instead of at sign-up.
+-- special role or flag: the reviewer is an approved member whose password
+-- was set here instead of at sign-up, with one exception from 0045: it is
+-- in private.house_viewers, so a house account it unfollows stays visible
+-- to it and can be followed again, which real members cannot do.
 --
 -- Applied to production on 2026-09-15. To rotate the password, run the
 -- UPDATE at the bottom with a new value. The password itself is not in this

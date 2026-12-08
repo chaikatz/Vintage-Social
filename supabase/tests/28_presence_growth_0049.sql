@@ -9,7 +9,8 @@
 -- Jay came some other way, and Cy 80 days ago. Ana to Gil follow each
 -- other and posted three photographs in their first week; Ana to Fay
 -- opened the app on three days of it, Gil on two. A house account and an
--- excluded member open the app too, and are never counted. The file is
+-- excluded member open the app too, and are never counted, nor is Qui,
+-- whom the excluded member invited. The file is
 -- applied once at the start, again over itself, and a third time after
 -- its rollback. Runs in one transaction and rolls back.
 
@@ -103,6 +104,7 @@ $fn$;
 \set pip '0a490000-0000-4000-8000-0000000000b3'
 \set wes '0a490000-0000-4000-8000-0000000000b4'
 \set rod '0a490000-0000-4000-8000-0000000000b5'
+\set qui '0a490000-0000-4000-8000-0000000000b6'
 
 -- Everyone already here is left out, so the counts are this file's.
 delete from public.applications;
@@ -113,7 +115,8 @@ update public.app_settings set value = coalesce((select jsonb_agg(id) from publi
 insert into auth.users (id, email, raw_user_meta_data)
 select ('0a490000-0000-4000-8000-0000000000' || s)::uuid, 'g49.' || n || '@growth49.test', jsonb_build_object('username', 'g49.' || n)
   from (values ('a0', 'jay'), ('a1', 'ana'), ('a2', 'ben'), ('a3', 'cal'), ('a4', 'dee'), ('a5', 'eve'), ('a6', 'fay'),
-               ('a7', 'gil'), ('a8', 'cy'), ('a9', 'zed'), ('b1', 'house'), ('b2', 'xen'), ('b3', 'pip'), ('b4', 'wes'), ('b5', 'rod')) v(s, n);
+               ('a7', 'gil'), ('a8', 'cy'), ('a9', 'zed'), ('b1', 'house'), ('b2', 'xen'), ('b3', 'pip'), ('b4', 'wes'), ('b5', 'rod'),
+               ('b6', 'qui')) v(s, n);
 update public.profiles set status = 'approved', invite_quota = 5, approved_at = now() - interval '20 days'
  where id in (:'ana', :'ben', :'cal', :'dee', :'eve', :'fay', :'gil', :'hou', :'xen');
 update public.profiles set status = 'approved', invite_quota = 5, approved_at = now() - interval '29 days' where id = :'jay';
@@ -124,6 +127,9 @@ update public.profiles set is_house = true where id = :'hou';
 update public.profiles set status = 'waitlisted' where id = :'wes';
 update public.profiles set status = 'rejected' where id = :'rod';
 update public.app_settings set value = value || jsonb_build_array(:'xen') where key = 'growth_excluded';
+-- Qui joined on Xen's invitation, as App Review's test account joins on
+-- the review account's: left out with the one who invited them.
+update public.profiles set status = 'approved', invite_quota = 5, approved_at = now() - interval '20 days', invited_by = :'xen' where id = :'qui';
 
 insert into public.applications (user_id, full_name, desired_username, reason, status, created_at, decided_at) values
   (:'dee', 'Dee', 'g49.dee', 'Photographs', 'approved', now() - interval '24 days', now() - interval '20 days'),
@@ -280,17 +286,19 @@ insert into tests.results (name, expected, actual) values
    ((select count(*) from public.member_days) > 0)::text);
 
 \o /dev/null
-select cron.unschedule('vintage-member-days-purge');
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-member-days-purge';
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-member-days-purge';
 \o
 drop function if exists public.note_presence();
 drop function if exists public.admin_growth();
 drop table if exists public.member_days;
 delete from public.app_settings where key in ('presence_since', 'growth_excluded');
 insert into tests.results (name, expected, actual) values
-  ('after its rollback the app finds no function and no table', 'ERROR:42883,ERROR:42883,false',
+  ('after its rollback, its job unscheduled twice as the header writes it, the app finds no function and no table, and no job is left', 'ERROR:42883,ERROR:42883,false,0',
    split_part(tests.g49_as(:'ana', 'select public.note_presence()'), ':', 1) || ':' || split_part(tests.g49_as(:'ana', 'select public.note_presence()'), ':', 2) || ',' ||
    split_part(tests.g49_as(:'admin', 'select public.admin_growth()'), ':', 1) || ':' || split_part(tests.g49_as(:'admin', 'select public.admin_growth()'), ':', 2) || ',' ||
-   (to_regclass('public.member_days') is not null)::text);
+   (to_regclass('public.member_days') is not null)::text || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-member-days-purge'));
 
 \o /dev/null
 \ir ../migrations/0049_presence_and_growth.sql

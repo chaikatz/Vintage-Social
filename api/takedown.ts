@@ -20,13 +20,16 @@ import { WORDS, readDraft, validateRemoval, type RemovalField, type RemovalInput
  * GET and HEAD show the form; POST sends it to the database's
  * `file_removal_request` (migration 0046), as the anonymous role with the
  * website's own key (REMOVAL_REQUEST_KEY) in the body, the way the share
- * pages send theirs. The database files every request and refuses none for
- * volume; it is told whether this one looked automated (the hidden field
- * was filled) and which connection it came from, as a code it cannot turn
- * back into an address (src/takedown/clientKey.ts).
+ * pages send theirs. The database files every request up to a ceiling
+ * (thirty a day from one connection, five hundred a day from everyone),
+ * past which it answers 'busy' (a 503) and files nothing; it is told
+ * whether this one looked automated (the hidden field was filled) and
+ * which connection it came from, as a code it cannot turn back into an
+ * address (src/takedown/clientKey.ts).
  *
- * When the database cannot be reached, the page hands the request back as
- * an email with every word in it. The legal channel never goes dark.
+ * When the database cannot be reached, or is busy, the page hands the
+ * request back as an email with every word in it. The legal channel never
+ * goes dark.
  *
  * Nothing here is ever logged: not a body, not a key, not an address. No
  * answer is ever cached.
@@ -174,7 +177,7 @@ async function file(key: string, client: string, input: RemovalInput, suspect: b
       const shown = SHOWN.find((f) => f === named);
       if (shown) return { state: "invalid", field: shown };
     }
-    // 401 or 403 (the key), 404 (no function yet), any 5xx: the form cannot reach us.
+    // 401 or 403 (the key), 404 (no function yet), any 5xx (a 503 when past the ceiling): the form cannot reach us.
     return { state: "unavailable" };
   } catch {
     // A timeout, or no network.

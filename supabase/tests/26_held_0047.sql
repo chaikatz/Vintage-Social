@@ -5,11 +5,12 @@
 -- replaced for this transaction by one that writes it down. Ana's two
 -- photographs are files of hers; Ben's is a seed address. The admins
 -- remove them as the app does (admin_remove_post). Then a second removal,
--- a removal undone, who reads what, and
+-- a removal undone, who reads what,
 -- supabase/production/18_hold_already_removed.sql for a photograph removed
--- before the file. The file is applied once at the start, again over
--- itself, and a third time after its rollback. Runs in one transaction
--- and rolls back.
+-- before the file, and the two jobs (the daily release, the retry of a
+-- hold not done), each run as pg_cron runs it. The file is applied once
+-- at the start, again over itself, and a third time after its rollback.
+-- Runs in one transaction and rolls back.
 
 begin;
 
@@ -211,27 +212,89 @@ insert into tests.results (name, expected, actual) values
    (select string_agg(body->>'id', ',') from h47_calls where body->>'id' like '0a471000-%'));
 
 -- ---------------------------------------------------------------------------
--- 5. again over itself, its rollback, and once more
+-- 5. the two jobs: the daily release, and the retry of a hold not done
+-- ---------------------------------------------------------------------------
+insert into tests.results (name, expected, actual) values
+  ('the release, every day at 05:37 UTC, asks the push function for it', 'vintage-held-release|37 5 * * *|select public.push_event(''release'', null)',
+   (select jobname || '|' || schedule || '|' || command from cron.job where jobname = 'vintage-held-release')),
+  ('the retry, every ten minutes', 'vintage-hold-retry|*/10 * * * *',
+   (select jobname || '|' || schedule from cron.job where jobname = 'vintage-hold-retry'));
+
+-- Each job's own command, as pg_cron runs it.
+create or replace function pg_temp.h47_run(p_job text)
+returns text
+language plpgsql
+as $fn$
+begin
+  delete from pg_temp.h47_calls;
+  execute (select command from cron.job where jobname = p_job);
+  return coalesce((select string_agg(c.body->>'kind' || ':' || coalesce(c.body->>'id', 'none'), ',' order by c.seq)
+                     from pg_temp.h47_calls c where c.body->>'id' is null or c.body->>'id' like '0a471000-%'), '-');
+end
+$fn$;
+
+insert into tests.results (name, expected, actual) values
+  ('the release job asks for the release', 'release:none', pg_temp.h47_run('vintage-held-release')),
+  ('the retry asks for no hold under five minutes old', '-', pg_temp.h47_run('vintage-hold-retry'));
+
+-- Five minutes on: P5 is removed and not held yet, P1 held, P3 an
+-- address, P2 live again (restored before its hold was done), P4 released
+-- and cleared down as version 5 clears it.
+update public.held_files set created_at = now() - interval '10 minutes' where post_id in (:'p1', :'p2', :'p3', :'p4', :'p5');
+update public.held_files set held_at = null where post_id = :'p2';
+update public.posts set removed_at = null, removed_by = null where id = :'p2';
+update public.held_files set released_at = now(), author_id = null, media_path = null, thumb_path = null where post_id = :'p4';
+insert into tests.results (name, expected, actual) values
+  ('then the retry asks again for the hold not done, never for one done, an address, or a photograph live again', 'hold:' || :'p5',
+   pg_temp.h47_run('vintage-hold-retry')),
+  ('a released record keeps only its id, its kind and the dates', 'none|photo|none|none|true|true',
+   (select coalesce(author_id::text, 'none') || '|' || media_type || '|' || coalesce(media_path, 'none') || '|' || coalesce(thumb_path, 'none')
+           || '|' || (held_at is not null)::text || '|' || (released_at is not null)::text
+      from public.held_files where post_id = :'p4'));
+delete from h47_calls;
+\o /dev/null
+\ir ../production/18_hold_already_removed.sql
+\o
+insert into tests.results (name, expected, actual) values
+  ('and 18 run again makes no second record of it, and asks nothing for it', '1,0',
+   (select count(*)::text from public.held_files where post_id = :'p4') || ',' ||
+   (select count(*)::text from h47_calls where body->>'id' = :'p4'));
+update public.posts set removed_at = now(), removed_by = :'admin' where id = :'p2';
+
+-- ---------------------------------------------------------------------------
+-- 6. again over itself, its rollback, and once more
 -- ---------------------------------------------------------------------------
 \o /dev/null
 \ir ../migrations/0047_removed_photographs_held_privately.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('applied again over itself: one bucket, one trigger, every record kept', '1,1,5',
+  ('applied again over itself: one bucket, one trigger, each job once, every record kept', '1,1,1,1,5',
    (select count(*)::text from storage.buckets where id = 'held') || ',' ||
    (select count(*)::text from pg_trigger where tgrelid = 'public.posts'::regclass and tgname = 'posts_removed_files_held') || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-held-release') || ',' ||
+   (select count(*)::text from cron.job where jobname = 'vintage-hold-retry') || ',' ||
    (select count(*)::text from public.held_files where post_id::text like '0a471000-%'));
 
--- The header's rollback.
+-- The header's rollback, as written there, and once more: a job already
+-- gone is skipped.
+\o /dev/null
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-held-release';
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-hold-retry';
 drop trigger if exists posts_removed_files_held on public.posts;
 drop function if exists private.hold_removed_post();
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-held-release';
+select cron.unschedule(jobid) from cron.job where jobname = 'vintage-hold-retry';
+drop trigger if exists posts_removed_files_held on public.posts;
+drop function if exists private.hold_removed_post();
+\o
 update public.posts set removed_at = null where id = :'p1';
 delete from public.held_files where post_id = :'p1';
 delete from h47_calls;
 update public.posts set removed_at = now() where id = :'p1';
 insert into tests.results (name, expected, actual) values
-  ('after its rollback a removal holds nothing, and the bucket and records stay', '0|no record,1,4',
+  ('after its rollback a removal holds nothing, no job is left, and the bucket and records stay', '0|no record,0,1,4',
    pg_temp.h47_held(:'p1') || ',' ||
+   (select count(*)::text from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry')) || ',' ||
    (select count(*)::text from storage.buckets where id = 'held') || ',' ||
    (select count(*)::text from public.held_files where post_id::text like '0a471000-%'));
 
@@ -241,8 +304,9 @@ insert into tests.results (name, expected, actual) values
 update public.posts set removed_at = null where id = :'p1';
 update public.posts set removed_at = now() where id = :'p1';
 insert into tests.results (name, expected, actual) values
-  ('and the file holds again', '1',
-   split_part(pg_temp.h47_held(:'p1'), '|', 1));
+  ('and the file holds again, with both jobs', '1,2',
+   split_part(pg_temp.h47_held(:'p1'), '|', 1) || ',' ||
+   (select count(*)::text from cron.job where jobname in ('vintage-held-release', 'vintage-hold-retry')));
 
 \pset border 2
 select r.seq, r.name, r.expected, r.actual,

@@ -170,6 +170,69 @@ describe("0044-0049, each as every migration is written", () => {
     expect(sql("0046")).toMatch(/^-- Rollback, full \(deletes every removal request and its report; only with\n-- the owner's explicit approval/m);
   });
 
+  it("0046: refuses past a ceiling that bounds a day, after the same request's answer and before anything is written", () => {
+    const text = code(sql("0046"));
+    const fn = text.slice(text.indexOf("create or replace function public.file_removal_request("), text.indexOf("revoke execute on function public.file_removal_request("));
+    const ceiling =
+      "  if (v_client <> '' and (select count(*) from public.removal_request_throttle t where t.client_hash = v_client and t.at > now() - interval '1 day') >= 30)\n" +
+      "     or (select count(*) from public.removal_requests q where q.received_at > now() - interval '1 day') >= 500 then\n" +
+      "    raise exception 'busy' using errcode = '53400';\n" +
+      "  end if;";
+    expect(fn).toContain(ceiling);
+    // After the same request is answered with its reference, before the code, the request or the report is written.
+    expect(fn.indexOf("outcome := 'already_received';")).toBeLessThan(fn.indexOf(ceiling));
+    for (const write of ["insert into public.removal_request_throttle", "insert into public.removal_requests", "insert into public.reports"]) {
+      expect(fn.indexOf(ceiling), write).toBeLessThan(fn.indexOf(write));
+    }
+    // 53400 is a 503 from PostgREST, which the website answers with the request as an email.
+    expect(read("api/takedown.ts")).toMatch(/any 5xx \(a 503 when past the ceiling\): the form cannot reach us/);
+    expect(sql("0046")).not.toMatch(/Nothing is ever refused/);
+  });
+
+  it("0046: requests marked possibly automated never make the hour quiet for the rest", () => {
+    const text = code(sql("0046"));
+    expect(text).toContain(
+      "    or (select count(*) from public.reports r left join public.removal_requests q on q.id = r.removal_request_id\n" +
+        "         where r.target_type = 'removal' and r.created_at > now() - interval '1 hour' and not coalesce(q.suspect, false)) >= 10;",
+    );
+  });
+
+  it("0046: the functional way back keeps the year's purge; the full one keeps what 1.2's Reports reads until no 1.2 build is in use", () => {
+    const head = sql("0046").slice(0, sql("0046").indexOf("set local lock_timeout"));
+    const functional = head.slice(head.indexOf("-- Rollback, functional"), head.indexOf("-- Rollback, full"));
+    expect(functional).toContain("--   select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-reminders';");
+    expect(functional).not.toMatch(/vintage-removal-purge'\);|drop function if exists public\.purge_old_removal_records/);
+    const full = head.slice(head.indexOf("-- Rollback, full"));
+    const records = full.indexOf("--   delete from public.removal_requests;");
+    const schema = full.indexOf("--   alter table public.reports drop column if exists removal_request_id;");
+    expect(records).toBeGreaterThan(0);
+    expect(full.indexOf("--   update public.reports set remove_by = null, reminded_at = null where remove_by is not null or reminded_at is not null;")).toBeLessThan(records);
+    expect(full.indexOf("-- Only once no app whose Reports reads removal_requests is in use")).toBeGreaterThan(records);
+    expect(full.indexOf("-- Only once no app whose Reports reads removal_requests is in use")).toBeLessThan(schema);
+    expect(full.indexOf("--   select cron.unschedule(jobid) from cron.job where jobname = 'vintage-removal-purge';")).toBeLessThan(schema);
+    expect(full.indexOf("--   drop function if exists public.purge_old_removal_records();")).toBeLessThan(schema);
+    // 1.2's Reports reads both, for every tab.
+    const moderation = read("src/api/moderation.ts");
+    expect(moderation).toMatch(/removal_request:removal_requests!reports_removal_request_id_fkey/);
+    expect(moderation).toMatch(/\.not\("remove_by", "is", null\)/);
+  });
+
+  it("stops every job by a select from cron.job, which does nothing once it is gone, in every header and the launch guide", () => {
+    const guide = read("APP_STORE_LAUNCH.md");
+    for (const [where, text] of [...(Object.keys(FILES) as N[]).map((n) => [n, sql(n)] as const), ["APP_STORE_LAUNCH.md", guide] as const]) {
+      expect(text, where).not.toMatch(/cron\.unschedule\('/);
+    }
+    // Every job 0044-0049 schedules is stopped in its own header's way back, and in the launch guide.
+    for (const n of Object.keys(FILES) as N[]) {
+      const head = sql(n).slice(0, sql(n).indexOf("set local lock_timeout"));
+      for (const m of code(sql(n)).matchAll(/select cron\.schedule\('([a-z-]+)'/g)) {
+        const stop = `select cron.unschedule(jobid) from cron.job where jobname = '${m[1]}';`;
+        expect(head, `${n} ${m[1]}`).toContain(`--   ${stop}`);
+        expect(guide, `${n} ${m[1]}`).toContain(stop);
+      }
+    }
+  });
+
   it("0047: the private bucket and the trigger that asks for the hold", () => {
     const text = code(sql("0047"));
     expect(text).toContain("insert into storage.buckets (id, name, public) values ('held','held', false) on conflict (id) do nothing;");
@@ -178,8 +241,31 @@ describe("0044-0049, each as every migration is written", () => {
     expect(text).toContain("perform public.push_event('hold', new.id);");
   });
 
+  it("0047: the daily release and the retry of a hold not done, stopped first in its way back", () => {
+    const text = code(sql("0047"));
+    expect(text).toContain("select cron.schedule('vintage-held-release', '37 5 * * *', $$select public.push_event('release', null)$$);");
+    expect(text).toContain(
+      "select cron.schedule('vintage-hold-retry', '*/10 * * * *', $$select public.push_event('hold', h.post_id) from public.held_files h join public.posts p on p.id = h.post_id and p.removed_at is not null where h.held_at is null and h.released_at is null and (h.media_path is not null or h.thumb_path is not null) and h.created_at < now() - interval '5 minutes' limit 50$$);",
+    );
+    const back = sql("0047").slice(sql("0047").indexOf("-- Rollback"), sql("0047").indexOf("set local lock_timeout"));
+    const trigger = back.indexOf("--   drop trigger if exists posts_removed_files_held on public.posts;");
+    for (const job of ["vintage-held-release", "vintage-hold-retry"]) {
+      const stop = back.indexOf(`--   select cron.unschedule(jobid) from cron.job where jobname = '${job}';`);
+      expect(stop, job).toBeGreaterThan(0);
+      expect(stop, job).toBeLessThan(trigger);
+    }
+    // Applying it turns the automatic deletion on, and says so.
+    expect(sql("0047")).toContain("-- Applying this file turns that automatic deletion on.");
+    // A released record is cleared down: its author may be none.
+    expect(text).toMatch(/\n  author_id   uuid,\n/);
+  });
+
   it("0049: the purge job, and the two settings written only if missing", () => {
     const text = code(sql("0049"));
+    // Who is counted: not an excluded account, nor anyone an excluded account invited (App Review's test joins).
+    expect(text).toContain(
+      "     where p.status = 'approved' and not p.is_house and not (p.id = any (v_excluded))\n       and not coalesce(p.invited_by = any (v_excluded), false)\n",
+    );
     expect(text).toContain("select cron.schedule('vintage-member-days-purge', '41 3 * * *', $$delete from public.member_days where day < (now() at time zone 'utc')::date - 366$$);");
     expect(text).toContain("insert into public.app_settings (key, value) values ('presence_since', 'null'::jsonb) on conflict (key) do nothing;");
     expect(text).toMatch(/\('growth_excluded', coalesce\(\(select jsonb_agg\(id\) from public\.profiles where username = 'app_review'\), '\[\]'::jsonb\)\)\non conflict \(key\) do nothing;/);

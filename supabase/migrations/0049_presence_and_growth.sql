@@ -24,9 +24,10 @@
 -- invitations are given whole: admins already see those records one by
 -- one.
 --
--- Who is counted: approved members who are not house accounts and are
--- not listed in app_settings('growth_excluded') (the App Review account,
--- written here if it exists).
+-- Who is counted: approved members who are not house accounts, are not
+-- listed in app_settings('growth_excluded') (the App Review account,
+-- written here if it exists), and were not invited by an account listed
+-- there (the accounts App Review makes with its invitation).
 --
 -- Activation is null until the owner sets app_settings('presence_since')
 -- (written here as JSON null) on release day, so no member who joined
@@ -48,8 +49,8 @@
 -- the table and settings if missing, the functions replaced, the job
 -- replaced by name.
 --
--- Rollback (one run):
---   select cron.unschedule('vintage-member-days-purge');
+-- Rollback (one run, safe to run again: a job already gone is skipped):
+--   select cron.unschedule(jobid) from cron.job where jobname = 'vintage-member-days-purge';
 --   drop function if exists public.note_presence();
 --   drop function if exists public.admin_growth();
 --   drop table if exists public.member_days;
@@ -134,6 +135,7 @@ begin
     select p.id, p.username, p.invited_by, p.invite_quota, coalesce(p.approved_at, p.created_at) as joined_at
       from public.profiles p
      where p.status = 'approved' and not p.is_house and not (p.id = any (v_excluded))
+       and not coalesce(p.invited_by = any (v_excluded), false)
   ),
   routed as (
     select r.*,
