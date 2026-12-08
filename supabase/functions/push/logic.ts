@@ -352,6 +352,35 @@ export function pickMemories(rows: MemoryPost[], today: Date): Map<string, Memor
 // ---------------------------------------------------------------------------
 
 /**
+ * The key the function reads and writes the database with, and which one
+ * it is (for the log; the key itself is never logged). The project's
+ * secret key first: the platform gives the function its secret keys as a
+ * JSON object by name (SUPABASE_SECRET_KEYS), and the one named "default"
+ * is the project's own, or, with none of that name, any one of them (each
+ * has the same rights). The legacy service key only when the project has
+ * no secret key: the legacy keys stop working at the end of 2026 (0043).
+ */
+export function adminKey(
+  secretKeys: string | null | undefined,
+  legacyServiceKey: string | null | undefined,
+): { key: string; kind: "secret" | "legacy" | "none" } {
+  let named: unknown = null;
+  try {
+    named = secretKeys ? JSON.parse(secretKeys) : null;
+  } catch {
+    named = null;
+  }
+  if (named && typeof named === "object" && !Array.isArray(named)) {
+    const keys = named as Record<string, unknown>;
+    const isKey = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+    const key = isKey(keys["default"]) ? keys["default"] : Object.values(keys).find(isKey);
+    if (key) return { key, kind: "secret" };
+  }
+  if (legacyServiceKey && legacyServiceKey.trim() !== "") return { key: legacyServiceKey, kind: "legacy" };
+  return { key: "", kind: "none" };
+}
+
+/**
  * The header only the database's push_event sends (0040), holding the push
  * hook's secret (app_settings.push_hook.secret), which the database makes
  * and keeps, and the function reads there (`HookSecret`).
@@ -360,9 +389,11 @@ export const PUSH_SECRET_HEADER = "x-push-secret";
 
 /**
  * Whether a call is the database's own: its x-push-secret header is the
- * secret the function holds. The platform's JWT check admits anyone with
- * the anon key, which every copy of the app carries, so it says nothing
- * about who is calling. With no secret held, nothing is admitted: a
+ * secret the function holds. The platform's JWT check is off for this
+ * function (0043: the project's new keys are not JWTs, and the database
+ * sends no key), so anyone can reach it; and when it was on, it admitted
+ * anyone with the anon key, which every copy of the app carries. This is
+ * the check that says who is calling. With no secret held, nothing is admitted: a
  * function that cannot tell its caller sends nothing rather than anything
  * to anyone. Compared in constant time.
  */
@@ -377,7 +408,7 @@ export function isDatabaseCaller(given: string | null | undefined, held: string 
 /**
  * The push hook's secret, as the function holds it (0040). The database
  * makes it and keeps it in app_settings.push_hook; the function reads it
- * there with its service key (`read`), keeps it a while, and reads it
+ * there with its database key (`read`), keeps it a while, and reads it
  * again when it is old, or, no more than once in a while, when a call's
  * does not match (the hook rewritten since). A call with no secret at all
  * reads nothing. Calls that arrive together share one read, and a read is
@@ -453,16 +484,18 @@ export class HookSecret {
   /**
    * What to log for a refused call, at most once every `logEveryMs`, or
    * null: the hook without a secret, a hook that could not be read, or a
-   * call that came with no secret at all (the database's own calls do
-   * from 0040, so the likeliest cause is 0040 missing). A call with a
-   * wrong secret is someone else's, and is not worth a line each.
+   * call that came with no secret at all (the database's own calls carry
+   * it from 0040, and with the platform's JWT check off, 0043, anyone can
+   * reach the function, so such a call is most likely someone else's). A
+   * call with a wrong secret is someone else's, and is not worth a line
+   * each.
    */
   refusalNote(given: string | null | undefined): string | null {
     const trouble = this.trouble;
     let note: string | null = null;
     if (trouble === "no secret") note = "The push hook has no secret (0040 makes one): every call is refused";
     else if (trouble === "unreadable") note = `The push hook could not be read (${this.lastError}): calls are refused until it can be`;
-    else if (!given) note = "A call without the push hook's secret was refused (the database's push_event sends it from 0040)";
+    else if (!given) note = "A call without the push hook's secret was refused: not the database's, whose push_event always sends it (0040, 0043)";
     if (note === null) return null;
     const at = this.now();
     if (at - this.loggedAt < this.logEveryMs) return null;

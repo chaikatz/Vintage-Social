@@ -244,7 +244,7 @@ describe("0042, as a file", () => {
 
   it("is proven by the policy harness after 0041's test, and checked by verify script 12, row 70", () => {
     const runner = read("supabase/tests/run.mjs");
-    expect(runner).toMatch(/"20_member_number_0041\.sql",\s+"21_likes_0042\.sql",\s+\]\) \{/);
+    expect(runner).toMatch(/"20_member_number_0041\.sql",\s+"21_likes_0042\.sql",\s+("22_push_0043\.sql",\s+)?\]\) \{/);
     expect(runner.match(/rows\.length !== 70/g)).toHaveLength(2);
     const test = read("supabase/tests/21_likes_0042.sql");
     expect(test).toContain(`drop policy "${POLICY}" on public.likes;`);

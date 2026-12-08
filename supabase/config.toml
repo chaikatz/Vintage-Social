@@ -33,3 +33,12 @@ enable_signup = true
 enable_signup = true
 enable_confirmations = false
 double_confirm_changes = false
+
+# The push function's only caller is the database (pg_net), which proves
+# itself with the push hook's secret in x-push-secret (0040); the function
+# checks it before it reads or sends anything. The platform's own JWT check
+# is off for it: it understands only the legacy JWT keys, which stop working
+# at the end of 2026, and the database sends no key (0043). Deploy with
+# `npx supabase functions deploy push --project-ref <ref> --no-verify-jwt`.
+[functions.push]
+verify_jwt = false

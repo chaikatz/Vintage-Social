@@ -9,13 +9,14 @@
 //   { kind: "memories" }      once a day: one of a member's own photographs
 //                             from this day in another year
 //
-// Called by database triggers (pg_net) with the project's anon key, so the
-// platform's JWT check admits it, and with the push hook's secret in
+// Called by database triggers (pg_net) with the push hook's secret in
 // x-push-secret (push_event, 0040), so the function knows the call is the
-// database's: the anon key is in every copy of the app, and a call without
-// the secret is refused before anything is read or sent. The database makes
+// database's, and with no key: the platform's JWT check is off for this
+// function (supabase/config.toml, 0043), because the project's new keys
+// are not JWTs and the legacy anon key stops working at the end of 2026.
+// A call without the secret is refused before anything is read or sent. The database makes
 // the secret and keeps it in app_settings.push_hook; the function reads it
-// there with its service key (HookSecret, logic.ts). Everything it sends is checked against
+// there with its database key (HookSecret, adminKey, logic.ts). Everything it sends is checked against
 // the recipient's preferences and stamped once: `activity.pushed_at`,
 // `posts.notified_at`, and a per-day guard for memories. Calling it again
 // with the same id sends nothing (a report: `reports.pushed_at`). Nothing here reads a phone's photo
@@ -51,6 +52,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
+  adminKey,
   checkReceipts,
   chunk,
   eachChunk,
@@ -104,13 +106,21 @@ const DEFAULT_PREFS: Prefs = {
   memories: true,
 };
 
+// The database is read and written with the project's secret key, or, on a
+// project that has none, the legacy service key (adminKey, logic.ts).
+// Which one is said once, when the function starts; never the key.
+const dbKey = adminKey(Deno.env.get("SUPABASE_SECRET_KEYS"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+if (dbKey.kind === "secret") console.log("push: the database key is the project's secret key");
+else if (dbKey.kind === "legacy") console.warn("push: no secret key, so the legacy service key, which stops working at the end of 2026");
+else console.error("push: no database key: SUPABASE_SECRET_KEYS and SUPABASE_SERVICE_ROLE_KEY are both empty");
+
 // Every read and write of the database has a deadline too: one that hangs
 // is given up on (supabase-js returns it as an error, which each caller
 // already treats as nothing found), rather than holding the function
 // until the platform stops it.
 const admin = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+  dbKey.key,
   { auth: { persistSession: false }, global: { fetch: withDeadline((url, init) => fetch(url, init), DB_TIMEOUT_MS) } },
 );
 
@@ -127,8 +137,9 @@ const hookSecret = new HookSecret(async () => {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("POST only", { status: 405 });
-  // The database's calls only: the anon key alone could set off the day's
-  // memories early, or announce a photograph again.
+  // The database's calls only. The platform checks no key for this function
+  // (0043), so without this anyone could set off the day's memories early,
+  // or announce a photograph again.
   const given = req.headers.get(PUSH_SECRET_HEADER);
   if (!(await hookSecret.admits(given))) {
     const note = hookSecret.refusalNote(given);
