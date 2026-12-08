@@ -150,10 +150,11 @@ export default function Settings() {
     prefsWriter.set(next);
   };
 
-  // What the phone says of notices, and of the photo library, read each
-  // time Settings comes to the front and on each return to the app (from
-  // iPhone Settings, say). Only read: the phone is asked about notices from
-  // the member's own tap, and about the library never from here.
+  // What the phone says of notices, and, while On this day from this iPhone
+  // is on, of the photo library: read each time Settings comes to the front
+  // and on each return to the app (from iPhone Settings, say). Only read:
+  // the phone is asked about notices from the member's own tap, and about
+  // the library never from here.
   const approvedRef = useRef(profile?.status === "approved");
   approvedRef.current = profile?.status === "approved";
   // On this day from this iPhone is offered where it can work: an iPhone that can be sent notices.
@@ -164,15 +165,13 @@ export default function Settings() {
   const [dayOn, setDayOn] = useState(() => readDaySwitch(userId));
   const readPhone = useCallback(() => {
     void noticePermission().then(setNotices);
-    if (!dayOffered) return;
+    if (!dayOffered || !readDaySwitch(userIdRef.current)) return;
     void libraryAccess().then((access) => {
       const came = libraryRef.current !== null && libraryRef.current !== "all" && access === "all";
       libraryRef.current = access;
       setLibrary(access);
       // Full access has just been given in iPhone Settings: the notices need not wait for tomorrow.
-      if (came && readDaySwitch(userIdRef.current)) {
-        void refreshDayNotices(userIdRef.current, approvedRef.current, queryClient, { force: true });
-      }
+      if (came) void refreshDayNotices(userIdRef.current, approvedRef.current, queryClient, { force: true });
     });
   }, [dayOffered, queryClient]);
   useFocusEffect(
