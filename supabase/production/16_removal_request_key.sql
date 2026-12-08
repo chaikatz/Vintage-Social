@@ -9,14 +9,18 @@
 -- variable REMOVAL_REQUEST_KEY (server-only; no EXPO_PUBLIC_ prefix, so it
 -- is never in any app or web bundle).
 --
--- Once, per project (staging, then production), after 0046:
+-- Once, per project (staging, then production), after 0046: step 4 of
+-- APP_STORE_LAUNCH.md, "Release 1.2", item 4.
 --   1. Make a key on your Mac:        openssl rand -hex 32
---   2. Vercel → project → Settings → Environment Variables →
---      REMOVAL_REQUEST_KEY = <the key>, Production (and Preview), then redeploy.
+--   2. Production only: Vercel → project → Settings → Environment Variables →
+--      REMOVAL_REQUEST_KEY = <the key>, Production (and Preview), Sensitive.
+--      No redeploy for it: the website that reads it goes live in item 5.
+--      On staging, use a key made for staging only and add nothing on
+--      Vercel: there is one website, and it talks to production.
 --   3. Paste the same key below in place of PASTE_KEY_HERE and run this
 --      file in the Supabase SQL editor. Only the hash is stored.
 --
--- Rotating: repeat 1–3 with a new key. Nothing else changes.
+-- Rotating: repeat 1–3 with a new key, then redeploy the website.
 -- Never commit this file with a real key in it.
 
 insert into public.app_settings (key, value, updated_at)

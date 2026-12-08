@@ -36,8 +36,9 @@
 -- moves them back to where they were and deletes its held_files row, so a
 -- later removal holds them afresh.
 --
--- Photographs removed before this file: supabase/production/18_hold_already_removed.sql
--- (the owner decides; it doubles as a retry for a hold that failed).
+-- Photographs removed before this file: supabase/production/18_hold_already_removed.sql,
+-- run once on every release of 1.2, because the Privacy Policy promises
+-- it (it doubles as a retry for a hold that failed).
 --
 -- Order: deploy push function version 5 first (it answers 'hold'; version
 -- 4 answers "Unknown kind" and the files would stay public).

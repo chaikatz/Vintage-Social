@@ -301,6 +301,8 @@ describe("the owner's scripts", () => {
     for (const f of ["15_house_reach_check.sql", "16_removal_request_key.sql", "17_release_1_2_verify.sql", "18_hold_already_removed.sql"]) {
       expect(section).toContain(f);
     }
-    expect(section).toContain("`18_hold_already_removed.sql` runs only if the owner decides");
+    // Required on every release of 1.2, because the published Privacy Policy promises it (APP_STORE_LAUNCH item 8).
+    expect(section).toContain("`18_hold_already_removed.sql` runs once on every release of 1.2");
+    expect(section).not.toMatch(/18_hold_already_removed\.sql` runs only if/);
   });
 });

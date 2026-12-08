@@ -191,8 +191,8 @@ describe("the launch guide for 1.2", () => {
     const order = [
       "**Push version 5.**",
       "`supabase/production/15_house_reach_check.sql`",
-      "`supabase/production/16_removal_request_key.sql`",
       "`0046_removal_requests_reach_the_admins.sql`",
+      "`supabase/production/16_removal_request_key.sql`",
       "**The website, with the 1.2 Privacy Policy and Terms.**",
       "**0044, 0045, 0047, 0048 and 0049**",
       "`supabase/production/17_release_1_2_verify.sql`",

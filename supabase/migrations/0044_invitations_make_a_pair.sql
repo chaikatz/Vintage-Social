@@ -46,11 +46,12 @@
 -- and the migration runner apply the file in one transaction. Idempotent:
 -- create or replace.
 --
--- Rollback: run the whole create or replace function
--- public.redeem_invite_link statement from 0016_invitations_and_places.sql
--- again, then the two grant statements at the end of this file (create or
--- replace keeps the grants; they are restated so the rollback stands on
--- its own). Follows already filed stay; either member can unfollow.
+-- Rollback: run 0016_invitations_and_places.sql lines 130 to 207 again
+-- (the whole create or replace function public.redeem_invite_link
+-- statement, as 0016 made it), then its grants, lines 222 to 232 (the
+-- whole revoke statement and the four grants; create or replace keeps the
+-- grants, and they are restated so the rollback stands on its own).
+-- Follows already filed stay; either member can unfollow.
 
 set local lock_timeout = '5s';
 

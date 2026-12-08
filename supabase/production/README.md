@@ -99,11 +99,13 @@ which carries every migration's rollback too:
 - `17_release_1_2_verify.sql`, after 0044-0049 and 16: read-only, one
   table of 26 rows. Every `ok` must read true. Verify script 12 still
   checks 0023-0042 in its 70 rows.
-- `18_hold_already_removed.sql` runs only if the owner decides: it moves
-  the files of photographs removed before 0047 into the private bucket
-  `held`, as 0047 does for every removal from then on. Run it with push
-  function version 5 deployed; it is safe to run again, and doubles as a
-  retry for a hold that failed.
+- `18_hold_already_removed.sql` runs once on every release of 1.2, after
+  0047 and 17, with the owner's approval like every step here: the
+  published Privacy Policy says a removed photograph's file is moved
+  where no member can reach it. It moves the files of photographs removed
+  before 0047 into the private bucket `held`, as 0047 does for every
+  removal from then on. Run it with push function version 5 deployed; it
+  is safe to run again, and doubles as a retry for a hold that failed.
 
 `10_reviewer_account.sql` also puts the App Review account among the
 house viewers (0045), who see every house account; its last block does

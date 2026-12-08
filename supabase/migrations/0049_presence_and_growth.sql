@@ -30,8 +30,9 @@
 --
 -- Activation is null until the owner sets app_settings('presence_since')
 -- (written here as JSON null) on release day, so no member who joined
--- before 1.2 could note an opening is counted as never opening:
---   update public.app_settings set value = to_jsonb(now()) where key = 'presence_since';
+-- before 1.2 could note an opening is counted as never opening. The line,
+-- as in APP_STORE_LAUNCH.md step 4, "Release 1.2", item 9 (the UTC day):
+--   update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';
 -- A member joining from then on is activated when, within seven days of
 -- joining, they follow and are followed back by five other members
 -- (both follows made in those days), post three photographs (not

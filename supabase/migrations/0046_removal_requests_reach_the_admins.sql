@@ -37,7 +37,8 @@
 --
 -- Records are kept a year: once a day the requests received more than
 -- 366 days ago are deleted, and the details of their reports say so; the
--- connection codes go after two days.
+-- connection codes go once they are two days old, so none is kept more
+-- than three days.
 --
 -- Settings: the website key's SHA-256 is the owner's to write, in
 -- app_settings('removal_request_key'), by
@@ -72,7 +73,10 @@
 -- is missing.
 --
 -- Rollback, full (deletes every removal request and its report; only with
--- the owner's explicit approval, after the functional rollback):
+-- the owner's explicit approval). First run the whole functional rollback
+-- above: the clock's trigger, the cron jobs and the functions read the
+-- columns this drops, and left in place they would make every new report
+-- fail, a block's included. Then:
 --   delete from public.reports where target_type = 'removal';
 --   alter table public.reports drop column if exists removal_request_id;
 --   alter table public.reports drop column if exists remove_by;

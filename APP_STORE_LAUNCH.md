@@ -642,9 +642,9 @@ has answered as it should. The commands below name production; on
 staging put `omvezsrkjizxdfeogccw` in their place.
 
 There is one website, and it talks to production. So the staging pass
-leaves Vercel alone: in item 3 it runs `16_removal_request_key.sql` on
+leaves Vercel alone: in item 4 it runs `16_removal_request_key.sql` on
 staging with a key made for staging only and adds nothing on Vercel, and
-it skips item 5 (on staging, item 6 follows item 4). Item 3's Vercel
+it skips item 5 (on staging, item 6 follows item 4). Item 4's Vercel
 half and item 5 happen on the production pass only. Until production's
 item 5 is done, every other `npx vercel --prod` (for `APPLE_TEAM_ID`
 under "For 1.2", step 5's share key, step 10's install address) is run
@@ -665,8 +665,11 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    read 0 does not, stop and ask Claude: 0045 would hide something a
    member is part of. Row 16 is the review account's invitations: if it
    reads `no`, give it more in **Admin → Members** first.
-3. **`supabase/production/16_removal_request_key.sql`**, with the
-   website's key, made on your Mac as the share key is (step 5, its
+3. **`0046_removal_requests_reach_the_admins.sql`**, in the SQL Editor.
+   Nothing calls it until the website in item 5, and until item 4 has
+   stored the website's key it answers every call "Not the website".
+4. **`supabase/production/16_removal_request_key.sql`**, after 0046, with
+   the website's key, made on your Mac as the share key is (step 5, its
    item 1): Vercel → project → **Settings** → **Environment Variables**
    → add `REMOVAL_REQUEST_KEY` with it (Production and Preview,
    **Sensitive**: only the server reads it); in the SQL Editor open
@@ -676,9 +679,8 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    on Vercel as `REMOVAL_CLIENT_SECRET`, also Sensitive. That one stays
    on Vercel only, never in the database: the form makes the connection
    code with it, and nobody with the database can turn that code back
-   into an address.
-4. **`0046_removal_requests_reach_the_admins.sql`**, in the SQL Editor.
-   Nothing calls it until the website in item 5.
+   into an address. Neither needs a redeploy now: the website that reads
+   them goes live in item 5.
 5. **The website, with the 1.2 Privacy Policy and Terms.** Production
    only. This is the day the 1.2 text goes live, so `LEGAL_UPDATED` in
    `src/legal/documents.ts` must be today's date. If it is not, change
@@ -765,8 +767,9 @@ right. Run SQL in the SQL Editor.
     Then `delete from public.reports where target_type = 'removal';`, then
     drop the three report columns (`removal_request_id`, `remove_by`,
     `reminded_at`), put the old check back (`post`, `comment`,
-    `profile`), and drop `removal_requests` and
-    `removal_request_throttle`.
+    `profile`), drop `removal_requests` and
+    `removal_request_throttle`, and delete the `removal_request_key`
+    setting (`delete from public.app_settings where key = 'removal_request_key';`).
 - **0047:** before push version 4 is ever redeployed,
   `drop trigger if exists posts_removed_files_held on public.posts;` and
   `drop function if exists private.hold_removed_post();`. Keep the `held`
