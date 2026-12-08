@@ -33,7 +33,8 @@ export type ActivityType =
 /** A follow of a private member waits for that member to accept it. */
 export type FollowStatus = "pending" | "accepted";
 
-export type ReportTargetType = "post" | "comment" | "profile";
+/** A report names a post, a comment or a profile; or, filed from the website's removal form (0046), a removal request. */
+export type ReportTargetType = "post" | "comment" | "profile" | "removal";
 
 export type ReportStatus = "open" | "resolved" | "dismissed";
 
@@ -280,7 +281,33 @@ export type ReportRow = {
   resolved_by: string | null;
   resolved_at: string | null;
   created_at: string;
+  /** When what it names must be gone by (0046): set for an intimate image, a day after it was received. */
+  remove_by?: string | null;
+  /** When the admins were last reminded of it (0046). */
+  reminded_at?: string | null;
+  /** The removal request it was filed for, when it came from the website's form (0046). */
+  removal_request_id?: string | null;
 }
+
+/** What a removal request asks to have taken down (0046). */
+export type RemovalKind = "intimate" | "copyright" | "other";
+
+/** A request filed from the website's removal form (0046). Read by admins only. */
+export type RemovalRequestRow = {
+  id: string;
+  reference: string;
+  kind: RemovalKind;
+  received_at: string;
+  remove_by: string | null;
+  email: string;
+  name: string;
+  acting_for: "self" | "authorized";
+  relationship: string | null;
+  locations: string;
+  description: string;
+  work: string | null;
+  suspect: boolean;
+};
 
 export type ModerationActionRow = {
   id: string;
@@ -344,6 +371,7 @@ export type Database = {
       moderation_actions: Table<ModerationActionRow>;
       conversations: Table<ConversationRow>;
       messages: Table<MessageRow>;
+      removal_requests: Table<RemovalRequestRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -477,6 +505,21 @@ export type Database = {
       unread_message_counts: {
         Args: Record<string, never>;
         Returns: { conversation_id: string; unread: number }[];
+      };
+      /** 0048: the caller says they are 18 or over, and where they said it. */
+      attest_adult: {
+        Args: { p_via: "apply" | "invite" | "waiting_room" };
+        Returns: undefined;
+      };
+      /** 0049: the caller opened the app today (one row a member a UTC day). */
+      note_presence: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      /** 0049: the club's growth, for admins only (src/api/growth.ts). */
+      admin_growth: {
+        Args: Record<string, never>;
+        Returns: unknown;
       };
     };
     Enums: Record<string, never>;

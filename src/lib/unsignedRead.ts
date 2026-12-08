@@ -53,6 +53,9 @@ export const READ_ONLY_RPCS: readonly string[] = Object.freeze([
   // The inbox's and the badge's unread counts (migration 0037): the
   // member's own threads, nothing for a visitor.
   "unread_message_counts",
+  // Admin: the Growth screen's counts (migration 0049), refused to anyone
+  // but an admin.
+  "admin_growth",
 ]);
 
 /** The database function a request calls, or null for any other request. */

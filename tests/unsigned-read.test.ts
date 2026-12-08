@@ -162,7 +162,7 @@ describe("a read that goes out without the member's token", () => {
   });
 
   it("names the read-only functions one by one, never every POST", () => {
-    expect(READ_ONLY_RPCS).toEqual(["feed_page", "default_invite_quota", "unread_message_counts"]);
+    expect(READ_ONLY_RPCS).toEqual(["feed_page", "default_invite_quota", "unread_message_counts", "admin_growth"]);
     expect(isScreenRead("POST", `${URL_}/rest/v1/rpc/unread_message_counts`)).toBe(true);
     // Filing a phone's push token writes: it goes out.
     expect(isScreenRead("POST", `${URL_}/rest/v1/rpc/claim_push_token`)).toBe(false);
@@ -209,6 +209,9 @@ describe("a read that goes out without the member's token", () => {
       admin_set_invite_quota: "writes",
       block_member: "writes",
       unblock_member: "writes",
+      attest_adult: "writes",
+      note_presence: "writes",
+      admin_growth: "member read",
     };
     const called = new Set<string>();
     for (const file of readdirSync(path.resolve(import.meta.dirname, "..", "src/api"))) {

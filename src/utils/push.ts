@@ -83,6 +83,51 @@ export async function registerForPush(userId: string): Promise<string | null> {
 }
 
 /**
+ * Whether the phone lets the app send notices, as the phone says it; or
+ * "unsupported" where none can be sent at all (the web, the simulator,
+ * demo mode).
+ */
+export type NoticeStatus = "granted" | "denied" | "undetermined" | "unsupported";
+
+function noticeStatus(status: string): NoticeStatus {
+  if (status === "granted") return "granted";
+  if (status === "denied") return "denied";
+  return "undetermined";
+}
+
+/**
+ * What the phone says of notices now, without asking, and whether it may
+ * still be asked. A phone that cannot answer reads as unsupported: nothing
+ * is offered on it.
+ */
+export async function noticePermission(): Promise<{ status: NoticeStatus; canAskAgain: boolean }> {
+  if (!pushSupported()) return { status: "unsupported", canAskAgain: false };
+  try {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    return { status: noticeStatus(status), canAskAgain };
+  } catch {
+    return { status: "unsupported", canAskAgain: false };
+  }
+}
+
+/**
+ * Ask the phone, once the member has chosen to hear (an offer's Continue),
+ * and give back its answer. On yes, the token is filed as registerForPush
+ * files it. A request that fails gives back what the phone says now.
+ */
+export async function askForNotices(userId: string): Promise<NoticeStatus> {
+  if (!pushSupported()) return "unsupported";
+  let status: NoticeStatus;
+  try {
+    status = noticeStatus((await Notifications.requestPermissionsAsync()).status);
+  } catch {
+    return (await noticePermission()).status;
+  }
+  if (status === "granted") await registerForPush(userId);
+  return status;
+}
+
+/**
  * On sign out, while still signed in: this phone stops speaking for the
  * member who is leaving. Its token's row is removed, the token this
  * launch filed or, failing that, the one an earlier launch kept.
