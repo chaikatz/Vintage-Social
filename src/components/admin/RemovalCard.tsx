@@ -80,7 +80,8 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
   const [removed, setRemoved] = useState<readonly string[]>([]);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<{ username: string; posts: PostRow[] } | null>(null);
+  // The photographs of the member the admin named, to choose from.
+  const [sheet, setSheet] = useState<{ posts: PostRow[] } | null>(null);
   // Checked and set in the tap itself: a second tap before the first is done does nothing.
   const working = useRef(false);
 
@@ -118,13 +119,12 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
 
   const findMember = (typed: string) =>
     work(async () => {
-      const username = typed.trim().replace(/^@/, "").toLowerCase();
-      const member = await fetchProfileByUsername(username);
+      const member = await fetchProfileByUsername(typed.trim().replace(/^@/, "").toLowerCase());
       if (!member) {
-        showAlert("Not found", `No member is called ${username}.`);
+        showAlert("Not found", "No member has that username.");
         return;
       }
-      setSheet({ username: member.username, posts: await fetchUserPosts(member.id) });
+      setSheet({ posts: await fetchUserPosts(member.id) });
     });
 
   const choose = () => {
@@ -220,7 +220,7 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
         {sheet ? (
           <View style={styles.sheet}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>{sheet.username}</Text>
+              <Text style={styles.sheetTitle}>Choose the photograph</Text>
               <Pressable onPress={() => setSheet(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done">
                 <Text style={styles.sheetDone}>Done</Text>
               </Pressable>
