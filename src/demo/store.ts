@@ -732,16 +732,17 @@ function pairOnInvitation(memberId: string, inviterId: string): "pair" | "asked"
  * and the inviter's, which names the new member (its actor).
  */
 function invitationNotes(memberId: string, inviterId: string, memberNo: number, made: "pair" | "asked" | "one-way"): void {
-  const member = state.profiles.find((p) => p.id === memberId)?.username ?? "Someone";
-  const inviter = state.profiles.find((p) => p.id === inviterId)?.username ?? "";
-  note(memberId, welcomeMessage(memberNo) + (made === "pair" ? ` You and ${inviter} follow each other.` : ""));
+  // Written into the notes as the database writes them (its v_new_name and v_inv_name).
+  const newName = state.profiles.find((p) => p.id === memberId)?.username ?? "Someone";
+  const invName = state.profiles.find((p) => p.id === inviterId)?.username ?? "";
+  note(memberId, welcomeMessage(memberNo) + (made === "pair" ? ` You and ${invName} follow each other.` : ""));
   note(
     inviterId,
     made === "pair"
-      ? `${member} joined VINTAGE on your invitation. You follow each other now.`
+      ? `${newName} joined VINTAGE on your invitation. You follow each other now.`
       : made === "asked"
-        ? `${member} joined VINTAGE on your invitation and asked to follow you.`
-        : `${member} joined VINTAGE on your invitation.`,
+        ? `${newName} joined VINTAGE on your invitation and asked to follow you.`
+        : `${newName} joined VINTAGE on your invitation.`,
     memberId,
   );
 }
