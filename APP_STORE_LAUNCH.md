@@ -86,6 +86,15 @@ end of 2026):
   after version 4: `push_event` sends the hook's secret and no key, and
   its own call for the all-zero id is answered 200 ("already sent or
   unknown"). Nobody but the database may call it, as before.
+- vintagesocial.app is redeployed from `claude/release-1.1` with the
+  publishable key: Vercel's `EXPO_PUBLIC_SUPABASE_ANON_KEY` (Production
+  and Preview) now holds `sb_publishable_…` as Config, since Vercel will
+  not keep a value the browser sees as a Secret. The web app's script
+  carries the publishable key and no legacy or secret key, and every page
+  answers as before (an invitation finds its inviter; an unknown code or
+  share link says it is no longer there).
+- What still uses a legacy key (the API's logs, 24 hours to 8 December):
+  two phones on **build 49**, nothing else.
 
 **Still to do:**
 
@@ -96,7 +105,8 @@ end of 2026):
   (Supabase → Vintage-Production → Project Settings → API Keys → Legacy
   API keys → Disable). It can be turned back on. Before that: phones
   still on builds up to 60 carry the legacy anon key and stop working
-  when it is off (expire those builds in TestFlight and ask anyone on
+  when it is off (on 8 December, two phones on build 49 were the only
+  ones left) (expire those builds in TestFlight and ask anyone on
   one to update), and your Mac's `.env.production` should hold the
   publishable key. After it, send a notice end to end again.
 - A new build. The app's fixes from the final review (joining by
