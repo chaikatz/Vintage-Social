@@ -307,6 +307,22 @@ describe("keeping the phone's notices in step", () => {
     expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.body).toBe("5 photographs from this day in 2026.");
   });
 
+  it("schedules the rest when the phone will not take one", async () => {
+    const wanted = [1, 2, 3].map((d) => ({ id: `vintage.day.2027-03-0${d}`, at: at(2027, 3, d, 10), body: "3 photographs from this day in 2020." }));
+    const Notifications = await import("expo-notifications");
+    const real = Notifications.scheduleNotificationAsync;
+    const refuse = vi.spyOn(Notifications, "scheduleNotificationAsync").mockImplementation(async (request) => {
+      if (request.identifier === "vintage.day.2027-03-01") throw new Error("Trigger date is in the past");
+      return real(request);
+    });
+    try {
+      await days.reconcileDayNotices(wanted);
+    } finally {
+      refuse.mockRestore();
+    }
+    expect(ids()).toEqual(["vintage.day.2027-03-02", "vintage.day.2027-03-03"]);
+  });
+
   it("never schedules more than fourteen", async () => {
     await days.reconcileDayNotices(
       Array.from({ length: 20 }, (_, i) => ({ id: `vintage.day.x${i}`, at: at(2027, 3, 1 + i, 10), body: "3 photographs from this day in 2020." })),

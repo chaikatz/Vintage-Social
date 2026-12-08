@@ -142,7 +142,9 @@ export async function wantedDayNotices({
 /**
  * The phone's notices of this kind made to match those wanted: the ones
  * no longer wanted, or no longer saying the same, taken back; the missing
- * ones added. Nothing outside `vintage.day.` is touched.
+ * ones added. Nothing outside `vintage.day.` is touched. One the phone
+ * will not take (ten o'clock passed while the day was counted) does not
+ * keep the others from it.
  */
 export async function reconcileDayNotices(wanted: readonly DayNotice[]): Promise<void> {
   const want = new Map(wanted.slice(0, DAY_NOTICE_DAYS).map((n) => [n.id, n]));
@@ -162,11 +164,15 @@ export async function reconcileDayNotices(wanted: readonly DayNotice[]): Promise
   const route = `${ROOM}?mode=on-this-day`;
   for (const notice of want.values()) {
     if (have.has(notice.id)) continue;
-    await Notifications.scheduleNotificationAsync({
-      identifier: notice.id,
-      content: { title: "On this day", body: notice.body, data: { kind: "day", route }, sound: false },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: notice.at },
-    });
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: notice.id,
+        content: { title: "On this day", body: notice.body, data: { kind: "day", route }, sound: false },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: notice.at },
+      });
+    } catch {
+      // The next day is still worth its notice; this one is tried again on the next run.
+    }
   }
 }
 
