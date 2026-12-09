@@ -91,8 +91,9 @@ then `npm run phone` again.
 app/                    expo-router routes
   (gate)/               landing · apply · invite · sign-in · pending
   (tabs)/               home · search · create · activity · profile
-  admin/                dashboard · applications · reports · members
+  admin/                dashboard · applications · reports · members · growth · launch
   compose.tsx           filter · location · caption · publish
+  house-rules.tsx       the three house rules (Settings)
   gallery.tsx           one member's photographs, full size and scrollable
   messages/             the inbox and a one-to-one thread
   share.tsx             send a photograph to members you follow
@@ -335,6 +336,14 @@ ruled field, and the struck/ruled buttons — so the five screens cannot
 drift apart. `EngravedCard` draws the mitred double rule on the invitation
 (a border-radius rounds a corner; this one needs it cut).
 
+From 1.3 the invitation and the application show the three house rules
+beneath the line that says what accepting or applying agrees to
+(`src/components/gate/HouseRules.tsx`; the words are `HOUSE_RULES` in
+`src/legal/documents.ts`): "What’s posted here stays here.", "Invite people
+you know. Never post your link." and "Only your own photographs leave, as
+prints." Settings has House rules (`app/house-rules.tsx`), each rule with
+what it means, and they are part of the Terms of Use.
+
 ## Membership numbers
 
 Every member is given a number when they are let in, counting from 1, and
@@ -344,10 +353,13 @@ nomination being redeemed — and by nothing else. They are never reused,
 never edited and never reassigned: suspending an account does not free its
 number, and reinstating it does not issue a new one.
 
-The first **10,000** are founding members, permanently. The cut-off is on
-the number rather than a date or a flag, so it cannot drift — member 9,999
-is founding whether they joined on the first day or the last. Profiles say
-`MEMBER`, and show the number (`MEMBER · NO. 00027`) only for a member who
+Founding means you were in the first room. The cut-off is on the number,
+and is a setting since 0050 (`app_settings.founding_member_limit`, read by
+`founding_member_limit()`): 10,000 until the owner closes it with
+`supabase/production/22_close_founding.sql` on the day circle two opens,
+which sets it at the last number given, so nobody told they are founding
+stops being so. Profiles say `MEMBER`, and show the number
+(`MEMBER · NO. 00027`) only for a member who
 turns on "Show my member number" in Settings (0041). "Founding member"
 appears only in the welcome note a new member receives ("Welcome to
 VINTAGE. You are founding member no. 00027.").
@@ -372,13 +384,15 @@ the Privacy Policy calls it part of the membership record.
 New users never land in the app directly:
 
 1. **Apply** — name, desired username, profile photo, social handle, city,
-   optional inviter, and "Why do you want to join VINTAGE?". The account is
-   created in `applied` status; the app shows a pending screen only.
+   an optional "Who do you know inside?", and "Why do you want to join
+   VINTAGE?". The account is created in `applied` status; the app shows a
+   pending screen only.
 2. **Admin review** — the dashboard (Profile → shield icon) lets admins
    approve, waitlist or reject. Approval grants the default allowance of
    invitations: `app_settings.default_invite_quota` (read through
    `default_invite_quota()`, set on the dashboard; 0016 seeds it at 5, and
-   it is 10 on production).
+   production holds 10 until release 1.3's step sets 5 while circle one
+   joins, then 3).
 3. **Invitations** — each member has one link,
    `https://vintagesocial.app/i/<ending>`, whose ending is 3–64 characters
    (lowercase letters, numbers and hyphens; see `INVITES.md`). Someone who
@@ -389,6 +403,13 @@ New users never land in the app directly:
    answers. Across a block no follow is filed, and the inviter's note
    names nobody ("Someone joined VINTAGE on your invitation."); otherwise
    the inviter's Activity names who joined.
+
+From 1.3 a waitlisted applicant's screen says "Not yet. VINTAGE opens one
+circle at a time, and yours isn’t open yet." Reject, whose screen says "Not
+this time", is only for someone under 18, an impersonation or spam. For
+each application the admins see "Known to @a and @b" for the names in
+"Who do you know inside?" that are members' usernames; a person still
+decides, and being known never moves an application up the list.
 
 From 1.2 both doors (Apply, and the invitation) ask the person to confirm
 they are 18 or over, and the waiting room asks again before an invitation
@@ -891,7 +912,8 @@ letters no longer find.
 A member does not hand out a referral link. They put someone's name
 forward, and that person is admitted on their word — no queue, no review —
 with the app recording permanently who vouched for them. The count is
-small and does not refill; that is the whole mechanism.
+small, and nothing refills it by itself: an admin gives a member more
+(Admin → Launch, or Members → Invites).
 
 The tables are still called `invites` for schema stability; everything a
 member sees is framed as nomination.
@@ -911,6 +933,17 @@ intimate images (an in-app report with the reason "Intimate image shared
 without consent" gets the same clock). A photograph the admins remove has
 its files moved to a private bucket (0047, push version 5). The procedures
 are in [`SAFETY_OPERATIONS.md`](SAFETY_OPERATIONS.md).
+
+Launch (1.3). Admin → Launch (`app/admin/launch.tsx`, `admin_launch()`,
+0050) shows: the circles an admin names, with the size each is meant to
+hold and the members marked as belonging to it (`circles`,
+`circle_members`: members only, admins only, nothing about anyone outside
+the club); members who have taken up every invitation, with a one-tap
+Give more through `admin_set_invite_quota`; how many applications wait and
+for how long (marked from the fifth day, as Applications marks them); and
+each member who joined in the last 30 days, with three numbers from their
+first seven days, worked out from follows and posts, never from opening
+days or anything a member looks at.
 
 ## Requires credentials / external configuration
 

@@ -205,6 +205,23 @@ anywhere yet. Before 1.2 is submitted:
   and have counsel read what it marks "confirm with counsel".
 - On the 1.2 build, the checks at the end of section 6 (27 to 37).
 
+**For 1.3: the door, and the admins' launch tools (written 9
+December).** Release 1.3 is app version 1.3.0, built on 1.2, with
+migration 0050 and production scripts 19 to 22. None of it is applied
+anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
+is submitted:
+
+- Step 4, "Release 1.3", in the order given there. The 1.3 Privacy
+  Policy and Terms go live on the web first (its item 1). What only the
+  1.3 app does is worded "from version 1.3".
+- Step 8's build is made from the merged 1.3 branch, whose `app.json`
+  says `1.3.0`; in step 9 the version is `1.3.0`.
+- Paste the review notes in section 4 again: the review account now has
+  three photographs of its own (`19_reviewer_posts.sql`, "Release 1.3"
+  item 3), so "a photograph you posted" is one it has.
+- App Privacy: no change (section 3).
+- On the 1.3 build, the checks at the end of section 6 (38 to 44).
+
 ---
 
 ## 1. Where things stand
@@ -216,7 +233,7 @@ anywhere yet. Before 1.2 is submitted:
 | What you test on TestFlight | branch `claude/editorial-feed-preview`: `claude/product-polish` plus the removable "Editorial" feed (offered in Settings as "Editorial"; "(Preview)" was taken off on 9 November) |
 | `claude/product-polish` | `ae28ca6`: classic dark mode (a black page, white type), the Memory Room printed on the app's own page with the signature line under each photograph and CONTENTS as a tab, the invitation card's shadow |
 | Launch sweep | branches `r12-room`, `r12-stability`, `r12-media`, `r12-flows`, `r12-backend`, `r12-store` merge into `claude/product-polish`, then into the preview branch. A second round fixes what the first handed on; its door part (the two review blockers, the admin pages, unknown addresses) is branch `r13-door` |
-| App version | `1.0.0` for the first submission; `1.1.0` is build 64; the merged 1.2 branch's `app.json` says `1.2.0` |
+| App version | `1.0.0` for the first submission; `1.1.0` is build 64; the merged 1.2 branch's `app.json` says `1.2.0`, and the 1.3 branch's `1.3.0` |
 | Build number | kept by EAS (`appVersionSource: remote`, `autoIncrement: true`); each production build adds one |
 | Bundle ID | `com.vintage.social` |
 | Name on the home screen | `Vintage` |
@@ -471,17 +488,19 @@ npx vercel --prod
 ```
 
 For 1.2, this deploy is step 4's "Release 1.2" item 5, after 0046 on
-production, and never earlier.
+production, and never earlier. For 1.3, it is step 4's "Release 1.3"
+item 1, after every item of "Release 1.2", from the merged 1.3 branch.
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated December 14, 2026",
+- `https://vintagesocial.app/privacy` → "Last updated December 21, 2026",
   it names "Delete my account" for an application that is waiting, and
   (from the 1.2 text) it has "Opening the app." and a section "If you
-  are not a member".
+  are not a member", and (from the 1.3 text) "Circles." and "Your first
+  week.".
 - `https://vintagesocial.app/terms` → "no tolerance for objectionable
   content", and (from the 1.2 text) "Intimate images shared without
-  consent" and "Copyright".
+  consent" and "Copyright", and (from the 1.3 text) "House rules".
 - `https://vintagesocial.app/support.html` → "Support", your address as
   a link, and the Delete your account section, which names both Settings →
   Delete account and Delete my account on the waiting screen. If it shows the app's
@@ -911,6 +930,88 @@ Never run anything against `omvezsrkjizxdfeogccw` (staging) by mistake for
 production, or the other way round: the project name is at the top left of
 the dashboard.
 
+#### Release 1.3
+
+Only after you approve it, and only after every item of "Release 1.2"
+above: nothing of 1.3 is applied anywhere yet. 1.3 adds one migration,
+`0050_one_circle_at_a_time.sql`, and four scripts in
+`supabase/production/`, 19 to 22. Read each file's header first; it says
+what the file changes, what members notice, and how to undo it (the ways
+back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
+then on production, in this order. Item 1 is production only, as "Release
+1.2" item 5 is: on staging, item 2 follows the last item of "Release 1.2".
+Until item 1, every `npx vercel --prod`, "Release 1.2" item 5's included,
+is run from the merged 1.2 branch, never from the 1.3 branch, which would
+put the 1.3 text live too early.
+
+1. **The website, with the 1.3 Privacy Policy and Terms.** Production
+   only. This is the day the 1.3 text goes live, so `LEGAL_UPDATED` in
+   `src/legal/documents.ts` must be today's date. If it is not, change
+   it, and the two dates in this file the tests hold to it (step 3, and
+   item 2 of section 6), run `npm run build:legal`, and commit that
+   alone. Then `npx vercel --prod` from the merged 1.3 branch, and check
+   step 3's pages: `/terms` has "House rules"; `/privacy` has "Circles."
+   and "Your first week.".
+2. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
+   unchanged: `select public.founding_member_limit();` as the owner reads
+   10000. Nothing calls 0050 before the 1.3 app reaches an admin; until
+   then 1.3's Admin → Launch says it needs migration 0050, and everything
+   else works.
+3. **`supabase/production/19_reviewer_posts.sql`.** First open the three
+   Wikimedia Commons pages its header names, and look at each picture and
+   its licence. It gives the review account three photographs of its own,
+   copied from house photographs already on production, and stops,
+   changing nothing, if the review account or a source photograph is
+   missing. The review account's Profile then shows three photographs,
+   and one of them shares as a print (paper plane → Share outside
+   VINTAGE). Members see them as any member's photographs.
+4. **`supabase/production/20_invitation_allowance.sql`.** New members get
+   5 invitations from now on, while circle one joins. Read its second
+   table: members with more than five left keep them; nobody is taken
+   down. On the day circle one is full: Admin → Invitations per member →
+   3.
+5. **`supabase/production/21_release_1_3_verify.sql`**: 16 rows, every
+   `ok` true. It reads and changes nothing.
+6. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
+   circle, "Circle one", with how many people it holds. Mark members by
+   username as they join. Keep the names of people who are not yet
+   members on your own laptop, never on the server: Launch marks members
+   only, and keeps nothing of a name it did not find.
+7. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
+   then add "Circle two" in Launch. It closes founding at the last member
+   number given: everyone told they are a founding member stays one, and
+   everyone let in after is told "member no.". It is run on that later
+   day, in its place in this order, never with the others.
+
+**Rollbacks.** Each file's header has its way back, and the lines below
+say the same; if one ever differs from its header, the header is right.
+
+- **0050:** its header's SQL. It drops `admin_launch` and the three
+  circle functions, then `circle_members` and `circles` (the marks go
+  with them), puts `founding_member_limit()` back to a fixed 10000 and
+  deletes its setting. If founding was closed (item 7), this opens it
+  again. 1.3's Launch then says it needs migration 0050.
+- **19:** its header's delete of the three photographs.
+- **20:** the same insert with 10, production's value before it, or
+  Admin → Invitations per member.
+- **22:** its header's update, only the same day, knowing that anyone let
+  in meanwhile was told "member no.".
+
+**The text live since item 1.** The Privacy Policy and Terms go live in
+item 1, before most of what they describe. A way back that makes part of
+it untrue is followed the same day by the change below: edit
+`src/legal/documents.ts`, run `npm run build:legal`, commit, and run
+`npx vercel --prod` from the merged branch.
+
+- **0050:** take out the Privacy Policy's paragraphs that start
+  "Circles." and "Your first week.". The 1.3 card's words ("What is
+  new.") stay in the build, so treat this way back as short-lived.
+- **19:** nothing in the policy changes ("and of the account Apple’s
+  reviewers use" then loads nothing). In the review notes (and in App
+  Store Connect, if 1.3 is still to be reviewed), take out "; the review
+  account has three of its own, from Wikimedia Commons too", ending the
+  sentence at "by Places.".
+
 ### Step 5 · Check the share link's photograph
 
 On your iPhone: open any of your photographs → the paper plane (Send to)
@@ -1017,7 +1118,7 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
    - Support URL: `https://vintagesocial.app/support.html` (only once
      step 3 shows your address on it)
    - Marketing URL: `https://vintagesocial.app`
-   - Version: `1.0.0` (for 1.2, `1.2.0`, as `app.json` says). Copyright: `© 2026` and the owner's legal name.
+   - Version: `1.0.0` (for 1.2, `1.2.0`, and for 1.3, `1.3.0`, as `app.json` says). Copyright: `© 2026` and the owner's legal name.
    - **Build**: pick the build from step 8.
    - **App Review Information**: Sign-in required **on**. User name
      `appreview@vintagesocial.app`, password from step 6. Your name, phone
@@ -1145,6 +1246,13 @@ with the account: no age and no date of birth, so it adds no type.
 
 The removal request form is on the website, not in the app, so it is not on this label; the Privacy Policy covers it.
 
+Release 1.3 changes nothing on this label. Which circle a member belongs
+to is a note an admin makes, not something collected from the phone, and
+a new member's first-week numbers are worked out from follows and posts,
+already listed above (Other User Content, Photos or Videos). Who an
+applicant names under "Who do you know inside?" is an application answer,
+as "Who sent you" was.
+
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
 typed places, and places near a point), Vercel (web pages).
@@ -1212,15 +1320,16 @@ set it lower than Apple calculates.
 **App Review notes (paste):** REVIEW-CODE stands for the review account's invitation code: never
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
-build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.2,
+build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.3,
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
 asked for, the removal form, and that a print is shared from a photograph you posted (from
-1.2 only its member can share it outside, and the review account starts with none of its
-own): it is 3,991 characters with REVIEW-CODE as written, so it fits with a code of up to 20
-characters. The review code `10_reviewer_account.sql` draws
-(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,992; a code
-renamed in the app can be up to 64, so check its length if it was (the 1.1 text, 3,926
-characters, is this file as it was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+1.2 only its member can share it outside, and the review account has three of its own once
+`19_reviewer_posts.sql` has run, in step 4's "Release 1.3"): it is 3,992 characters with
+REVIEW-CODE as written, so it fits with a code of up to 19 characters. The review code
+`10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
+notes as pasted are 3,993; a code renamed in the app can be up to 64, so check its length
+if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
+text, 3,991 characters, is this file as it was at `7fd2fd0`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
@@ -1242,7 +1351,8 @@ to check)
 > photographs; tap one, then POST (it asks for photo access only when
 > you tap “Continue”; limited access works; no photograph from the
 > library leaves the phone unless you post it). Profile shows your
-> photographs by date, as a Timeline, as Eras, on a Map and by Places.
+> photographs by date, as a Timeline, as Eras, on a Map and by Places;
+> the review account has three of its own, from Wikimedia Commons too.
 >
 > Safety (Guideline 1.2). How objectionable content is filtered: by
 > admission first. Nobody can post, comment or message without being let
@@ -1267,8 +1377,8 @@ to check)
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete
 > account, then two confirmations; the account and everything it posted
-> are removed. Please try it on a second account (below), so the review
-> account stays available. An applicant not yet let in is deleted from
+> are removed. Please try it on a second account (below). An applicant
+> not yet let in is deleted from
 > the waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
@@ -1278,8 +1388,7 @@ to check)
 > both links). That account is approved at once; it and the review
 > account follow each other. Paste beside Invitation reads the clipboard
 > only when tapped. "Apply for membership" is the other path (it too
-> asks for 18 or over): the application waits for a person, as the
-> screen says.
+> asks for 18 or over): the application waits for a person.
 >
 > Permissions: photo library (the Post tab, the Memory Room, and On this
 > day reminders if turned on in Settings, worked out on the phone),
@@ -1291,8 +1400,8 @@ to check)
 > photograph you posted (paper plane → Share outside VINTAGE → Share the
 > print).
 > Location is never used in the background or kept; only the chosen
-> place is saved with the post, which is why the label lists Precise
-> Location. No purchases, subscriptions, advertising or tracking. iPhone
+> place is saved with the post (hence Precise Location on the label).
+> No purchases, subscriptions, advertising or tracking. iPhone
 > only, portrait.
 ---
 
@@ -1326,7 +1435,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 1. Delete the app, install from TestFlight, open. The landing page shows
    the V and three ways in, and Privacy · Terms at the foot. No flash of
    the wrong colour, in Light and in Dark.
-2. Privacy, then Terms: both open, dated December 14, 2026, and come back.
+2. Privacy, then Terms: both open, dated December 21, 2026, and come back.
 
 **Joining**
 3. Apply for membership with a throwaway email (on 1.2, tick "I am 18
@@ -1544,6 +1653,45 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     in its place. On your own account (an admin), the same on a
     photograph someone else posted. Your own photograph still has the
     row (step 11).
+
+**Release 1.3 (1.3 only, after step 4's "Release 1.3")**
+38. The door. Apply for membership: the field after City reads "Who do
+    you know inside?", with "Their usernames, if you know them." under
+    it. Under "By applying you agree to the Terms of Use and Privacy
+    Policy." are the house rules: HOUSE RULES, then "I. What’s posted
+    here stays here.", "II. Invite people you know. Never post your
+    link." and "III. Only your own photographs leave, as prints." I have
+    an invitation: the same three under "By accepting you agree to the
+    Terms of Use and Privacy Policy.", above "Members only · Est. 2026".
+    None of the three is a link; the two documents still are.
+39. Settings → House rules, just above Privacy Policy: the three rules,
+    each with a line on what it means, and Read the Terms of Use, which
+    opens the Terms; their "House rules" section has the same three.
+40. Invitations, while you have some left, reads "One is spent when
+    someone joins through your link, not when you send it. Each one is
+    for someone you know."
+41. Not yet. Apply with a throwaway email, and Waitlist it from your own
+    phone: the applicant's screen reads "Not yet" and "VINTAGE opens one
+    circle at a time, and yours isn’t open yet.", with Already know a
+    member?, Check status and Tell me when I’m in, as before. Apply with
+    a second throwaway email and Reject it: Reject first asks "Reject
+    this application?", and the applicant's screen still reads "Not this
+    time".
+42. Applications. Apply with a third throwaway email, writing your own
+    username under "Who do you know inside?": its card says "says they
+    know" with what you wrote, and "Known to @<your username>", and it
+    stays where it was in the list. A pending application shows how long
+    it has waited ("Came today", then "Waiting N days").
+43. Admin → Launch: Circles, which says founding is open, then Out of
+    invitations, Applications and New members. Approve the third throwaway account,
+    join with its invitation on a fourth, and set the third's invitations
+    to 1 in Admin → Members: it is now under Out of invitations. Give 5
+    more: its Activity says "The admins have given you 5 more
+    invitations." Then delete the throwaway accounts (as in step 20).
+44. An account let in before the Privacy Policy's date finds the
+    PRIVACY POLICY card on Home again, "What is new.", now about circles,
+    a new member's first week and the house rules. Read it opens the
+    policy.
 
 ---
 

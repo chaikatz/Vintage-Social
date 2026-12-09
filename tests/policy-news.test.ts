@@ -69,19 +69,18 @@ function code(file: string): string {
 describe("the card", () => {
   const card = code("src/components/PolicyNews.tsx");
 
-  it("says what is new, in these words, the removed photograph kept after an account is deleted among them", () => {
+  it("says what is new in 1.3, in these words: circles, a new member's first week and the house rules", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
     expect(card).toContain(
-      'body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."',
+      'body="Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
     );
     expect(card).not.toMatch(/!["'`]|Darkroom/);
   });
 
-  it("says no more than the policy does of a removed photograph", () => {
-    expect(PRIVACY_POLICY).toContain(
-      "It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account.",
-    );
+  it("says no more than the policy does of circles and the first week", () => {
+    expect(PRIVACY_POLICY).toContain("admins may note against a member’s account which circle they belong to. Only admins see it,");
+    expect(PRIVACY_POLICY).toContain("never from the days you open the app, or from what you look at.");
     // The card counts nothing it might leave out.
     expect(card).not.toMatch(/title="(One|Two|Three|Four) things? (is|are) new\."/);
   });

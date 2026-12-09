@@ -9,6 +9,7 @@ import { GateLayout, GateHeading } from "@/components/gate/GateLayout";
 import { GateField } from "@/components/gate/GateField";
 import { GateButton } from "@/components/gate/GateButton";
 import { GateCheck } from "@/components/gate/GateCheck";
+import { HouseRules } from "@/components/gate/HouseRules";
 import { colors, spacing, type } from "@/theme";
 import { validateEmail, validatePassword, validateUsername } from "@/utils/validation";
 import { checkUsernameAvailable, submitApplication } from "@/api/membership";
@@ -182,12 +183,17 @@ export default function Apply() {
         hint="So we can see your work."
       />
       <GateField label="City" value={city} onChangeText={setCity} autoCapitalize="words" />
+      {/* Asked as who the applicant knows inside, no longer who sent them. The state, submitApplication's
+          inviter and the applications.inviter column keep their names. From 1.3 the admin who reads it
+          sees which of the names are members' usernames; that never moves it up the list. */}
       <GateField
-        label="Who sent you"
+        label="Who do you know inside?"
         value={inviter}
         onChangeText={setInviter}
         autoCapitalize="none"
+        autoCorrect={false}
         placeholder="Optional"
+        hint="Their usernames, if you know them."
       />
 
       <View style={styles.divider} />
@@ -220,6 +226,8 @@ export default function Apply() {
         </Text>
         .
       </Text>
+      {/* The three house rules, beneath what applying agrees to (they are part of the Terms). */}
+      <HouseRules />
     </GateLayout>
   );
 }

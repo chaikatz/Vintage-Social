@@ -724,6 +724,11 @@ export default function Settings() {
           <Feather name="chevron-right" size={16} color={colors.inkFaint} />
         </Pressable>
       ) : null}
+      {/* The three house rules, each with what it means, always in the app's own page (they are part of the Terms). */}
+      <Pressable style={styles.linkRow} onPress={() => router.push("/house-rules")} accessibilityRole="button">
+        <Text style={styles.linkLabel}>House rules</Text>
+        <Feather name="chevron-right" size={16} color={colors.inkFaint} />
+      </Pressable>
       <Pressable style={styles.linkRow} onPress={() => openDoc("privacy", PRIVACY_URL)} accessibilityRole="link">
         <Text style={styles.linkLabel}>Privacy Policy</Text>
         <Feather name="chevron-right" size={16} color={colors.inkFaint} />

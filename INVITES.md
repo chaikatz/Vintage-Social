@@ -2,8 +2,9 @@
 
 One durable link per member, the way a club works: you are given a fixed
 number of invitations, your link never changes, and an invitation is spent
-when someone actually joins — not when you send it. A link you shared into a
-group chat and nobody used costs you nothing.
+when someone actually joins — not when you send it. Each invitation is for
+someone you know, sent to them: the house rules (from 1.3, in Settings and
+the Terms of Use) say "Invite people you know. Never post your link."
 
 ```
 https://vintagesocial.app/i/chai
@@ -57,6 +58,18 @@ member to confirm they are 18 or over before the account is made (and the
 waiting room asks before it takes up an invitation for an account already
 made).
 
+## How many
+
+The allowance is the admins' setting, not the app's: the server gives each
+member `app_settings.default_invite_quota` invitations as they are let in
+(read by `default_invite_quota()`, set in Admin → Invitations per member,
+0016), and no number is written into the app. From release 1.3 production
+gives 5 while circle one joins, then 3 (`APP_STORE_LAUNCH.md` step 4,
+"Release 1.3"). An admin gives one member more from Admin → Members →
+Invites, or from Admin → Launch → Give more beside a member who has taken
+up every invitation they had (`admin_set_invite_quota`, 0016); the member's
+Activity says how many more. Nothing refills an allowance by itself.
+
 ## The pieces
 
 | Where | What |
@@ -71,6 +84,7 @@ made).
 | `api/invite.ts` | the web page a stranger lands on, with real link-preview tags, Copy invitation and Get started |
 | `public/invite-card.png` | the 1200×630 card that shows in iMessage — cream, the name in the corner, the V, "By invitation" |
 | `api/aasa.ts` | the Apple association file: `/i/*` and webcredentials, 404 until `APPLE_TEAM_ID` is set |
+| `app/admin/launch.tsx` | the admins' Launch: members who have taken up every invitation, with Give more (1.3) |
 
 ## Why the page is server-rendered
 

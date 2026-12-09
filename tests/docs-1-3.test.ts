@@ -1,0 +1,269 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { HOUSE_RULES, LEGAL_UPDATED, PRIVACY_POLICY, TERMS_OF_USE } from "@/legal/documents";
+import { code } from "./helpers/screenSource";
+
+/**
+ * Release 1.3's words: the Privacy Policy and Terms that go on the web
+ * before the app is released, the Home card that says what is new, the
+ * launch guide's release order and review notes, and the README, INVITES
+ * and SAFETY_OPERATIONS pages, held to what 1.3 does. Text only: whether
+ * the admins' launch tools are in the branch is for their own tests.
+ */
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+const flat = (s: string) => s.replace(/^> ?/gm, "").replace(/\s+/g, " ");
+const between = (text: string, start: string, end: string) => {
+  const from = text.indexOf(start);
+  expect(from, `"${start}"`).toBeGreaterThanOrEqual(0);
+  const to = text.indexOf(end, from + start.length);
+  return text.slice(from, to < 0 ? undefined : to);
+};
+const guide = () => read("APP_STORE_LAUNCH.md");
+
+/** The review notes as App Store Connect counts them (as tests/docs-1-2.test.ts does). */
+function reviewNotes(): string {
+  const doc = guide();
+  const start = doc.indexOf("**App Review notes (paste):**");
+  const section = doc.slice(start, doc.indexOf("\n---\n", start));
+  const out: string[] = [];
+  let cur: string[] = [];
+  for (const line of section.split("\n").filter((l) => l.startsWith(">"))) {
+    const text = line.replace(/^> ?/, "");
+    if (text.trim() === "") {
+      if (cur.length) out.push(cur.join(" "));
+      cur = [];
+    } else cur.push(text);
+  }
+  if (cur.length) out.push(cur.join(" "));
+  return out.join("\n\n");
+}
+
+describe("the Privacy Policy for 1.3", () => {
+  const policy = PRIVACY_POLICY.split(/\n\n+/);
+  const indexOf = (start: string) => policy.findIndex((p) => p.startsWith(start));
+
+  it("says who you know inside is read by the person who decides, and which names are members'", () => {
+    expect(policy[indexOf("Your application.")]).toBe(
+      "Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, and who sent you or, from version 1.3, who you know inside — are read by a person who decides on your membership. From version 1.3, where you name members by their usernames, that person also sees which of the names are members’ usernames; the app does not tell those members that you named them. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.",
+    );
+  });
+
+  it("says what a circle is, after Who invited you", () => {
+    expect(indexOf("Circles.")).toBe(indexOf("Who invited you.") + 1);
+    expect(policy[indexOf("Circles.")]).toBe(
+      "Circles. VINTAGE opens to one circle of friends at a time. From version 1.3, admins may note against a member’s account which circle they belong to. Only admins see it, and it is deleted with your account. Nothing about circles is kept about anyone who is not a member.",
+    );
+  });
+
+  it("says what a new member's first week counts, after Opening the app, and never from opening days", () => {
+    expect(indexOf("Your first week.")).toBe(indexOf("Opening the app.") + 1);
+    expect(policy[indexOf("Your first week.")]).toBe(
+      "Your first week. From version 1.3, for each member who joined in the last 30 days, admins see three numbers from that member’s first seven days: how many members they follow who follow them back, how many photographs the members they follow had posted, and how many photographs they posted themselves. They are worked out from follows and posts, so that someone can help a new member find their friends; never from the days you open the app, or from what you look at.",
+    );
+    // Opening the app still says what the opening days are used for, and for nothing else.
+    expect(policy[indexOf("Opening the app.")]).toContain("These notes are used only to count how many members use the club");
+  });
+
+  it("names the review account's photographs where Wikimedia is named", () => {
+    expect(policy[indexOf("Data is stored with Supabase")]).toContain(
+      "The photographs of the house accounts, and of the account Apple’s reviewers use, are loaded from Wikimedia Commons, whose servers see your phone’s network address as any website would; nothing else is sent to Wikimedia.",
+    );
+    expect(PRIVACY_POLICY).not.toContain("The house accounts’ photographs are loaded");
+  });
+
+  it("says “from version 1.3” wherever it names something only the 1.3 app does", () => {
+    for (const start of ["Your application.", "Circles.", "Your first week."]) {
+      expect(policy[indexOf(start)], start).toMatch(/from version 1\.3/i);
+    }
+  });
+
+  it("keeps LEGAL_UPDATED in the card's form", () => {
+    expect(LEGAL_UPDATED).toMatch(/^(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}$/);
+  });
+});
+
+describe("the Home card for 1.3", () => {
+  it("says what is new in the policy, in these words", () => {
+    expect(code("src/components/PolicyNews.tsx")).toContain(
+      'body="Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
+    );
+  });
+});
+
+describe("the 1.3 words, in the owner's voice", () => {
+  it("never say exclusive, and never exclaim", () => {
+    const words = [
+      PRIVACY_POLICY,
+      TERMS_OF_USE,
+      ...HOUSE_RULES,
+      code("src/components/PolicyNews.tsx"),
+      code("src/components/gate/HouseRules.tsx"),
+      code("app/house-rules.tsx"),
+      code("app/(gate)/pending.tsx"),
+      code("app/(gate)/apply.tsx"),
+      code("app/invites.tsx"),
+    ];
+    for (const text of words) {
+      expect(text).not.toMatch(/exclusive/i);
+      // An exclamation mark in words, not in code (!==, !x).
+      expect(text).not.toMatch(/[A-Za-z’.)]!(\s|"|$)/);
+    }
+    for (const text of [PRIVACY_POLICY, TERMS_OF_USE]) expect(text).not.toContain("!");
+  });
+});
+
+describe("the launch guide for 1.3", () => {
+  const step4 = () => between(guide(), "### Step 4", "### Step 5");
+  const release = () => between(step4(), "#### Release 1.3", "### Step 5");
+
+  it("comes after Release 1.2 and its warning, and leaves Release 1.2 as it was", () => {
+    const text = step4();
+    expect(text.indexOf("#### Release 1.3")).toBeGreaterThan(text.indexOf("Never run anything against `omvezsrkjizxdfeogccw`"));
+    expect(text.indexOf("#### Release 1.2")).toBeLessThan(text.indexOf("Never run anything against"));
+    expect(text.match(/Never run anything against/g)).toHaveLength(1);
+  });
+
+  it("runs 1.3 in its order: the website, 0050, then 19, 20, 21 and, on a later day, 22", () => {
+    const text = flat(release());
+    const order = [
+      "**The website, with the 1.3 Privacy Policy and Terms.** Production only.",
+      "**`0050_one_circle_at_a_time.sql`**",
+      "`supabase/production/19_reviewer_posts.sql`",
+      "`supabase/production/20_invitation_allowance.sql`",
+      "`supabase/production/21_release_1_3_verify.sql`",
+      "`supabase/production/22_close_founding.sql`",
+    ];
+    const at = order.map((words) => text.indexOf(words));
+    for (const [i, n] of at.entries()) expect(n, order[i]).toBeGreaterThanOrEqual(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text).toContain("16 rows, every `ok` true");
+    expect(text).toContain("**The day circle two opens:**");
+    expect(text).toContain("Founding is unchanged: `select public.founding_member_limit();` as the owner reads 10000.");
+    expect(text).toContain("never from the 1.3 branch, which would put the 1.3 text live too early");
+    // The names of people who are not members are never written to the server.
+    expect(text).toContain("Keep the names of people who are not yet members on your own laptop, never on the server");
+    expect(text).toContain("On the day circle one is full: Admin → Invitations per member → 3.");
+  });
+
+  it("gives each way back, and the words live since item 1 that a way back makes untrue", () => {
+    const text = flat(release());
+    const back = text.slice(text.indexOf("**Rollbacks.**"));
+    for (const item of ["**0050:**", "**19:**", "**20:**", "**22:**"]) expect(back, item).toContain(item);
+    const legal = back.slice(back.indexOf("**The text live since item 1.**"));
+    expect(legal).toContain('take out the Privacy Policy\'s paragraphs that start "Circles." and "Your first week."');
+    expect(PRIVACY_POLICY).toContain("\n\nCircles. ");
+    expect(PRIVACY_POLICY).toContain("\n\nYour first week. ");
+    expect(legal).toContain('take out "; the review account has three of its own, from Wikimedia Commons too"');
+    expect(flat(reviewNotes())).toContain("; the review account has three of its own, from Wikimedia Commons too.");
+  });
+
+  it("dates step 3 and the phone's legal check by LEGAL_UPDATED, and names the 1.3 pages", () => {
+    const step3 = flat(between(guide(), "### Step 3", "### Step 4"));
+    expect(step3).toContain(`"Last updated ${LEGAL_UPDATED}"`);
+    expect(step3).toContain('(from the 1.3 text) "Circles." and "Your first week."');
+    expect(step3).toContain('(from the 1.3 text) "House rules"');
+    expect(flat(between(guide(), "## 6. On your iPhone", "## 7."))).toContain(`dated ${LEGAL_UPDATED}`);
+  });
+
+  it("checks the 1.3 build on the phone, in the app's words", () => {
+    const phone = flat(between(guide(), '**Release 1.3 (1.3 only, after step 4\'s "Release 1.3")**', "\n---\n"));
+    expect(phone).toMatch(/^\*\*Release 1\.3[^*]*\*\* 38\. /);
+    for (const words of [
+      '"Who do you know inside?"',
+      '"Their usernames, if you know them."',
+      ...HOUSE_RULES.map((rule, i) => `"${["I", "II", "III"][i]}. ${rule}`),
+      '"By accepting you agree to the Terms of Use and Privacy Policy."',
+      "Settings → House rules, just above Privacy Policy",
+      '"One is spent when someone joins through your link, not when you send it. Each one is for someone you know."',
+      '"Not yet" and "VINTAGE opens one circle at a time, and yours isn’t open yet."',
+      'still reads "Not this time"',
+      '"Known to @<your username>"',
+      '"The admins have given you 5 more invitations."',
+      'PRIVACY POLICY card on Home again, "What is new."',
+    ]) {
+      expect(phone, words).toContain(words);
+    }
+    expect(flat(guide())).toContain("On the 1.3 build, the checks at the end of section 6 (38 to 44).");
+    expect(phone).toMatch(/ 44\. /);
+    expect(phone).not.toMatch(/ 45\. /);
+  });
+
+  it("says the App Privacy label does not change for 1.3", () => {
+    const label = flat(between(guide(), "## 3. App Privacy label", "## 4."));
+    expect(label).toContain("Release 1.3 changes nothing on this label.");
+  });
+});
+
+describe("the review notes for 1.3", () => {
+  it("say the review account has photographs of its own, and fit, with their length stated", () => {
+    const notes = reviewNotes();
+    expect(flat(notes)).toContain(
+      "Profile shows your photographs by date, as a Timeline, as Eras, on a Map and by Places; the review account has three of its own, from Wikimedia Commons too.",
+    );
+    expect(notes.length).toBeLessThanOrEqual(3999);
+    const preface = flat(between(guide(), "**App Review notes (paste):**", "\n> "));
+    expect(preface).toContain("The text below is the one for 1.3");
+    expect(preface).toContain("the review account has three of its own once `19_reviewer_posts.sql` has run");
+    expect(preface).not.toContain("starts with none of its own");
+    const stated = preface.match(/it is ([\d,]+) characters with REVIEW-CODE as written, so it fits with a code of up to (\d+) characters/);
+    expect(stated).toBeTruthy();
+    expect(Number(stated![1].replace(/,/g, ""))).toBe(notes.length);
+    expect(Number(stated![2])).toBe(4000 - notes.length + "REVIEW-CODE".length);
+    expect(preface).toContain(`so the notes as pasted are ${(notes.length + 1).toLocaleString("en-US")};`);
+    // "a photograph you posted" is still how a print is reached.
+    expect(flat(notes)).toContain("for a photograph you posted (paper plane → Share outside VINTAGE → Share the print)");
+  });
+});
+
+describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
+  it("README says the house rules, the setting behind founding, the door's words and Launch", () => {
+    const readme = flat(read("README.md"));
+    for (const words of [
+      "admin/ dashboard · applications · reports · members · growth · launch",
+      "house-rules.tsx the three house rules (Settings)",
+      "From 1.3 the invitation and the application show the three house rules beneath the line that says what accepting or applying agrees to (`src/components/gate/HouseRules.tsx`; the words are `HOUSE_RULES` in `src/legal/documents.ts`)",
+      "Founding means you were in the first room.",
+      "a setting since 0050 (`app_settings.founding_member_limit`, read by `founding_member_limit()`): 10,000 until the owner closes it with `supabase/production/22_close_founding.sql` on the day circle two opens",
+      'an optional "Who do you know inside?"',
+      "production holds 10 until release 1.3's step sets 5 while circle one joins, then 3",
+      'From 1.3 a waitlisted applicant\'s screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet."',
+      "is only for someone under 18, an impersonation or spam",
+      "being known never moves an application up the list",
+      "The count is small, and nothing refills it by itself: an admin gives a member more (Admin → Launch, or Members → Invites).",
+      "Launch (1.3). Admin → Launch (`app/admin/launch.tsx`, `admin_launch()`, 0050)",
+      "never from opening days or anything a member looks at",
+    ]) {
+      expect(readme, words).toContain(words);
+    }
+    expect(readme).not.toContain("The first **10,000** are founding members, permanently.");
+    expect(readme).not.toContain("does not refill; that is the whole mechanism");
+    expect(readme).not.toContain("optional inviter,");
+  });
+
+  it("INVITES says each invitation is for someone you know, and how many is the admins' setting", () => {
+    const invites = flat(read("INVITES.md"));
+    expect(invites).not.toContain("A link you shared into a group chat and nobody used costs you nothing.");
+    expect(invites).toContain('Each invitation is for someone you know, sent to them: the house rules (from 1.3, in Settings and the Terms of Use) say "Invite people you know. Never post your link."');
+    const many = flat(between(read("INVITES.md"), "## How many", "\n## "));
+    expect(many).toContain("The allowance is the admins' setting, not the app's");
+    expect(many).toContain("`app_settings.default_invite_quota`");
+    expect(many).toContain("From release 1.3 production gives 5 while circle one joins, then 3");
+    expect(many).toContain("(`admin_set_invite_quota`, 0016)");
+    expect(invites).toContain("| `app/admin/launch.tsx` |");
+  });
+
+  it("SAFETY_OPERATIONS says how long an application waits, and who is told Not yet", () => {
+    const doc = read("SAFETY_OPERATIONS.md");
+    const duty = flat(doc.slice(doc.indexOf("\n## 1. "), doc.indexOf("\n## 2. ")));
+    expect(duty).toContain(
+      "Applications are answered within 7 days. Admin → Applications shows how long each has waited and marks one from its fifth day; Admin → Launch counts them.",
+    );
+    expect(duty).toContain(
+      'Not yet is the answer for anyone whose circle is not open: Waitlist, and their screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet." Reject, which says "Not this time", is only for someone under 18, an impersonation, or spam.',
+    );
+    expect(duty).not.toContain("!");
+  });
+});

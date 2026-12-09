@@ -48,11 +48,13 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 /**
  * Invitations.
  *
- * One link, kept for as long as the member wants it, shared with whoever
- * they like. The allowance is only spent when somebody actually joins
- * through it — sending costs nothing — which is the whole reason this is a
- * link and not a pile of one-shot codes. People hoarded the codes because
- * sending one cost you it whether or not anybody came.
+ * One link, kept for as long as the member wants it. Each invitation is
+ * for someone the member knows (house rule II). The allowance is only
+ * spent when somebody actually joins through it — sending costs nothing —
+ * which is the whole reason this is a link and not a pile of one-shot
+ * codes. People hoarded the codes because sending one cost you it whether
+ * or not anybody came. How many a member has is the admins' to say, a
+ * setting on the server (default_invite_quota, 0016), never a number here.
  *
  * The card is what the recipient sees on the way in — the V on cream, the
  * address beneath it — so a member knows what they are handing over. The
@@ -213,7 +215,7 @@ export default function Invitations() {
         </View>
         <Text style={styles.allowanceNote}>
           {left > 0
-            ? "One is spent when someone joins through your link, not when you send it. Share the same link with as many people as you like."
+            ? "One is spent when someone joins through your link, not when you send it. Each one is for someone you know."
             : "Every invitation you were given has been taken up. Your link still opens VINTAGE, but no one else can join through it."}
         </Text>
 

@@ -20,8 +20,9 @@ const PURPOSE =
 describe("app.json for 1.2", () => {
   const expo = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8")).expo;
 
-  it("is version 1.2.0", () => {
-    expect(expo.version).toBe("1.2.0");
+  it("is version 1.2.0 or later (1.3.0 since release 1.3: tests/door-1-3.test.ts)", () => {
+    const [major, minor] = String(expo.version).split(".").map(Number);
+    expect(major * 1000 + minor).toBeGreaterThanOrEqual(1002);
   });
 
   it("associates the domain, for universal links and for saved passwords", () => {

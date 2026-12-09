@@ -15,6 +15,7 @@ import { GateField } from "@/components/gate/GateField";
 import { GateButton } from "@/components/gate/GateButton";
 import { GateCheck } from "@/components/gate/GateCheck";
 import { PasteInvitation } from "@/components/gate/PasteInvitation";
+import { HouseRules } from "@/components/gate/HouseRules";
 import { MarkStage } from "@/components/MarkStage";
 import { Wordmark } from "@/components/Wordmark";
 import { NamedWords } from "@/components/MemberText";
@@ -311,6 +312,8 @@ export default function Invite() {
             </Text>
             .
           </Text>
+          {/* The three house rules, beneath what accepting agrees to (they are part of the Terms). */}
+          <HouseRules />
 
           <Text style={styles.foot}>Members only · Est. 2026</Text>
         </ScrollView>

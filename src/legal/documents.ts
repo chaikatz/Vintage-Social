@@ -19,14 +19,25 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
 };
 
 /**
- * The day this text goes live on the web: for release 1.2, the day of the
- * website deploy in APP_STORE_LAUNCH.md step 4 ("Release 1.2", item 5),
+ * The day this text goes live on the web: for release 1.3, the day of the
+ * website deploy in APP_STORE_LAUNCH.md step 4 ("Release 1.3", item 1),
  * which comes before the app is released. If that day moves, change this
  * date, the two dates APP_STORE_LAUNCH.md holds to it, and run
  * npm run build:legal, in one commit. Keep the form "Month D, YYYY": the
  * Privacy Policy card for existing members reads it (src/utils/legalDate.ts).
  */
-export const LEGAL_UPDATED = "December 14, 2026";
+export const LEGAL_UPDATED = "December 21, 2026";
+
+/**
+ * The house rules, in order: shown at the door (src/components/gate/HouseRules.tsx),
+ * in Settings (app/house-rules.tsx), and in the Terms of Use, which hold them
+ * in straight quotes. tests/house-rules.test.ts holds the three places to these words.
+ */
+export const HOUSE_RULES = [
+  "What’s posted here stays here.",
+  "Invite people you know. Never post your link.",
+  "Only your own photographs leave, as prints.",
+] as const;
 
 export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for photographs. This policy says what we collect, why, and what you can do about it.
 
@@ -34,9 +45,11 @@ export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for phot
 
 Account details. Your email address and a password (stored as a hash by our authentication provider), the name and username you choose, and an optional portrait, bio and city.
 
-Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, who sent you — are read by a person who decides on your membership. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.
+Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, and who sent you or, from version 1.3, who you know inside — are read by a person who decides on your membership. From version 1.3, where you name members by their usernames, that person also sees which of the names are members’ usernames; the app does not tell those members that you named them. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.
 
 Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club; the app shows it only to the two of you. You and the member who invited you follow each other, unless that member’s account is private, when your follow is a request they answer. Either of you can unfollow.
+
+Circles. VINTAGE opens to one circle of friends at a time. From version 1.3, admins may note against a member’s account which circle they belong to. Only admins see it, and it is deleted with your account. Nothing about circles is kept about anyone who is not a member.
 
 What you post. Photographs and short films you publish, the filter you chose, your caption, the place you choose and the point on the map it stands for, the members you tag, your likes and comments, who you follow, and the messages you send to other members.
 
@@ -53,6 +66,8 @@ Device token. If you allow notifications, a token that lets us send them to your
 Sharing outside VINTAGE. When you share a photograph outside the app, we note that you began a share or made a link, and the format and paper you chose, and we note when someone opens the link’s page or asks to join from it. Only admins see these notes; they tell the club whether prints sent out bring anyone to the door.
 
 Opening the app. From version 1.2, the first time each day that you open VINTAGE, we note the date against your account, and nothing else: not the time, how long you stay, or what you look at. These notes are used only to count how many members use the club each day, week and month, how many of those post, how many new members open it on three days of their first week, and how many of those also, in that week, post three photographs and follow five members who follow them back. Admins see only those totals, never who, and a total smaller than five is not shown. Each note is deleted after a year, and all of them with your account.
+
+Your first week. From version 1.3, for each member who joined in the last 30 days, admins see three numbers from that member’s first seven days: how many members they follow who follow them back, how many photographs the members they follow had posted, and how many photographs they posted themselves. They are worked out from follows and posts, so that someone can help a new member find their friends; never from the days you open the app, or from what you look at.
 
 Diagnostics. Our hosting providers keep ordinary server logs (such as IP address and request time) to run the service.
 
@@ -72,7 +87,7 @@ If you answer a copyright notice with a counter-notice, we send it, with your na
 
 ## Where it is kept
 
-Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages, and the form for asking us to remove something, are hosted on Vercel; requests made with the form are kept with Supabase. These providers handle your data only to run VINTAGE for us, and only on terms that protect it as well as this policy does. The house accounts’ photographs are loaded from Wikimedia Commons, whose servers see your phone’s network address as any website would; nothing else is sent to Wikimedia.
+Data is stored with Supabase (database, authentication and file storage) and delivered through their infrastructure. Push notifications are delivered through Expo’s push service and Apple. Places you type, and the point a suggestion starts from, are looked up with Apple’s map service. Invitation pages, and the form for asking us to remove something, are hosted on Vercel; requests made with the form are kept with Supabase. These providers handle your data only to run VINTAGE for us, and only on terms that protect it as well as this policy does. The photographs of the house accounts, and of the account Apple’s reviewers use, are loaded from Wikimedia Commons, whose servers see your phone’s network address as any website would; nothing else is sent to Wikimedia.
 
 ## Your choices
 
@@ -102,6 +117,18 @@ VINTAGE is by application or invitation. Membership can be declined, waitlisted,
 
 Some accounts are the club's own house accounts. They show public-domain and licensed photographs. Only members who already follow them see them. They also follow, like and comment on one another's photographs: those likes and comments were made by script, not written by people. They are not members, and no one answers from them.
 
+## House rules
+
+VINTAGE has three house rules. They are part of these terms. From version 1.3 the app shows them when you apply, when you accept an invitation, and in Settings.
+
+I. What's posted here stays here.
+
+II. Invite people you know. Never post your link.
+
+III. Only your own photographs leave, as prints.
+
+The first: do not copy, screenshot or pass on outside VINTAGE what other members post or send you here. The second: each invitation is for someone you know, sent to them; a link posted where anyone can find it may have its invitations withdrawn. The third: a photograph leaves VINTAGE only as a print, shared by the member who posted it.
+
 ## Your photographs
 
 You keep every right to what you post. You give VINTAGE the permission needed to store and show your photographs, films and words to the members who are allowed to see them, and to make them available to you and to the people you share a print with. Post only work you have the right to post.
@@ -122,7 +149,7 @@ If you believe something on VINTAGE infringes your copyright, send a notice at v
 
 ## Invitations
 
-Members may invite others with their invitation link. An invitation is spent when someone joins through it. When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow. Invitations are for people you know; sharing them publicly may lead to their withdrawal.
+Members may invite others with their invitation link. An invitation is spent when someone joins through it. When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow. How many invitations a member has is set by the admins. They may give a member more, and may withdraw the invitations of a link posted where anyone can find it (house rule II).
 
 ## The service
 

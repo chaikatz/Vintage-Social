@@ -37,9 +37,13 @@ const COPY: Record<string, { title: string; body: string }> = {
     title: "APPLICATION RECEIVED",
     body: "Membership is currently limited.\nWe’ll be in touch if a place becomes available.",
   },
+  // Waitlisted is not a no: VINTAGE lets people in one circle of friends at
+  // a time, and this applicant's has not opened. Read together, title and
+  // body are the owner's sentence. A flat no ("Not this time", below) is
+  // only for someone under 18, an impersonation or spam (SAFETY_OPERATIONS.md, section 1).
   waitlisted: {
-    title: "APPLICATION RECEIVED",
-    body: "Membership is currently limited.\nWe’ll be in touch if a place becomes available.",
+    title: "Not yet",
+    body: "VINTAGE opens one circle at a time, and yours isn’t open yet.",
   },
   rejected: {
     title: "Not this time",

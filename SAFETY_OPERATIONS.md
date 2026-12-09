@@ -36,6 +36,13 @@ How to read it:
   6).
 - The clock does not stop for nights, weekends or holidays: 48 hours are
   48 hours from receipt. **Confirm with counsel.**
+- Applications are answered within 7 days. Admin → Applications shows
+  how long each has waited and marks one from its fifth day; Admin →
+  Launch counts them.
+- Not yet is the answer for anyone whose circle is not open: Waitlist,
+  and their screen says "Not yet. VINTAGE opens one circle at a time, and
+  yours isn’t open yet." Reject, which says "Not this time", is only for
+  someone under 18, an impersonation, or spam.
 
 ## 2. The 48-hour removal (intimate images shared without consent)
 

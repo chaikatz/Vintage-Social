@@ -54,7 +54,9 @@ describe("the Privacy Policy for 1.2", () => {
     );
     // (b) Opening the app, after Sharing outside VINTAGE and before Diagnostics.
     expect(indexOf("Opening the app. From version 1.2, the first time each day that you open VINTAGE")).toBe(indexOf("Sharing outside VINTAGE.") + 1);
-    expect(indexOf("Diagnostics.")).toBe(indexOf("Opening the app.") + 1);
+    // From 1.3, "Your first week." stands between them (tests/docs-1-3.test.ts).
+    expect(indexOf("Your first week.")).toBe(indexOf("Opening the app.") + 1);
+    expect(indexOf("Diagnostics.")).toBe(indexOf("Opening the app.") + 2);
     // (c) The clipboard, at the end of What we do not do, the contacts sentence whole before it.
     const notDo = policy[indexOf("We do not sell your information.")];
     expect(notDo).toContain(

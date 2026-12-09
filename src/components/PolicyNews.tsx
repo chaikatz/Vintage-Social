@@ -10,7 +10,9 @@ import { policyNewsDue } from "@/utils/legalDate";
  * members who were let in before it changed, as 1.1 said once that Where
  * could suggest places. Read it opens the policy; either button puts the
  * card away for this publication. The next publication (a new
- * LEGAL_UPDATED) is news again.
+ * LEGAL_UPDATED) is news again, and the body says that publication's news:
+ * since 1.3, circles, a new member's first week and the house rules (1.2's
+ * card said the opening days, removed photographs and On this day).
  */
 
 const FILE = "policy-news.json";
@@ -52,7 +54,7 @@ export function PolicyNews() {
     <NoticeCard
       eyebrow="PRIVACY POLICY"
       title="What is new."
-      body="VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library."
+      body="Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."
       testID="policy-news"
     >
       <CardButton
