@@ -20,6 +20,7 @@ import { useSession } from "@/providers/SessionProvider";
 import { MAX_MESSAGE_LENGTH } from "@/utils/validation";
 import { useNameFace } from "@/utils/nameFace";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
+import { sharesOutside } from "@/utils/shareOutside";
 
 // A sheet has no back button: its recover page carries one (src/navigation/Recover.tsx).
 export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
@@ -27,9 +28,14 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 /**
  * Send a photograph to someone. Members you follow, a line to go with it,
  * and it lands in their messages — nothing is posted anywhere public by
- * us. The one way out is at the top: the photograph as a print, signed,
- * handed to the phone's share sheet for the member to place wherever they
- * like.
+ * us. On your own photograph, and only there, the one way out is at the
+ * top: the photograph as a print, signed, handed to the phone's share
+ * sheet for you to place wherever you like. Anyone else's stays inside
+ * VINTAGE: only the member who posted a photograph can share it outside
+ * (src/utils/shareOutside.ts), so on theirs the sheet is the members
+ * alone, with nothing in the row's place. While the photograph is still
+ * being read, or could not be, the row is not drawn, so it never shows
+ * and then goes.
  */
 export default function Share() {
   const router = useRouter();
@@ -61,6 +67,8 @@ export default function Share() {
   const people = useMemo(() => (peopleQ.data?.pages ?? []).flatMap((p) => p.members), [peopleQ.data]);
 
   const post = postQ.data;
+  // Share outside VINTAGE is its author's alone; unread, the photograph is nobody's.
+  const outside = sharesOutside(post, userId);
   const thumb = useMemo(
     () => (post ? mediaUrl("thumbnails", post.thumb_path) ?? mediaUrl("media", post.media_path) : null),
     [post],
@@ -114,21 +122,23 @@ export default function Share() {
         </View>
       </View>
 
-      <Pressable
-        style={styles.exportRow}
-        onPress={() => router.push({ pathname: "/export", params: { postId: postId ?? "" } })}
-        accessibilityRole="button"
-        accessibilityLabel="Share outside VINTAGE"
-      >
-        <View style={styles.exportIcon}>
-          <Feather name="external-link" size={16} color={colors.ink} />
-        </View>
-        <View style={styles.rowText}>
-          <Text style={styles.exportTitle}>Share outside VINTAGE</Text>
-          <Text style={styles.exportHint}>As a signed print — Instagram, WhatsApp, anywhere.</Text>
-        </View>
-        <Feather name="chevron-right" size={16} color={colors.inkFaint} />
-      </Pressable>
+      {outside ? (
+        <Pressable
+          style={styles.exportRow}
+          onPress={() => router.push({ pathname: "/export", params: { postId: postId ?? "" } })}
+          accessibilityRole="button"
+          accessibilityLabel="Share outside VINTAGE"
+        >
+          <View style={styles.exportIcon}>
+            <Feather name="external-link" size={16} color={colors.ink} />
+          </View>
+          <View style={styles.rowText}>
+            <Text style={styles.exportTitle}>Share outside VINTAGE</Text>
+            <Text style={styles.exportHint}>As a signed print — Instagram, WhatsApp, anywhere.</Text>
+          </View>
+          <Feather name="chevron-right" size={16} color={colors.inkFaint} />
+        </Pressable>
+      ) : null}
 
       <Text style={styles.sectionLabel}>To a member</Text>
 

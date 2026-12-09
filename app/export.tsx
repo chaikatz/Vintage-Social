@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import Feather from "@expo/vector-icons/Feather";
@@ -24,6 +24,7 @@ import { shareUrl, shareUrlLabel } from "@/utils/shareLink";
 import { PRINT_WIDTH, STORY_WIDTH, exportLayout, printRatio, type ExportFormat, type ExportPaper } from "@/utils/exportLayout";
 import { brandVideo, canBrandVideo, canExport, capturePrint, shareFile } from "@/utils/exportPost";
 import { showsMemberNumber } from "@/utils/membership";
+import { NOT_YOURS_BODY, NOT_YOURS_TITLE, sharesOutside } from "@/utils/shareOutside";
 
 // A row that breaks this sheet breaks only the sheet, with the way back on its page,
 // as a sheet's header has none (src/navigation/Recover.tsx).
@@ -47,8 +48,15 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * opens it — and copies it, so it can be put on the story as a link
  * sticker if you like. The share sheet itself is untouched: Instagram
  * does not accept a link alongside an image, so the two travel separately.
+ *
+ * Only your own. A photograph leaves VINTAGE only from the member who
+ * posted it (src/utils/shareOutside.ts): the send sheet offers this screen
+ * on your own photographs alone, and a link or a route left open that
+ * brings anyone else's here finds it said, with the way back, and nothing
+ * to print, save or share it with. Admins are no exception.
  */
 export default function Export() {
+  const router = useRouter();
   const { postId } = useLocalSearchParams<{ postId: string }>();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { session } = useSession();
@@ -75,15 +83,17 @@ export default function Export() {
   const postRow = postQ.data;
   const post = postRow && authorShown(postRow) ? postRow : undefined;
   const isVideo = post?.media_type === "video";
-  const mine = Boolean(post && post.author_id === userId);
+  // Whether it is the reader's own: the one photograph this screen prints.
+  const mine = sharesOutside(post, userId);
 
   // The author's membership number, for the label. Never invented: absent
   // until it is known, absent for good if there is none. Printed only if
   // they chose to show it, as their profile shows it; MEMBER alone if not.
+  // Read only for a print that will be drawn: the reader's own.
   const authorQ = useQuery({
     queryKey: ["profile-by-id", post?.author_id],
     queryFn: () => fetchProfileById(post!.author_id),
-    enabled: Boolean(post?.author_id),
+    enabled: mine,
   });
   const memberNo = authorQ.data?.member_no ?? null;
   const showMemberNo = showsMemberNumber(authorQ.data);
@@ -161,6 +171,8 @@ export default function Export() {
     ]);
 
   const share = async () => {
+    // Never anyone else's, whatever drew the button (src/utils/shareOutside.ts).
+    if (!mine) return;
     if (!post || !canExport()) {
       showAlert("Not here", "Exporting is for the phone.");
       return;
@@ -191,6 +203,21 @@ export default function Export() {
       sharing.current = false;
     }
   };
+
+  // Someone else's photograph, however it was reached: said, with the way
+  // back, and no print, no shape or paper, no button to share or save it.
+  if (post && !mine) {
+    const close = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)"));
+    return (
+      <Screen>
+        <EmptyState title={NOT_YOURS_TITLE} body={NOT_YOURS_BODY} />
+        <Pressable onPress={close} hitSlop={10} style={styles.back} accessibilityRole="button">
+          <Text style={styles.backText}>Go back</Text>
+          <View style={styles.backRule} />
+        </Pressable>
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false}>
@@ -390,4 +417,15 @@ const styles = StyleSheet.create({
   },
   linkOff: { color: colors.inkFaint },
   hint: { ...type.caption, fontSize: 12 },
+  // The way back from someone else's photograph, set as LoadFailed's Try again is.
+  back: { alignSelf: "center", alignItems: "center", paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
+  backText: {
+    fontFamily: type.mono,
+    fontSize: 11,
+    letterSpacing: 2.4,
+    marginRight: -2.4,
+    textTransform: "uppercase",
+    color: colors.ink,
+  },
+  backRule: { width: 26, height: 1, backgroundColor: colors.ink, marginTop: 7, opacity: 0.8 },
 });

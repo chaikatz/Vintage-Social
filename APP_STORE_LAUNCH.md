@@ -191,7 +191,9 @@ anywhere yet. Before 1.2 is submitted:
   version is `1.2.0`.
 - Paste the review notes in section 4 again. They now say what a new
   account sees, the "I am 18 or over" box, Paste, when notifications are
-  asked for and the removal form.
+  asked for, the removal form, and that a print is shared from a photograph
+  you posted (from 1.2 only the member who posted a photograph can share it
+  outside VINTAGE).
 - App Privacy: no new data type. Product Interaction (Analytics, linked,
   not used for tracking) now also covers the date a member first opens
   the app each day (section 3). Answer the age rating again (section 4)
@@ -201,7 +203,7 @@ anywhere yet. Before 1.2 is submitted:
 - `SAFETY_OPERATIONS.md` holds the 48-hour removal procedure, NCMEC and
   the DMCA. Fill in its `OWNER: ` lines before the removal form is live,
   and have counsel read what it marks "confirm with counsel".
-- On the 1.2 build, the checks at the end of section 6 (27 to 36).
+- On the 1.2 build, the checks at the end of section 6 (27 to 37).
 
 ---
 
@@ -1212,9 +1214,11 @@ write it here, since this file is public (`node scripts/reviewer-password.mjs ve
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.2,
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
-asked for and the removal form: it is 3,982 characters with REVIEW-CODE as written, so it
-fits with a code of up to 29 characters. The review code `10_reviewer_account.sql` draws
-(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,983; a code
+asked for, the removal form, and that a print is shared from a photograph you posted (from
+1.2 only its member can share it outside, and the review account starts with none of its
+own): it is 3,991 characters with REVIEW-CODE as written, so it fits with a code of up to 20
+characters. The review code `10_reviewer_account.sql` draws
+(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,992; a code
 renamed in the app can be up to 64, so check its length if it was (the 1.1 text, 3,926
 characters, is this file as it was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1283,8 +1287,9 @@ to check)
 > tapping “Use my current location” under Where, after POST; optional),
 > notifications (asked only when you tap a button or switch that needs
 > them, such as Continue on a card or Tell me when I’m in; optional). The
-> add-to-Photos prompt appears only on Save Image or Save Video in the
-> share sheet (paper plane → Share outside VINTAGE → Share the print).
+> add-to-Photos prompt appears only on Save Image or Save Video for a
+> photograph you posted (paper plane → Share outside VINTAGE → Share the
+> print).
 > Location is never used in the background or kept; only the chosen
 > place is saved with the post, which is why the label lists Precise
 > Location. No purchases, subscriptions, advertising or tracking. iPhone
@@ -1379,11 +1384,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    from round 26 on).
 10. Send it to the second account (paper plane → a member). Reply from
     the thread.
-11. Paper plane → Share outside VINTAGE → Share the print → **Save Image**.
-    iOS asks once, with "When you choose Save Image or Save Video in the
-    share sheet, VINTAGE adds that print to your library…". Allow; it is in
-    Photos. Copy the link instead and open it in Safari: the page and the
-    photograph show.
+11. On your own account, on that photograph: Paper plane → Share outside
+    VINTAGE → Share the print → **Save Image**. iOS asks once, with "When
+    you choose Save Image or Save Video in the share sheet, VINTAGE adds
+    that print to your library…". Allow; it is in Photos. Copy the link
+    instead and open it in Safari: the page and the photograph show.
 12. Profile → Posted, Taken, Timeline, Eras, Map, Places all open. On a
     day you posted from in an earlier year, ON THIS DAY stands above them
     ("1 year ago today…"); a tap opens On this day (a build from round 27
@@ -1533,6 +1538,12 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     time left counting down ("Remove by … · 47 hours left"), in the Due
     section at the top of Reports. Remove the photograph: you are told it
     was removed, never who asked. Then Mark handled.
+37. Share outside is the photographer's alone. On the second account,
+    open your photograph from step 8 → paper plane: the sheet lists the
+    members to send it to, with no Share outside VINTAGE row and nothing
+    in its place. On your own account (an admin), the same on a
+    photograph someone else posted. Your own photograph still has the
+    row (step 11).
 
 ---
 
