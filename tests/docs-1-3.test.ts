@@ -150,7 +150,12 @@ describe("the launch guide for 1.3", () => {
     expect(text).toContain("never from the 1.3 branch, which would put the 1.3 text live too early");
     // The names of people who are not members are never written to the server.
     expect(text).toContain("Keep the names of people who are not yet members on your own laptop, never on the server");
-    expect(text).toContain("On the day circle one is full: Admin → Invitations per member → 3.");
+    // Fifty for every member (20), and no later step down to three.
+    expect(text).toContain(
+      "Every member is given 50 invitations: new members from now on, and every approved member who is not a house account and has fewer is raised to 50. Read its second table: members an admin took down (house rule II) are left as they are; decide each in Admin → Members. Nobody is told; the 1.3 app shows members no number.",
+    );
+    expect(text).not.toMatch(/Invitations per member →|circle one is full|circle one joins/);
+    expect(text).toContain("**20:** its header's undo: everyone raised goes back to what they had, and the default to 10.");
   });
 
   it("gives each way back, and the words live since item 1 that a way back makes untrue", () => {
@@ -186,7 +191,8 @@ describe("the launch guide for 1.3", () => {
       '"Not yet" and "VINTAGE opens one circle at a time, and yours isn’t open yet."',
       'still reads "Not this time"',
       '"Known to @<your username>"',
-      '"The admins have given you 5 more invitations."',
+      "Give 50 more",
+      '"The admins have given you 50 more invitations."',
       'PRIVACY POLICY card on Home again, "What is new."',
     ]) {
       expect(phone, words).toContain(words);
@@ -219,7 +225,7 @@ describe("the review notes for 1.3", () => {
     expect(Number(stated![2])).toBe(4000 - notes.length + "REVIEW-CODE".length);
     expect(preface).toContain(`so the notes as pasted are ${(notes.length + 1).toLocaleString("en-US")};`);
     // "a photograph you posted" is still how a print is reached.
-    expect(flat(notes)).toContain("for a photograph you posted (paper plane → Share outside VINTAGE → Share the print)");
+    expect(flat(notes)).toContain("for a photograph you posted (paper plane → Share outside VINTAGE → Share the print or film)");
   });
 });
 
@@ -233,11 +239,11 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
       "Founding means you were in the first room.",
       "a setting since 0050 (`app_settings.founding_member_limit`, read by `founding_member_limit()`): 10,000 until the owner closes it with `supabase/production/22_close_founding.sql` on the day circle two opens",
       'an optional "Who do you know inside?"',
-      "production holds 10 until release 1.3's step sets 5 while circle one joins, then 3",
+      "production holds 10 until release 1.3's step sets 50 for every member (`supabase/production/20_invitation_allowance.sql`)",
       'From 1.3 a waitlisted applicant\'s screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet."',
       "is only for someone under 18, an impersonation or spam",
       "being known never moves an application up the list",
-      "The count is small, and nothing refills it by itself: an admin gives a member more (Admin → Launch, or Members → Invites).",
+      "Nothing refills a member's invitations by itself: an admin gives a member more (Admin → Launch, or Members → Invites).",
       "Launch (1.3). Admin → Launch (`app/admin/launch.tsx`, `admin_launch()`, 0050)",
       "never from opening days or anything a member looks at",
     ]) {
@@ -246,6 +252,7 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
     expect(readme).not.toContain("The first **10,000** are founding members, permanently.");
     expect(readme).not.toContain("does not refill; that is the whole mechanism");
     expect(readme).not.toContain("optional inviter,");
+    expect(readme).not.toMatch(/circle one joins|The count is small/);
   });
 
   it("INVITES says each invitation is for someone you know, and how many is the admins' setting", () => {
@@ -255,7 +262,9 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
     const many = flat(between(read("INVITES.md"), "## How many", "\n## "));
     expect(many).toContain("The allowance is the admins' setting, not the app's");
     expect(many).toContain("`app_settings.default_invite_quota`");
-    expect(many).toContain("From release 1.3 production gives 5 while circle one joins, then 3");
+    expect(many).toContain("From release 1.3 production gives every member 50");
+    expect(many).toContain("The number is private: only admins see it; the 1.3 app shows a member none.");
+    expect(many).not.toMatch(/circle one joins|then 3/);
     expect(many).toContain("(`admin_set_invite_quota`, 0016)");
     expect(invites).toContain("| `app/admin/launch.tsx` |");
   });

@@ -20,9 +20,8 @@
 -- just the same and says false (or missing) where it has not been
 -- applied.
 --
--- Row 14 reads 5 while circle one joins. On the day circle one is full the
--- owner sets 3 (Admin → Invitations per member): from then on it reads 3,
--- as intended, and only that row.
+-- Row 14 reads 50 once `20_invitation_allowance.sql` has run (before it,
+-- production's 10).
 
 -- Members marked in a circle who were never let in (an applicant, a house
 -- account): 0050's table, read only once it is there. Kept in the setting
@@ -131,7 +130,7 @@ with checks as (
   union all
   -- 20_invitation_allowance.sql.
   select 14, 'the invitations a new member is given (20_invitation_allowance.sql)',
-         coalesce((select a.value #>> '{}' from public.app_settings a where a.key = 'default_invite_quota'), 'missing'), '5'
+         coalesce((select a.value #>> '{}' from public.app_settings a where a.key = 'default_invite_quota'), 'missing'), '50'
   union all
   -- 19_reviewer_posts.sql.
   select 15, 'the App Review account has three photographs of its own, each with its place on the map (19_reviewer_posts.sql), or there is no such account',

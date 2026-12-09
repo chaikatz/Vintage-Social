@@ -465,6 +465,9 @@ try {
   }
 
   // Release 1.3 (0050): its own test, and 19's over the house seed; then
+  // script 20, as production runs it before 21 (APP_STORE_LAUNCH.md step 4,
+  // "Release 1.3"), since 21's row 14 reads the allowance 20 sets (29 ran
+  // 20 only inside its own transaction, which it rolled back); then
   // script 21, which must run clean in 16 rows, every one ok; then 21
   // read as it will be with the review account, in one transaction that
   // is rolled back: a stand-in review account, approved, as the 15 gate
@@ -472,6 +475,7 @@ try {
   // it (all 16 t).
   const release13Verify = join(here, "..", "production", "21_release_1_3_verify.sql");
   const reviewerPosts = join(here, "..", "production", "19_reviewer_posts.sql");
+  const allowance = join(here, "..", "production", "20_invitation_allowance.sql");
   if (res.status === 0 && process.exitCode !== 1) {
     console.log("");
     for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql"]) {
@@ -489,6 +493,17 @@ try {
         console.log(`ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
         const note = (r.stderr ?? "").split("\n").find((l) => l.includes("checks passed"));
         if (note) console.log(note.replace(/^NOTICE:\s*/, "✓ "));
+      }
+    }
+    if (existsSync(release13Verify) && existsSync(allowance) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/20_invitation_allowance.sql … ");
+      const r = psql(["-U", "vintage_owner", "-q", "-f", allowance], { allowFail: true, stdio: ["ignore", "ignore", "pipe"] });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log("ok");
       }
     }
     if (existsSync(release13Verify) && process.exitCode !== 1) {
@@ -685,6 +700,18 @@ try {
       }
     }
     // Release 1.3's script 21 here too: this database applied 0050 as well.
+    // Script 20 first, as production runs it, and as above.
+    if (ok && existsSync(release13Verify) && existsSync(allowance) && process.exitCode !== 1) {
+      process.stdout.write(`· ${alone}: supabase/production/20_invitation_allowance.sql … `);
+      const r = psqlOn(alone, ["-U", "vintage_owner", "-q", "-f", allowance], { allowFail: true, stdio: ["ignore", "ignore", "pipe"] });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log("ok");
+      }
+    }
     if (ok && existsSync(release13Verify) && process.exitCode !== 1) {
       process.stdout.write(`· ${alone}: supabase/production/21_release_1_3_verify.sql … `);
       const r = psqlOn(alone, ["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify], { allowFail: true });

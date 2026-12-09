@@ -128,14 +128,15 @@ each one's way back too:
   Wikimedia (its file and its thumbnail both). Each copy has its place
   and its point, so the review account's Map and Places hold them. Safe
   to run again.
-- `20_invitation_allowance.sql`: each member let in from now on is given
-  5 invitations while circle one joins (3 from the day it is full, set in
-  Admin → Invitations per member). Nobody's allowance is taken down; its
-  second table lists the members with more than five left.
+- `20_invitation_allowance.sql`: every member is given 50 invitations:
+  new members from now on, and every approved member who is not a house
+  account and has fewer is raised to 50. Read its second table: members
+  an admin took down (house rule II) are left as they are; decide each in
+  Admin → Members. Nobody is told; the 1.3 app shows members no number.
+  Its header's undo puts everyone raised back to what they had, and the
+  default to 10.
 - `21_release_1_3_verify.sql`, after 0050, 19 and 20: read-only, one table
-  of 16 rows. Every `ok` must read true. Row 14 reads 5 while circle one
-  joins; once the owner sets 3, it reads 3 and its `ok` false, as
-  intended, and only that row.
+  of 16 rows. Every `ok` must read true. Row 14 reads 50.
 - `22_close_founding.sql` is not run with the others: it is run in its
   place in that order on a later day, the day circle two opens. It sets
   the founding cut-off (`app_settings.founding_member_limit`, 0050) at the

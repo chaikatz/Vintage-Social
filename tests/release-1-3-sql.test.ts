@@ -277,15 +277,44 @@ describe("the review account's photographs (19)", () => {
   });
 });
 
-describe("the invitations a new member is given (20) and closing founding (22)", () => {
-  it("20 sets 5 and takes nobody down, with its undo", () => {
+describe("the invitations each member is given (20) and closing founding (22)", () => {
+  it("20 sets 50, raises approved members to 50 and takes nobody down, with its undo", () => {
     const t = read("supabase/production/20_invitation_allowance.sql");
-    expect(t.split("\n")[0]).toBe("-- VINTAGE · production · invitations per new member (release 1.3)");
-    expect(t).toContain("nobody is taken down");
-    expect(t).toContain("Undo: the same insert with 10, production's value before this.");
-    expect(code(t)).not.toMatch(/^\s*(begin|commit)\s*;/im);
-    expect(code(t)).toContain("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(5), now())");
-    expect(code(t)).not.toMatch(/update public\.profiles|invite_quota\s*=/);
+    const body = code(t);
+    expect(t.split("\n")[0]).toBe("-- VINTAGE · production · invitations per member (release 1.3)");
+    expect(flat(t)).toContain("Nobody is taken down: a member an admin gave more keeps more.");
+    expect(t).toContain("-- Nobody is told: no Activity note is filed.");
+    expect(body).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    expect(body).not.toMatch(/public\.activity/);
+    expect(body).toContain("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(50), now())");
+    // The record for the undo is written before anyone is raised, and a later run never changes what it keeps.
+    const record = body.indexOf("values ('invite_quota_before_50',");
+    const raise = body.indexOf("update public.profiles p set invite_quota = 50");
+    expect(record).toBeGreaterThan(0);
+    expect(raise).toBeGreaterThan(record);
+    expect(body).toContain("on conflict (key) do update set value = excluded.value || public.app_settings.value;");
+    // Only ever up to 50: one assignment, and only of members below it, approved, not house accounts.
+    expect(body.match(/set invite_quota\s*=/g)).toHaveLength(1);
+    expect(flat(body.slice(raise))).toMatch(/^update public\.profiles p set invite_quota = 50 where p\.status = 'approved' and not p\.is_house and p\.invite_quota < 50 and not coalesce\(/);
+    // Left as they are: a member whose allowance an admin last took down (0050's Launch test, word for word), in both places.
+    const withdrawn = "regexp_match(ma.note, '^Invitations set to ([0-9]+) \\(was ([0-9]+)\\)\\.$')";
+    expect(read(MIGRATION)).toContain(withdrawn);
+    expect(body.split(withdrawn)).toHaveLength(3);
+    expect(body.split("select (m.v[1])::integer < (m.v[2])::integer")).toHaveLength(3);
+    // The undo, which harness 29 runs as written.
+    const lines = t.split("\n");
+    const at = lines.indexOf("-- Undo (one run):");
+    expect(at).toBeGreaterThan(0);
+    const undo: string[] = [];
+    for (const line of lines.slice(at + 1)) {
+      if (!line.startsWith("--   ")) break;
+      undo.push(line.replace(/^--\s+/, ""));
+    }
+    expect(undo).toHaveLength(5);
+    expect(undo[0]).toBe("update public.profiles p set invite_quota = (b.value ->> p.id::text)::integer");
+    expect(undo[2]).toBe("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(10), now())");
+    expect(undo[4]).toBe("delete from public.app_settings where key = 'invite_quota_before_50';");
+    expect(flat(read("supabase/tests/29_one_circle_0050.sql"))).toContain(flat(undo.join(" ")));
   });
 
   it("22 needs 0050, only ever lowers the cut-off to the last number given, and says how to undo it", () => {
@@ -311,11 +340,14 @@ describe("verify 21", () => {
     expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
   });
 
-  it("holds the totals as release 1.2 left them, and the new member's allowance at 5", () => {
+  it("holds the totals as release 1.2 left them, and the new member's allowance at 50", () => {
     const labels = new Map(rows());
     expect(labels.get(10)).toBe("policies on public");
     expect(labels.get(11)).toBe("restrictive policies on public");
     expect(labels.get(14)).toBe("the invitations a new member is given (20_invitation_allowance.sql)");
+    expect(flat(code(text()))).toContain("from public.app_settings a where a.key = 'default_invite_quota'), 'missing'), '50' union all");
+    expect(flat(text().replace(/^--[ \t]*/gm, ""))).toContain("Row 14 reads 50 once `20_invitation_allowance.sql` has run (before it, production's 10).");
+    expect(text()).not.toMatch(/circle one|sets 3/);
     expect(flat(code(text()))).toContain("from pg_policies where schemaname = 'public' union all");
     expect(text()).toMatch(/count\(\*\)::text, '95'/);
     expect(text()).toMatch(/count\(\*\)::text, '36'/);
@@ -346,6 +378,15 @@ describe("the harness runs them", () => {
     expect(r).toContain("before.length !== 16 || withPosts.length !== 16 || !beforeOk || !afterOk || errors.length > 0");
     const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
     expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
+    // 20 before 21 in both databases, as production runs them (21's row 14 reads what 20 sets).
+    expect(r).toContain('const allowance = join(here, "..", "production", "20_invitation_allowance.sql");');
+    const main = r.slice(r.indexOf('"30_reviewer_posts_19.sql"]) {'), r.indexOf("The staging runbook"));
+    const mainTwenty = main.indexOf('psql(["-U", "vintage_owner", "-q", "-f", allowance]');
+    expect(mainTwenty).toBeGreaterThan(0);
+    expect(mainTwenty).toBeLessThan(main.indexOf('psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
+    const secondTwenty = second.indexOf('psqlOn(alone, ["-U", "vintage_owner", "-q", "-f", allowance]');
+    expect(secondTwenty).toBeGreaterThan(0);
+    expect(secondTwenty).toBeLessThan(second.indexOf('psqlOn(alone, ["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
     // Verify 12 still first, in 70 rows, twice; 17 still 26, twice.
     expect(r.match(/rows\.length !== (\d+)/)?.[1]).toBe("70");
     expect(r.match(/rows\.length !== 70/g)).toHaveLength(2);
@@ -370,8 +411,10 @@ describe("the harness runs them", () => {
       expect(section, f).toContain(f);
     }
     expect(section).toContain("the day circle two opens");
-    // Row 14 as 21's header and APP_STORE_LAUNCH say it: false, as intended, once the owner sets 3, and only that row.
-    expect(section).toContain("Every `ok` must read true. Row 14 reads 5 while circle one joins; once the owner sets 3, it reads 3 and its `ok` false, as intended, and only that row.");
-    expect(flat(read("APP_STORE_LAUNCH.md"))).toContain("row 14 reads 3 and its `ok` false, as intended");
+    // Row 14 as 21's header says it: 50, and nothing about a later 3.
+    expect(section).toContain("Every `ok` must read true. Row 14 reads 50.");
+    expect(section).toContain("every member is given 50 invitations: new members from now on, and every approved member who is not a house account and has fewer is raised to 50.");
+    expect(section).not.toMatch(/circle one joins|sets 3/);
+    expect(flat(read("APP_STORE_LAUNCH.md"))).not.toContain("row 14 reads 3");
   });
 });

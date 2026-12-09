@@ -391,8 +391,8 @@ New users never land in the app directly:
    approve, waitlist or reject. Approval grants the default allowance of
    invitations: `app_settings.default_invite_quota` (read through
    `default_invite_quota()`, set on the dashboard; 0016 seeds it at 5, and
-   production holds 10 until release 1.3's step sets 5 while circle one
-   joins, then 3).
+   production holds 10 until release 1.3's step sets 50 for every member
+   (`supabase/production/20_invitation_allowance.sql`)).
 3. **Invitations** — each member has one link,
    `https://vintagesocial.app/i/<ending>`, whose ending is 3–64 characters
    (lowercase letters, numbers and hyphens; see `INVITES.md`). Someone who
@@ -911,9 +911,9 @@ letters no longer find.
 
 A member does not hand out a referral link. They put someone's name
 forward, and that person is admitted on their word — no queue, no review —
-with the app recording permanently who vouched for them. The count is
-small, and nothing refills it by itself: an admin gives a member more
-(Admin → Launch, or Members → Invites).
+with the app recording permanently who vouched for them. Nothing refills
+a member's invitations by itself: an admin gives a member more (Admin →
+Launch, or Members → Invites).
 
 The tables are still called `invites` for schema stability; everything a
 member sees is framed as nomination.
@@ -1004,8 +1004,9 @@ these need accounts or values that are intentionally not in this repo:
 ## Setup notes (September 2026 pass)
 
 - **Migration `0016_invitations_and_places.sql`** — applied to staging and production. Adds `app_settings`
-  (admin-only read; `default_invite_quota` seeded at 5, and 10 on production since, set on the admin
-  dashboard: the allowance approval grants), `redeem_invite_link(p_slug)` (returns a reason:
+  (admin-only read; `default_invite_quota` seeded at 5, 10 on production since, and 50 from release 1.3's
+  `supabase/production/20_invitation_allowance.sql`; set on the admin dashboard: the allowance approval
+  grants), `redeem_invite_link(p_slug)` (returns a reason:
   `joined` / `already_member` / `unknown` / `own` / `closed`; atomic, retry-safe), the admin RPCs
   `admin_set_invite_quota(profile, n)` and `admin_set_default_invite_quota(n)`, and `posts.place_id`.
   Approved members who held fewer than five invitations were raised to five.

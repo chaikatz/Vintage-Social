@@ -971,15 +971,14 @@ put the 1.3 text live too early.
    three photographs, on its Map and under Places too, and one of them
    shares as a print (paper plane → Share outside VINTAGE). Members see
    them as any member's photographs.
-4. **`supabase/production/20_invitation_allowance.sql`.** New members get
-   5 invitations from now on, while circle one joins. Read its second
-   table: members with more than five left keep them; nobody is taken
-   down. On the day circle one is full: Admin → Invitations per member →
-   3.
+4. **`supabase/production/20_invitation_allowance.sql`.** Every member is
+   given 50 invitations: new members from now on, and every approved
+   member who is not a house account and has fewer is raised to 50. Read
+   its second table: members an admin took down (house rule II) are left
+   as they are; decide each in Admin → Members. Nobody is told; the 1.3
+   app shows members no number.
 5. **`supabase/production/21_release_1_3_verify.sql`**: 16 rows, every
-   `ok` true. It reads and changes nothing. Run again after circle one is
-   full (item 4's 3), row 14 reads 3 and its `ok` false, as intended:
-   only that row.
+   `ok` true. It reads and changes nothing.
 6. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
    circle, "Circle one", with how many people it holds. Mark members by
    username as they join. Keep the names of people who are not yet
@@ -1000,8 +999,8 @@ say the same; if one ever differs from its header, the header is right.
   deletes its setting. If founding was closed (item 7), this opens it
   again. 1.3's Launch then says it needs migration 0050.
 - **19:** its header's delete of the three photographs.
-- **20:** the same insert with 10, production's value before it, or
-  Admin → Invitations per member.
+- **20:** its header's undo: everyone raised goes back to what they had,
+  and the default to 10.
 - **22:** its header's update, only the same day, knowing that anyone let
   in meanwhile was told "member no.".
 
@@ -1190,13 +1189,16 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
      club's only admin: the club would have no one to let anyone in.
   4. Reply when it is done.
 - Apple's reviewer may join with the review account's invitation code. Each join
-  spends one of the review account's 5 invitations and gives the new
-  account a real membership number, which is never reissued. The 5 are
-  the review account's own allowance, set by
+  spends one of the review account's invitations (5 from
+  `10_reviewer_account.sql`, 50 once release 1.3's
+  `20_invitation_allowance.sql` has run) and gives the new account a real
+  membership number, which is never reissued. The 5 are the review
+  account's own allowance, set by
   `supabase/production/10_reviewer_account.sql`, not the default a new
-  member is given (`default_invite_quota`, 10 on production). From 0044
-  the new account and the review account also follow each other. Check
-  it has at least 2 left before submitting 1.2
+  member is given (`default_invite_quota`, 10 on production until
+  release 1.3's script 20 makes it 50). From 0044 the new account and
+  the review account also follow each other. Check it has at least 2
+  left before submitting 1.2
   (`15_house_reach_check.sql` row 16). Top the invitations up in
   **Admin → Members** if they run low.
 - After approval: **Release This Version** in App Store Connect.
@@ -1332,10 +1334,10 @@ build 62 on 3 December was shortened by hand to 3,963. The text below is the one
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
 asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
-`19_reviewer_posts.sql` has run, in step 4's "Release 1.3"): it is 3,992 characters with
-REVIEW-CODE as written, so it fits with a code of up to 19 characters. The review code
+`19_reviewer_posts.sql` has run, in step 4's "Release 1.3"): it is 3,950 characters with
+REVIEW-CODE as written, so it fits with a code of up to 61 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,993; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,951; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
 text, 3,991 characters, is this file as it was at `7fd2fd0`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1362,25 +1364,25 @@ to check)
 > photographs by date, as a Timeline, as Eras, on a Map and by Places;
 > the review account has three of its own, from Wikimedia Commons too.
 >
-> Safety (Guideline 1.2). How objectionable content is filtered: by
-> admission first. Nobody can post, comment or message without being let
-> in: by a member's invitation (each member has only a few, and an
-> invitation is tied to the member who sent it) or by an application a
-> person approves. After that, by people: every report goes to a human
-> queue and is acted on within 24 hours; admins remove content and warn
-> or suspend members, and any member can block another. A reported
-> photograph leaves the reporter's feed, Explore and grids at once, for
-> good. There is no automatic content filter. Members accept the Terms
-> of Use (no tolerance for objectionable content or abuse) when they
-> apply or accept an invitation. Every photograph and profile has a "…"
-> menu with Report; to report a comment, press and hold it. A message
-> thread's "…" menu shows the other member's profile and lets you report
-> or block them. A profile's "…" menu also has Block member, which hides
-> each member's content from the other; Settings → Blocked members
-> unblocks. A block also tells the admins: it files a report about the
-> blocked member in their queue. Support: Profile → Settings → Support,
-> and https://vintagesocial.app/support.html. Anyone, member or not, can
-> ask for a removal at https://vintagesocial.app/takedown, and a person
+> Safety (Guideline 1.2). Filtering: only people let in can post,
+> comment or message, by a member's invitation (each one tied to the
+> member who sent it) or by an application a person approves; members
+> accept the Terms of Use (no tolerance for objectionable content or
+> abuse) when they apply or accept an invitation. VINTAGE is for people
+> aged 18 and over: the Terms say so, both ways in ask each person to
+> confirm it, and the age rating is 18+. A photograph a member reports
+> leaves that member's Home, Search and grids at once, for good. Reports
+> go to an in-app queue, where admins remove content and warn or suspend
+> members; every report is read by a person and acted on within 24
+> hours. Every photograph and profile has a "…" menu with Report; to
+> report a comment, press and hold it. A message thread's "…" menu shows
+> the other member's profile and lets you report or block them. A
+> profile's "…" menu also has Block member, which hides each member's
+> content from the other and files a report about the blocked member in
+> the admins' queue; Settings → Blocked members unblocks. Support:
+> Profile → Settings → Support, and
+> https://vintagesocial.app/support.html. Anyone, member or not, can ask
+> for a removal at https://vintagesocial.app/takedown, and a person
 > reads it.
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete
@@ -1406,7 +1408,7 @@ to check)
 > them, such as Continue on a card or Tell me when I’m in; optional). The
 > add-to-Photos prompt appears only on Save Image or Save Video for a
 > photograph you posted (paper plane → Share outside VINTAGE → Share the
-> print).
+> print or film).
 > Location is never used in the background or kept; only the chosen
 > place is saved with the post (hence Precise Location on the label).
 > No purchases, subscriptions, advertising or tracking. iPhone
@@ -1696,7 +1698,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     third's invitations to 1 in Admin → Members: it is not under Out of
     invitations, which leaves out anyone whose invitations an admin took
     down. Set them to 0, then to 1 again: now it is, "1 of 1 taken up".
-    Give 5 more: its Activity says "The admins have given you 5 more
+    Give 50 more: its Activity says "The admins have given you 50 more
     invitations." Then delete the throwaway accounts (as in step 20).
 44. An account let in before the Privacy Policy's date finds the
     PRIVACY POLICY card on Home again, "What is new.", now about circles,

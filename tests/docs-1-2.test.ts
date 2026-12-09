@@ -174,6 +174,12 @@ describe("the review notes for 1.2", () => {
     expect(notes).toContain("they are not people, they cannot sign in, only accounts that follow them see them,");
     expect(notes).toContain("Anyone, member or not, can ask for a removal at https://vintagesocial.app/takedown, and a person reads it.");
     expect(notes).toContain("On this day reminders if turned on in Settings, worked out on the phone");
+    // Build 64's fixes, carried in: how content is filtered, Search, the print or film, 18 and over, and no "only a few".
+    expect(notes).toContain("Home, Search and grids");
+    expect(notes).not.toContain("Explore");
+    expect(notes).toContain("Share the print or film");
+    expect(notes).toContain("VINTAGE is for people aged 18 and over: the Terms say so, both ways in ask each person to confirm it, and the age rating is 18+.");
+    expect(notes).not.toContain("only a few");
     // The three sentences taken out to make room.
     expect(notes).not.toContain('"Memory Room", beside "Recent" at the top');
     expect(notes).not.toContain("LIBRARY opens the system picker");
@@ -344,10 +350,13 @@ describe("the launch guide for 1.2", () => {
     expect(item6).toContain("if it does not, skip 0045, stop and ask Claude, and that day make the change that \"The text live since item 5\" (the end of Rollbacks) gives for a skipped 0045.");
   });
 
-  it("keeps the review account's 5 invitations as its own allowance, and the install address for when 1.1 is live", () => {
+  it("keeps the review account's 5 invitations as its own allowance (50 once 1.3's script 20 has run), and the install address for when 1.1 is live", () => {
     expect(read("supabase/production/10_reviewer_account.sql")).toMatch(/invite_quota = 5\b/);
     const step10 = flat(between(guide(), "### Step 10", "\n---\n"));
-    expect(step10).toContain("spends one of the review account's 5 invitations");
+    expect(step10).toContain(
+      "spends one of the review account's invitations (5 from `10_reviewer_account.sql`, 50 once release 1.3's `20_invitation_allowance.sql` has run)",
+    );
+    expect(step10).toContain("(`default_invite_quota`, 10 on production until release 1.3's script 20 makes it 50)");
     expect(step10).toContain("Check it has at least 2 left before submitting 1.2 (`15_house_reach_check.sql` row 16).");
     const asc = JSON.parse(read("eas.json")).submit.production.ios.ascAppId as string;
     expect(step10).toContain(`Once 1.1 is live on the App Store, and not before`);

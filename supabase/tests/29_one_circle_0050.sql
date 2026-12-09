@@ -3,8 +3,8 @@
 --
 -- Founding as a setting: written only if missing, read by the welcome
 -- each of the four ways in says, and nobody's to call. Then two of production's
--- scripts, 20 (the invitations a new member is given) and 22 (founding
--- closed on the day circle two opens). Then circles: nobody but an admin
+-- scripts, 20 (fifty invitations for every member, with its undo) and 22
+-- (founding closed on the day circle two opens). Then circles: nobody but an admin
 -- reads or writes them; an admin adds, renames, resizes and marks, and
 -- only members are marked. Then the admins' Launch screen (admin_launch)
 -- over a club made here, with every member who was here before listed in
@@ -243,16 +243,105 @@ insert into tests.results (name, expected, actual) values
 -- ---------------------------------------------------------------------------
 -- 2. 20_invitation_allowance.sql
 -- ---------------------------------------------------------------------------
+-- Production's 10 before it. Besides every member already here: Wdr, whose
+-- invitations an admin took down from 2 to 0 (house rule II); Bak, taken
+-- down from 3 to 1 and later given 4 (his latest change is a raise); Big,
+-- given 60; Sus, suspended with 5; and Hs, a house account with 1. (Here
+-- in one transaction both of Bak's notes would carry the same time: the
+-- first is put a minute back, as two separate changes would be.)
+\set wdr '0a500000-0000-4000-8000-000000000020'
+\set bak '0a500000-0000-4000-8000-000000000021'
+\set big '0a500000-0000-4000-8000-000000000022'
+\set sus '0a500000-0000-4000-8000-000000000023'
+\set hs  '0a500000-0000-4000-8000-000000000024'
 update public.app_settings set value = to_jsonb(10) where key = 'default_invite_quota';
-create temp table g50_quotas as select id, invite_quota from public.profiles;
+insert into auth.users (id, email, raw_user_meta_data)
+select ('0a500000-0000-4000-8000-0000000000' || s)::uuid, 'g50.' || n || '@circle50.test', jsonb_build_object('username', 'g50.' || n)
+  from (values ('20', 'wdr'), ('21', 'bak'), ('22', 'big'), ('23', 'sus'), ('24', 'hs')) v(s, n);
+update public.profiles set status = 'approved', invite_quota = 2, approved_at = now() - interval '60 days' where id = :'wdr';
+update public.profiles set status = 'approved', invite_quota = 3, approved_at = now() - interval '60 days' where id = :'bak';
+update public.profiles set status = 'approved', invite_quota = 60, approved_at = now() - interval '60 days' where id = :'big';
+update public.profiles set status = 'suspended', invite_quota = 5, approved_at = now() - interval '60 days' where id = :'sus';
+update public.profiles set status = 'approved', invite_quota = 1, approved_at = now() - interval '60 days', is_house = true where id = :'hs';
+create temp table g50_set (n serial, said text);
+insert into g50_set (said) select tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, 0)', :'wdr'));
+insert into g50_set (said) select tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, 1)', :'bak'));
+update public.moderation_actions set created_at = now() - interval '1 minute'
+ where target_profile_id = :'bak' and note = 'Invitations set to 1 (was 3).';
+insert into g50_set (said) select tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, 4)', :'bak'));
+insert into tests.results (name, expected, actual) values
+  ('20''s members: an admin takes Wdr down to 0, Bak down to 1 and then up to 4', 'OK:0,OK:1,OK:4',
+   (select string_agg(said, ',' order by n) from g50_set));
+
+-- Everyone as they were, and whether an admin's latest change to their
+-- allowance took it down, read here from the note's two numbers.
+create temp table g50_quotas as
+select p.id, p.invite_quota, p.status, p.is_house,
+       coalesce((select substring(ma.note from '^Invitations set to ([0-9]+) ')::integer
+                        < substring(ma.note from '\(was ([0-9]+)\)\.$')::integer
+                   from public.moderation_actions ma
+                  where ma.target_profile_id = p.id and ma.note like 'Invitations set to %'
+                  order by ma.created_at desc limit 1), false) as withdrawn
+  from public.profiles p;
+create temp table g50_notes as select count(*) as n from public.activity;
 \o /dev/null
 \ir ../production/20_invitation_allowance.sql
 \ir ../production/20_invitation_allowance.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('20_invitation_allowance.sql, run twice: a new member is given 5, and nobody''s allowance changes', '5,5,0',
+  ('20_invitation_allowance.sql, run twice: 50 for each new member, every approved member raised to 50 but one whose invitations an admin took down; nobody lowered; the old allowances kept for the undo',
+   '50,50,' || (select count(*)::text from g50_quotas q
+                 where q.status = 'approved' and not q.is_house and q.invite_quota < 50 and not q.withdrawn) || ',0,0,0,true',
    (select value::text from public.app_settings where key = 'default_invite_quota') || ',' || public.default_invite_quota()::text || ',' ||
-   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id where p.invite_quota <> q.invite_quota));
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id where q.invite_quota < 50 and p.invite_quota = 50) || ',' ||
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id where p.invite_quota < q.invite_quota) || ',' ||
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id
+     where (q.withdrawn or q.status <> 'approved' or q.is_house) and p.invite_quota <> q.invite_quota) || ',' ||
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id
+     where p.status = 'approved' and not p.is_house and p.invite_quota < 50 and not q.withdrawn) || ',' ||
+   ((select value from public.app_settings where key = 'invite_quota_before_50') =
+    (select jsonb_object_agg(q.id::text, q.invite_quota) from g50_quotas q join public.profiles p on p.id = q.id
+      where p.invite_quota <> q.invite_quota))::text),
+  ('and each of 20''s members: Wdr left at 0, Bak raised, Big kept at 60, Sus and the house account as they were, nobody told',
+   '0,50,60,5,1,0',
+   (select string_agg(p.invite_quota::text, ',' order by array_position(array[:'wdr', :'bak', :'big', :'sus', :'hs']::uuid[], p.id))
+      from public.profiles p where p.id in (:'wdr', :'bak', :'big', :'sus', :'hs')) || ',' ||
+   ((select count(*) from public.activity) - (select n from g50_notes))::text);
+
+-- Sus is reinstated, and 20 run a third time raises her too: the record
+-- gains her 5 and keeps everyone else's as the first run wrote them.
+create temp table g50_kept as select value from public.app_settings where key = 'invite_quota_before_50';
+update public.profiles set status = 'approved' where id = :'sus';
+\o /dev/null
+\ir ../production/20_invitation_allowance.sql
+\o
+insert into tests.results (name, expected, actual) values
+  ('20 run again after a member is reinstated: she is raised, and the record adds her and keeps the rest', '50,true',
+   (select invite_quota::text from public.profiles where id = :'sus') || ',' ||
+   ((select value from public.app_settings where key = 'invite_quota_before_50') =
+    (select value || jsonb_build_object(:'sus'::text, 5) from g50_kept))::text);
+
+-- Its undo, run as its header writes it: everyone raised goes back to what
+-- they had, the default to 10, and the record goes. Then 20 again, so the
+-- rest of this file reads 50 as production will.
+update public.profiles p set invite_quota = (b.value ->> p.id::text)::integer
+  from public.app_settings b where b.key = 'invite_quota_before_50' and b.value ? p.id::text;
+insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(10), now())
+on conflict (key) do update set value = excluded.value, updated_at = now();
+delete from public.app_settings where key = 'invite_quota_before_50';
+insert into tests.results (name, expected, actual) values
+  ('20''s undo, as its header writes it: every allowance as it was, the default 10, no record left', '0,10,10,false',
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id where p.invite_quota <> q.invite_quota) || ',' ||
+   (select value::text from public.app_settings where key = 'default_invite_quota') || ',' || public.default_invite_quota()::text || ',' ||
+   (exists (select 1 from public.app_settings where key = 'invite_quota_before_50'))::text);
+\o /dev/null
+\ir ../production/20_invitation_allowance.sql
+\o
+insert into tests.results (name, expected, actual) values
+  ('and 20 once more: 50', '50,0',
+   public.default_invite_quota()::text || ',' ||
+   (select count(*)::text from public.profiles p join g50_quotas q on q.id = p.id
+     where p.status = 'approved' and not p.is_house and p.invite_quota < 50 and not q.withdrawn));
 
 -- ---------------------------------------------------------------------------
 -- 3. 22_close_founding.sql
@@ -470,7 +559,7 @@ insert into tests.results (name, expected, actual) values
                      order by (c->>'id')::int)::text
       from g50_runs, jsonb_array_elements(l->'circles') c where label = 'club')),
   ('launch: out of invitations, exactly those who took up all they had, the latest to run out first (Cal''s Ivy today, Old''s two 2 days ago), with nothing else about them; how many; the step is the default',
-   '5|2|[{"used": 1, "username": "g50.cal", "invite_quota": 1}, {"used": 2, "username": "g50.old", "invite_quota": 2}]|true',
+   '50|2|[{"used": 1, "username": "g50.cal", "invite_quota": 1}, {"used": 2, "username": "g50.old", "invite_quota": 2}]|true',
    (select (l->'invitations'->>'step') || '|' || (l->'invitations'->>'out_total') || '|' ||
            (select jsonb_agg(o - 'id' - 'avatar_url' - 'full_name' order by n) from jsonb_array_elements(l->'invitations'->'out') with ordinality x(o, n))::text || '|' ||
            (select bool_and(o->>'id' = p.id::text and o ? 'full_name' and o ? 'avatar_url')::text
@@ -504,7 +593,7 @@ insert into tests.results (name, expected, actual) values
 
 -- One tap: the existing admin_set_invite_quota, quota + step.
 insert into tests.results (name, expected, actual) values
-  ('launch: given 5 more, Old leaves the list, and is told so', 'OK:7,g50.cal,The admins have given you 5 more invitations.',
+  ('launch: given 50 more, Old leaves the list, and is told so', 'OK:52,g50.cal,The admins have given you 50 more invitations.',
    tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, %s)', :'old',
                                   2 + (select (l->'invitations'->>'step')::int from g50_runs where label = 'club'))) || ',' ||
    (select string_agg(o->>'username', ',') from jsonb_array_elements(tests.g50_launch(:'admin')->'invitations'->'out') o) || ',' ||

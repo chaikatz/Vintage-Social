@@ -305,13 +305,14 @@ describe("the house accounts, as Apple is told about them", () => {
 });
 
 describe("how objectionable content is filtered, as the review notes say it", () => {
-  it("names admission and people, and says there is no automatic filter", () => {
+  it("names admission as the filter, and the people who read every report", () => {
     const notes = flat(reviewNotes());
-    expect(notes).toContain("How objectionable content is filtered: by admission first.");
-    expect(notes).toContain("There is no automatic content filter.");
-    // "an invitation is tied to the member who sent it": the database records the inviter.
+    expect(notes).toContain("Filtering: only people let in can post, comment or message");
+    expect(notes).not.toContain("There is no automatic content filter.");
+    // "each one tied to the member who sent it": the database records the inviter.
     expect(read("supabase/migrations/0016_invitations_and_places.sql")).toMatch(/invited_by\s+=\s+v_owner/);
-    expect(notes).toContain("an invitation is tied to the member who sent it");
+    expect(notes).toContain("each one tied to the member who sent it");
+    expect(notes).toContain("every report is read by a person and acted on within 24 hours");
     // Location on the label, asked for only from a tap and never kept (tests/store-permissions.test.ts holds the code to it).
     expect(notes).toContain("location while using the app (only on tapping “Use my current location” under Where, after POST; optional)");
     expect(notes).toContain("Location is never used in the background or kept");
