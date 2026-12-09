@@ -553,7 +553,7 @@ export default function Settings() {
           ["follows", "Follows", "A new follower, or a request to follow you."],
           ["tags", "Tags", "Someone put you in a photograph."],
           ["messages", "Messages", "A letter in the tray."],
-          ["posts", "New photographs", "Someone you follow posted."],
+          ["posts", "New photographs", "Someone you follow posted. At most one notice an hour."],
           ["memories", "On this day", "One of your own, from this day in another year."],
         ] as [keyof NotificationPrefs, string, string][]
       ).map(([key, label, hint]) => (

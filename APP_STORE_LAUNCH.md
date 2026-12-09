@@ -207,7 +207,7 @@ anywhere yet. Before 1.2 is submitted:
 
 **For 1.3: the door, and the admins' launch tools (written 9
 December).** Release 1.3 is app version 1.3.0, built on 1.2, with
-migrations 0050 and 0051, push function version 6, and production
+migrations 0050 to 0052, push function version 6, and production
 scripts 19 to 22. None of it is applied
 anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
 is submitted:
@@ -219,7 +219,7 @@ is submitted:
   says `1.3.0`; in step 9 the version is `1.3.0`.
 - Paste the review notes in section 4 again: the review account now has
   three photographs of its own (`19_reviewer_posts.sql`, "Release 1.3"
-  item 5), so "a photograph you posted" is one it has.
+  item 6), so "a photograph you posted" is one it has.
 - App Privacy: no change (section 3).
 - On the 1.3 build, the checks at the end of section 6 (38 to 44).
 
@@ -938,9 +938,10 @@ the dashboard.
 #### Release 1.3
 
 Only after you approve it, and only after every item of "Release 1.2"
-above: nothing of 1.3 is applied anywhere yet. 1.3 adds two migrations,
-`0050_one_circle_at_a_time.sql` and `0051_a_no_holds_and_admins_delete.sql`,
-version 6 of the `push` function, and four scripts in
+above: nothing of 1.3 is applied anywhere yet. 1.3 adds three migrations,
+`0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`
+and `0052_one_notice_of_new_photographs_an_hour.sql`, version 6 of the
+`push` function, and four scripts in
 `supabase/production/`, 19 to 22. Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
 back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
@@ -962,11 +963,14 @@ put the 1.3 text live too early.
    `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
    which uploads both files with the JWT check off, as for version 5.
    **Edge Functions** → `push` must show version 6, JWT verification
-   off. It answers everything version 5 does, and one new door, `purge`,
+   off. It answers everything version 5 does, and two new doors: `purge`,
    which removes the files of an account an admin deletes and then has
-   the database delete the account; before 0051 it finds no deletion and
-   removes nothing. Then comment on one of your photographs from a second
-   account: the notice must arrive.
+   the database delete the account (before 0051 it finds no deletion and
+   removes nothing), and `post_digest`, which sends the combined notices
+   of new photographs (before 0052 there are none). Until 0052 it tells
+   every follower of every photograph at once, as version 5 does. Then
+   comment on one of your photographs from a second account: the notice
+   must arrive.
 3. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
    unchanged: `select public.founding_member_limit();` as the owner reads
    10000. Nothing calls 0050 before the 1.3 app reaches an admin; until
@@ -980,7 +984,18 @@ put the 1.3 text live too early.
    migration 0051. Its job asks for a deletion not finished every ten
    minutes: `select jobname, schedule from cron.job where jobname = 'vintage-deletion-retry';`
    reads one row.
-5. **`supabase/production/19_reviewer_posts.sql`.** First open the three
+5. **`0052_one_notice_of_new_photographs_an_hour.sql`**, in the SQL
+   Editor, after item 2. From now on a member is told of the first new
+   photograph at once, as before, and of the rest at most once an hour,
+   in one notice ("mara posted 4 photographs."), on every build: the
+   notices are the server's. Its job asks the push function every ten
+   minutes, only when someone is due:
+   `select jobname, schedule from cron.job where jobname = 'vintage-post-digest';`
+   reads one row. To see it: from a second account you follow, post two
+   photographs a minute apart. The first notice arrives at once; the
+   second, "<their username> posted a photograph.", an hour after the
+   first, or up to ten minutes later (the job looks every ten minutes).
+6. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
    copied from house photographs already on production, each with its
@@ -990,24 +1005,24 @@ put the 1.3 text live too early.
    three photographs, on its Map and under Places too, and one of them
    shares as a print (paper plane → Share outside VINTAGE). Members see
    them as any member's photographs.
-6. **`supabase/production/20_invitation_allowance.sql`.** Every member is
+7. **`supabase/production/20_invitation_allowance.sql`.** Every member is
    given 50 invitations: new members from now on, and every approved
    member who is not a house account and has fewer is raised to 50. Read
    its second table: members an admin took down (house rule II) are left
    as they are; decide each in Admin → Members. Nobody is told; the 1.3
    app shows members no number.
-7. **`supabase/production/21_release_1_3_verify.sql`**: 21 rows, every
+8. **`supabase/production/21_release_1_3_verify.sql`**: 24 rows, every
    `ok` true. It reads and changes nothing.
-8. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
+9. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
    circle, "Circle one", with how many people it holds. Mark members by
    username as they join. Keep the names of people who are not yet
    members on your own laptop, never on the server: Launch marks members
    only, and keeps nothing of a name it did not find.
-9. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
-   then add "Circle two" in Launch. It closes founding at the last member
-   number given: everyone told they are a founding member stays one, and
-   everyone let in after is told "member no.". It is run on that later
-   day, in its place in this order, never with the others.
+10. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
+    then add "Circle two" in Launch. It closes founding at the last member
+    number given: everyone told they are a founding member stays one, and
+    everyone let in after is told "member no.". It is run on that later
+    day, in its place in this order, never with the others.
 
 **Rollbacks.** Each file's header has its way back, and the lines below
 say the same; if one ever differs from its header, the header is right.
@@ -1018,12 +1033,14 @@ say the same; if one ever differs from its header, the header is right.
      afterwards would wait. Finish any deletion still waiting by hand
      (`select profile_id from public.account_deletions where done_at is null;`,
      then step 10's steps for each, then set its `done_at`).
-  2. On your Mac, in the project folder: `git worktree add ../push-v5 7fd2fd0`
-  3. From `../push-v5`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+  2. Run 0052's way back (below) too: version 5 answers `post_digest`
+     with "Unknown kind", so a notice owed would never come.
+  3. On your Mac, in the project folder: `git worktree add ../push-v5 7fd2fd0`
+  4. From `../push-v5`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
 - **0050:** its header's SQL. It drops `admin_launch` and the three
   circle functions, then `circle_members` and `circles` (the marks go
   with them), puts `founding_member_limit()` back to a fixed 10000 and
-  deletes its setting. If founding was closed (item 9), this opens it
+  deletes its setting. If founding was closed (item 10), this opens it
   again. 1.3's Launch then says it needs migration 0050.
 - **0051:** once `select count(*) from public.account_deletions where done_at is null;`
   reads 0, paste `supabase/tests/0051_rollback.sql` whole into the SQL
@@ -1032,6 +1049,10 @@ say the same; if one ever differs from its header, the header is right.
   deletions done goes with it), and puts the three ways in back as 0044
   and 0039 made them: a rejected account can take up an invitation
   again. 1.3's Delete then says it needs migration 0051.
+- **0052:** its header's four lines. They stop the job, drop
+  `post_notice_claim`, `post_notice_digest` and `private.post_notices`:
+  push version 6 then tells every follower of every photograph at once
+  again, as version 5 did, and the notices owed are dropped.
 - **19:** its header's delete of the three photographs.
 - **20:** its header's undo: everyone raised goes back to what they had,
   and the default to 10.
@@ -1050,6 +1071,11 @@ it untrue is followed the same day by the change below: edit
 - **Push version 6 or 0051:** take out the Privacy Policy's paragraph
   that starts "If the admins delete an account". Accounts are deleted
   by hand meanwhile (step 10).
+- **Push version 6 or 0052:** take out of the Privacy Policy's "Device
+  token." paragraph everything from "From version 1.3, notices of new
+  photographs come at most once an hour" to its end. The 1.3 Settings
+  line ("At most one notice an hour.") stays in the build, so treat this
+  way back as short-lived.
 - **19:** nothing in the policy changes ("and of the account Apple’s
   reviewers use" then loads nothing). In the review notes (and in App
   Store Connect, if 1.3 is still to be reviewed), take out "; the review

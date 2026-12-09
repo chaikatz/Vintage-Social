@@ -536,6 +536,13 @@ export type Database = {
       admin_delete_account: { Args: { p_profile_id: string; p_reason: string }; Returns: undefined };
       /** 0051: the push function's alone (the service role): the account deleted once its files are gone. */
       finish_account_deletion: { Args: { p_profile_id: string }; Returns: string };
+      /** 0052: the push function's alone (the service role): of a photograph's followers, those to tell now. */
+      post_notice_claim: { Args: { p_post: string; p_followers: string[] }; Returns: string[] };
+      /** 0052: the push function's alone (the service role): the combined notices of new photographs now due. */
+      post_notice_digest: {
+        Args: { p_limit: number };
+        Returns: { follower_id: string; names: string[]; authors: number; photographs: number; films: number }[];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

@@ -941,7 +941,7 @@ the account's files from `media`, `thumbnails` and `avatars` with the
 Storage API and has the database delete the account as Delete my account
 does (`finish_account_deletion`, the service role's alone); a deletion not
 finished is asked for again every ten minutes (`vintage-deletion-retry`).
-Version 6's eight doors are listed in `supabase/functions/push/index.ts`.
+Version 6's nine doors are listed in `supabase/functions/push/index.ts`.
 
 From 1.2 anyone, member or not, can ask for something to be removed at
 `/takedown` on the website (intimate images, copyright, other; 0046). Each
@@ -1055,8 +1055,12 @@ these need accounts or values that are intentionally not in this repo:
 - **Edge function `supabase/functions/push`** — deployed to both projects. Sends
   likes (at most one per member per half hour), comments (with the words), follows and requests,
   tags, messages, welcome notes, "someone you follow posted", and one "N years ago today" a day,
-  each honouring the member's toggles in Settings → Notifications. Dead tokens are retired
-  automatically. The hook it is called through is the `push_hook` row in `app_settings`
+  each honouring the member's toggles in Settings → Notifications. From 0052 and version 6, new
+  photographs come at most one notice an hour: the first at once, as before; the rest combined
+  into one notice once the hour is up ("mara posted 4 photographs.", "mara and ben posted 3
+  photographs and a short film."), named by username and never a count of people
+  (`postDigestBody`, `logic.ts`). One member's notice opens their page; more than one, Home.
+  Dead tokens are retired automatically. The hook it is called through is the `push_hook` row in `app_settings`
   (`{"url": ".../functions/v1/push", "secret": "<push secret>"}`; a `"key"` left from before 0043
   is no longer read), set per project and never committed. The secret is made by the database (0040: a trigger gives the hook
   one whenever it is written without one, keeping the one it had), and a restrictive read policy
@@ -1066,6 +1070,14 @@ these need accounts or values that are intentionally not in this repo:
   the legacy keys that stop working at the end of 2026) reads it from `app_settings` with the
   project's secret key (`SUPABASE_SECRET_KEYS`) and refuses any call without it
   (APP_STORE_LAUNCH.md, step 4, item 5).
+- **Migration `0052_one_notice_of_new_photographs_an_hour.sql`** (release 1.3; not applied
+  anywhere yet, APP_STORE_LAUNCH.md step 4, "Release 1.3"). `private.post_notices` keeps, for each
+  member told of a photograph, when they were last told, up to when, and since when one is owed;
+  nothing else, and it goes with the account. `post_notice_claim` (who of a photograph's followers
+  to tell now) and `post_notice_digest` (the combined notices now due) are the service role's
+  alone; the push function calls them. The job `vintage-post-digest` asks the push function every
+  ten minutes, only when someone is due. Activity is unchanged: a new photograph files no Activity
+  row. Proven by `supabase/tests/32_post_notices_0052.sql`; its way back is in its header.
 - **iOS delivery needs an APNs key in EAS**: run `npx eas-cli credentials --platform ios` on the Mac,
   choose the production build profile → *Push Notifications* → set up a key. Without it tokens are
   filed but Apple delivers nothing. `expo-notifications` is native, so this is a full EAS build.

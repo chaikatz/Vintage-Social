@@ -131,11 +131,13 @@ describe("the launch guide for 1.3", () => {
     expect(text.match(/Never run anything against/g)).toHaveLength(1);
   });
 
-  it("runs 1.3 in its order: the website, 0050, then 19, 20, 21 and, on a later day, 22", () => {
+  it("runs 1.3 in its order: the website, 0050 to 0052, then 19, 20, 21 and, on a later day, 22", () => {
     const text = flat(release());
     const order = [
       "**The website, with the 1.3 Privacy Policy and Terms.** Production only.",
       "**`0050_one_circle_at_a_time.sql`**",
+      "**`0051_a_no_holds_and_admins_delete.sql`**",
+      "**`0052_one_notice_of_new_photographs_an_hour.sql`**",
       "`supabase/production/19_reviewer_posts.sql`",
       "`supabase/production/20_invitation_allowance.sql`",
       "`supabase/production/21_release_1_3_verify.sql`",
@@ -144,7 +146,7 @@ describe("the launch guide for 1.3", () => {
     const at = order.map((words) => text.indexOf(words));
     for (const [i, n] of at.entries()) expect(n, order[i]).toBeGreaterThanOrEqual(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(text).toContain("21 rows, every `ok` true");
+    expect(text).toContain("24 rows, every `ok` true");
     expect(text).toContain("**The day circle two opens:**");
     expect(text).toContain("Founding is unchanged: `select public.founding_member_limit();` as the owner reads 10000.");
     expect(text).toContain("never from the 1.3 branch, which would put the 1.3 text live too early");

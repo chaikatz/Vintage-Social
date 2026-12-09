@@ -1,10 +1,11 @@
 // VINTAGE · push
 //
-// One function, eight doors:
+// One function, nine doors:
 //   { kind: "activity", id }  a new Activity row — like, comment, follow,
 //                             follow request, tag, message, admin note
 //   { kind: "post", id }      a new photograph — tell the people who follow
-//                             its author
+//                             its author: from 0052, those told nothing in
+//                             the last hour at once, the rest later
 //   { kind: "report", id }    a report filed — tell the admins (0032)
 //   { kind: "memories" }      once a day: one of a member's own photographs
 //                             from this day in another year
@@ -21,13 +22,25 @@
 //                             its files from media, thumbnails and
 //                             avatars, then have the database delete the
 //                             account (finish_account_deletion)
+//   { kind: "post_digest" }   0052's job, every ten minutes while someone
+//                             is due: one notice each of the photographs
+//                             posted since their last ("mara posted 4
+//                             photographs.")
 //
-// Version 6 (release 1.3): the purge door. The way back is version 5, the
+// Version 6 (release 1.3): the purge door, and at most one notice of new
+// photographs an hour (0052). The first photograph is told at once, as
+// before; a follower post_notice_claim says was told in the last hour is
+// owed one notice instead, which the post_digest door sends once the
+// hour is up. Without 0052 (the claim missing), every follower is told
+// at once, as version 5 told them. The way back is version 5, the
 // repository's push function at 7fd2fd0, deployed the same way
 // (--no-verify-jwt), and only after 0051's job (vintage-deletion-retry)
 // is unscheduled: version 5 answers "Unknown kind" to a purge, so an
 // account the admins delete stays suspended, its files in place, until it
-// is deleted by hand (APP_STORE_LAUNCH.md step 10).
+// is deleted by hand (APP_STORE_LAUNCH.md step 10). And only after 0052's
+// way back (its header's lines, which stop vintage-post-digest): version
+// 5 answers "Unknown kind" to post_digest too, so a notice owed would
+// never come.
 //
 // Version 5 (release 1.2). The way back is version 4, the repository's
 // push function at 08077c1, deployed the same way (--no-verify-jwt), and
@@ -90,11 +103,15 @@ import {
   invitationNote,
   memoryDays,
   pickMemories,
+  postDigestBody,
+  postDigestData,
   PURGE_BUCKETS,
   purgeBatches,
   PUSH_SECRET_HEADER,
+  rpcMissing,
   sendToExpo,
   withDeadline,
+  type DigestRow,
   type HeldRow,
   type KeptTicket,
   type MemoryPost,
@@ -115,7 +132,7 @@ const TICKETS_PER_WRITE = 500;
 /** How long one database request may take before it is given up on. */
 const DB_TIMEOUT_MS = 10_000;
 
-type Kind = "activity" | "post" | "report" | "memories" | "hold" | "release" | "unhold" | "purge";
+type Kind = "activity" | "post" | "report" | "memories" | "hold" | "release" | "unhold" | "purge" | "post_digest";
 
 interface Prefs {
   likes: boolean;
@@ -201,6 +218,8 @@ Deno.serve(async (req) => {
         return json(await handleUnhold(String(payload.id ?? "")));
       case "purge":
         return json(await handlePurge(String(payload.id ?? "")));
+      case "post_digest":
+        return json(await handleDigest());
       default:
         return new Response("Unknown kind", { status: 400 });
     }
@@ -394,7 +413,11 @@ async function handlePost(id: string): Promise<unknown> {
   // page is the next thousand after the last follower told, in follower
   // order (keyset, follows_followers_by_id_idx): pages neither overlap
   // nor skip, and none re-reads the ones before it, as an offset did.
-  const total = { sent: 0, failed: 0, followers: 0 };
+  // Of each page, only those told nothing in the last hour are told now
+  // (0052); the rest are owed one notice of everything since, which the
+  // post_digest door sends once their hour is up.
+  const total = { sent: 0, failed: 0, followers: 0, owed: 0 };
+  const claim = { warned: false };
   const { complete } = await eachPageByKey<string>(
     async (after, size) => {
       let query = admin
@@ -412,8 +435,13 @@ async function handlePost(id: string): Promise<unknown> {
       const prefs = await prefsFor(ids);
       const wanted = ids.filter((uid) => (prefs.get(uid) ?? DEFAULT_PREFS).posts);
       const tokens = await tokensFor(wanted);
+      // Only a follower with a device to tell is asked about: 0052 keeps a
+      // row for each one it is asked about, and none for anyone else.
+      const reachable = wanted.filter((uid) => (tokens.get(uid) ?? []).length > 0);
+      const tellNow = await tellNowOf(post.id, reachable, claim);
+      total.owed += reachable.length - tellNow.length;
       const messages: Message[] = [];
-      for (const uid of wanted) {
+      for (const uid of tellNow) {
         for (const to of tokens.get(uid) ?? []) {
           messages.push({ to, body, data: { kind: "post", postId: post.id }, sound: null });
         }
@@ -428,7 +456,73 @@ async function handlePost(id: string): Promise<unknown> {
     console.warn(`post ${post.id}: told the first ${MAX_FOLLOWERS_TOLD} followers and stopped`);
   }
   if (total.followers === 0) return { sent: 0, reason: "no followers" };
-  return { sent: total.sent, failed: total.failed };
+  return { sent: total.sent, failed: total.failed, owed: total.owed };
+}
+
+/**
+ * Of the followers about to be told of a new photograph, the ones to tell
+ * now (post_notice_claim, 0052): the rest were told in the last hour, and
+ * are owed one notice of everything since. Without 0052 (no such
+ * function), or when the claim fails, everyone is told at once, as
+ * version 5 told them; a failure other than a missing function is said
+ * once a photograph.
+ */
+async function tellNowOf(postId: string, followers: string[], claim: { warned: boolean }): Promise<string[]> {
+  if (followers.length === 0) return [];
+  const { data, error } = await admin.rpc("post_notice_claim", { p_post: postId, p_followers: followers });
+  if (error) {
+    if (!rpcMissing(error) && !claim.warned) {
+      claim.warned = true;
+      console.warn(`post ${postId}: who was told in the last hour could not be asked, so every follower is told at once`);
+    }
+    return followers;
+  }
+  const now = new Set((data ?? []) as string[]);
+  return followers.filter((uid) => now.has(uid));
+}
+
+/** Members owed a combined notice, taken a round at a time. */
+const DIGEST_A_ROUND = 500;
+/** The most rounds one call takes: ten thousand members, far above what falls due in ten minutes. */
+const DIGEST_ROUNDS = 20;
+
+/**
+ * 0052's job (vintage-post-digest), every ten minutes while someone is
+ * due: each member owed a notice of new photographs whose last was an
+ * hour ago or more is sent one, of everything the members they follow
+ * posted since ("mara posted 4 photographs."). post_notice_digest marks
+ * them told as it hands them over, and skips any another call has taken,
+ * so a second call sends nothing twice. A member who turned "New
+ * photographs" off is told nothing.
+ */
+async function handleDigest(): Promise<unknown> {
+  const total = { due: 0, sent: 0, failed: 0 };
+  for (let round = 0; round < DIGEST_ROUNDS; round += 1) {
+    const { data, error } = await admin.rpc("post_notice_digest", { p_limit: DIGEST_A_ROUND });
+    if (error) {
+      if (rpcMissing(error)) return { ...total, reason: "no 0052" };
+      console.error(`post_digest: the notices due could not be read, after ${total.due} members were taken`);
+      return { ...total, reason: "read failed" };
+    }
+    const rows = (data ?? []) as DigestRow[];
+    total.due += rows.length;
+    if (rows.length > 0) {
+      const prefs = await prefsFor(rows.map((r) => r.follower_id));
+      const wanted = rows.filter((r) => (prefs.get(r.follower_id) ?? DEFAULT_PREFS).posts);
+      const tokens = await tokensFor(wanted.map((r) => r.follower_id));
+      const messages: Message[] = [];
+      for (const row of wanted) {
+        const body = postDigestBody(row);
+        const opens = postDigestData(row);
+        for (const to of tokens.get(row.follower_id) ?? []) messages.push({ to, body, data: opens, sound: null });
+      }
+      const result = await send(messages);
+      total.sent += result.sent;
+      total.failed += result.failed;
+    }
+    if (rows.length < DIGEST_A_ROUND) break;
+  }
+  return total;
 }
 
 /**

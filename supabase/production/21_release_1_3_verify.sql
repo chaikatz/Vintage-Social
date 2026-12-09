@@ -1,17 +1,21 @@
 -- VINTAGE · production · verify release 1.3 (0050: one circle at a time;
--- 0051: a no holds, and admins delete an account; the review account's
--- photographs; the invitations a new member is given)
+-- 0051: a no holds, and admins delete an account; 0052: one notice of new
+-- photographs an hour; the review account's photographs; the invitations
+-- a new member is given)
 --
 -- Run after applying 0050_one_circle_at_a_time.sql,
--- 0051_a_no_holds_and_admins_delete.sql, 19_reviewer_posts.sql and
--- 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release 1.3",
--- item 7). Paste the whole file into the SQL editor and run it once.
--- Read-only: the two blocks at the start count the marked members who
+-- 0051_a_no_holds_and_admins_delete.sql,
+-- 0052_one_notice_of_new_photographs_an_hour.sql, 19_reviewer_posts.sql
+-- and 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
+-- 1.3", item 8). Paste the whole file into the SQL editor and run it once.
+-- Read-only: the three blocks at the start count the marked members who
 -- were never let in, and the account deletions waiting over an hour with
--- the job that asks for them again, and keep the answers in settings of
--- this session (the tables are 0050's and 0051's, so each is read only
--- once it is there), and the one SELECT at the end reads the catalogues,
--- the settings, the posts and those answers. Nothing is written. The same script runs on the
+-- the job that asks for them again, and read the job that sends the
+-- combined notices, and keep the answers in settings of this session (the
+-- tables are 0050's and 0051's, and the jobs pg_cron's, so each is read
+-- only once it is there), and the one SELECT at the end reads the
+-- catalogues, the settings, the posts and those answers. Nothing is
+-- written. The same script runs on the
 -- policy harness at the end of npm run test:rls, in both of its
 -- databases, and once more there with a stand-in review account before
 -- and after 19, so its expectations are tested too.
@@ -78,6 +82,25 @@ exception when others then
 end
 $deletions$;
 
+-- The job that asks the push function for the combined notices of new
+-- photographs (0052; pg_cron's table), read only once it is there. Kept in
+-- vintage.verify_1_3_digest_job. It never stops the script.
+do $digest$
+declare
+  v_job text;
+begin
+  if to_regclass('cron.job') is null then
+    v_job := 'no pg_cron';
+  else
+    execute 'select coalesce((select j.jobname || ''|'' || j.schedule from cron.job j where j.jobname = ''vintage-post-digest''), ''missing'')'
+      into v_job;
+  end if;
+  perform set_config('vintage.verify_1_3_digest_job', v_job, false);
+exception when others then
+  perform set_config('vintage.verify_1_3_digest_job', 'could not read: ' || sqlerrm, false);
+end
+$digest$;
+
 with checks as (
   -- 0050: founding, a setting.
   select 1 as n, '0050: founding_member_limit() reads its setting, runs as its caller, stable, and is nobody''s to call' as what,
@@ -134,7 +157,7 @@ with checks as (
                      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public'
                       and p.proname in ('founding_member_limit', 'admin_launch', 'admin_set_circle', 'admin_mark_circle', 'admin_unmark_circle',
-                                        'admin_delete_account', 'finish_account_deletion')
+                                        'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest')
                       and has_function_privilege('anon', p.oid, 'execute')), '<none>'),
          '<none>'
   union all
@@ -219,5 +242,25 @@ with checks as (
   union all
   select 21, '0051: the deletion retry job',
          coalesce(current_setting('vintage.verify_1_3_deletion_job', true), 'not read'), 'vintage-deletion-retry|*/10 * * * *'
+  union all
+  -- 0052: one notice of new photographs an hour.
+  select 22, '0052: post_notice_claim and post_notice_digest run as their owner with an empty search path, for the service role alone',
+         count(*)::text, '2'
+  from pg_proc p
+  where p.oid in (to_regprocedure('public.post_notice_claim(uuid,uuid[])'), to_regprocedure('public.post_notice_digest(integer)'))
+    and p.prosecdef and p.proconfig @> array['search_path=""']
+    and has_function_privilege('service_role', p.oid, 'execute')
+    and not has_function_privilege('authenticated', p.oid, 'execute')
+    and not has_function_privilege('anon', p.oid, 'execute')
+  union all
+  select 23, '0052: post_notices is in private, out of the API: row-level security on, nothing for members or visitors',
+         coalesce((select (c.relrowsecurity
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))::text
+                     from pg_class c where c.oid = to_regclass('private.post_notices')), 'missing'),
+         'true'
+  union all
+  select 24, '0052: the digest job',
+         coalesce(current_setting('vintage.verify_1_3_digest_job', true), 'not read'), 'vintage-post-digest|*/10 * * * *'
 )
 select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;

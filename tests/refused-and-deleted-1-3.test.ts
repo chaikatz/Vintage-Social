@@ -392,7 +392,7 @@ describe("its way back, supabase/tests/0051_rollback.sql", () => {
 describe("the harness and the owner's check", () => {
   it("runs 31 after 30, which applies 0051, its way back twice, and 0051 again", () => {
     const runner = read("supabase/tests/run.mjs");
-    expect(runner).toContain('for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"]) {');
+    expect(runner).toContain('"29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"');
     const test = read("supabase/tests/31_refused_and_deleted_0051.sql");
     expect(test.match(/\\ir \.\.\/migrations\/0051_a_no_holds_and_admins_delete\.sql/g)).toHaveLength(3);
     expect(test.match(/\\ir 0051_rollback\.sql/g)).toHaveLength(2);
@@ -432,7 +432,7 @@ describe("the harness and the owner's check", () => {
     expect(rows.get(19)).toBe("0051: account_deletions: row-level security on, no policies, nothing for members or visitors");
     expect(rows.get(20)).toBe("0051: no account deletion has waited more than an hour (push version 6 finishes each)");
     expect(rows.get(21)).toBe("0051: the deletion retry job");
-    expect(flat(sqlCode(text))).toContain("'admin_unmark_circle', 'admin_delete_account', 'finish_account_deletion')");
+    expect(flat(sqlCode(text))).toContain("'admin_unmark_circle', 'admin_delete_account', 'finish_account_deletion',");
     expect(text).toContain("'vintage-deletion-retry|*/10 * * * *'");
     expect(text).toContain("where d.done_at is null and d.asked_at < now() - interval ''1 hour''");
   });
@@ -487,16 +487,17 @@ describe("the documents", () => {
     );
     expect(step10.indexOf("from 1.3 an admin deletes an account in the app")).toBeLessThan(step10.indexOf("**whatever the account's status**"));
     // The item numbers the scripts' headers give.
-    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 5)');
-    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("-- item 7).");
-    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 9)');
+    // (0052, F4, is item 5: 19 is item 6, 21 item 8, 22 item 10.)
+    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 6)');
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain('-- 1.3", item 8).');
+    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 10)');
   });
 
-  it("the production README names 0051, push version 6 and 21's twenty-one rows", () => {
+  it("the production README names 0051, push version 6 and 21's rows (twenty-four from 0052)", () => {
     const readme = flat(read("supabase/production/README.md"));
-    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0051)"));
+    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0052)"));
     expect(section).toContain("Push function version 6 is deployed before 0051");
     expect(section).toContain("its way back is `supabase/tests/0051_rollback.sql`, once no deletion is waiting.");
-    expect(section).toContain("one table of 21 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
+    expect(section).toContain("one table of 24 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
   });
 });

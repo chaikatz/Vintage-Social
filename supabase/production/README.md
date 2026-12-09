@@ -114,7 +114,7 @@ which carries every migration's rollback too:
 house viewers (0045), who see every house account; its last block does
 that alone for the account as it already is.
 
-## Release 1.3 (migrations 0050-0051)
+## Release 1.3 (migrations 0050-0052)
 
 Release 1.3's scripts run in the order of step 4's "Release 1.3" in
 `APP_STORE_LAUNCH.md`, after every item of "Release 1.2", which carries
@@ -123,7 +123,12 @@ each one's way back too. Push function version 6 is deployed before
 (0051's `admin_delete_account`), then has the database delete the
 account. 0051 also has every way in refuse a rejected account, as a
 suspended one; its way back is `supabase/tests/0051_rollback.sql`, once
-no deletion is waiting.
+no deletion is waiting. Version 6 also comes before 0052, which makes
+notices of new photographs at most one an hour: the first at once, the
+rest in one combined notice (version 6's post_digest door, asked by
+0052's job `vintage-post-digest` every ten minutes while someone is
+due); its way back is the four lines in its header, run before version
+5 is ever deployed again.
 
 - `19_reviewer_posts.sql`, after 0050: gives the App Review account three
   photographs of its own, copied from house photographs already on
@@ -140,8 +145,8 @@ no deletion is waiting.
   Admin → Members. Nobody is told; the 1.3 app shows members no number.
   Its header's undo puts everyone raised back to what they had, and the
   default to 10.
-- `21_release_1_3_verify.sql`, after 0050, 0051, 19 and 20: read-only,
-  one table of 21 rows. Every `ok` must read true. Row 14 reads 50.
+- `21_release_1_3_verify.sql`, after 0050, 0051, 0052, 19 and 20: read-only,
+  one table of 24 rows. Every `ok` must read true. Row 14 reads 50.
   Row 20 counts the deletions an admin asked for over an hour ago that
   push version 6 has not finished; more than 0 means the push function
   is not answering, and those accounts wait suspended.

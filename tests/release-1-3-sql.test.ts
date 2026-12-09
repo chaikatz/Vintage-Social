@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -334,8 +334,8 @@ describe("verify 21", () => {
   const text = () => read("supabase/production/21_release_1_3_verify.sql");
   const rows = () => [...code(text()).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const);
 
-  it("numbers its 21 rows, one each, in order, and reads only", () => {
-    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+  it("numbers its 24 rows, one each, in order, and reads only", () => {
+    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
     expect(code(text())).not.toMatch(/\b(insert|update|delete)\b\s+(into\s+)?public\./i);
     expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
   });
@@ -357,13 +357,13 @@ describe("verify 21", () => {
 describe("the harness runs them", () => {
   const runner = () => read("supabase/tests/run.mjs");
 
-  it("runs 29, 30 and 31, then 21 in 21 rows, after Release 1.2's block and before the staging runbook", () => {
+  it("runs 29, 30, 31 and 32, then 21 in 24 rows, after Release 1.2's block and before the staging runbook", () => {
     const r = runner();
     const at = r.indexOf('"29_one_circle_0050.sql"');
     expect(at).toBeGreaterThan(r.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
     expect(at).toBeLessThan(r.indexOf("The staging runbook"));
-    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql"\]\) \{/);
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"]) {
+    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql", "32_post_notices_0052\.sql"\]\) \{/);
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql"]) {
       const t = read(`supabase/tests/${file}`);
       expect(t.trim().endsWith("rollback;"), file).toBe(true);
       expect(t, file).toContain("checks passed");
@@ -373,14 +373,14 @@ describe("the harness runs them", () => {
     expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/22_close_founding.sql");
     expect(read("supabase/tests/30_reviewer_posts_19.sql")).toContain("\\ir ../production/19_reviewer_posts.sql");
     // 21 in both databases, every row ok; and with the review account, before 19 (row 15 f) and after it.
-    expect(r.match(/rows\.length !== 21 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
+    expect(r.match(/rows\.length !== 24 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
     expect(r).toContain('(l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t"))');
-    expect(r).toContain("before.length !== 21 || withPosts.length !== 21 || !beforeOk || !afterOk || errors.length > 0");
+    expect(r).toContain("before.length !== 24 || withPosts.length !== 24 || !beforeOk || !afterOk || errors.length > 0");
     const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
     expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
     // 20 before 21 in both databases, as production runs them (21's row 14 reads what 20 sets).
     expect(r).toContain('const allowance = join(here, "..", "production", "20_invitation_allowance.sql");');
-    const main = r.slice(r.indexOf('"31_refused_and_deleted_0051.sql"]) {'), r.indexOf("The staging runbook"));
+    const main = r.slice(r.indexOf('"32_post_notices_0052.sql"]) {'), r.indexOf("The staging runbook"));
     const mainTwenty = main.indexOf('psql(["-U", "vintage_owner", "-q", "-f", allowance]');
     expect(mainTwenty).toBeGreaterThan(0);
     expect(mainTwenty).toBeLessThan(main.indexOf('psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
@@ -403,7 +403,7 @@ describe("the harness runs them", () => {
   it("the production README names 1.3's scripts after its opening, which keeps its one exception", () => {
     const readme = flat(read("supabase/production/README.md"));
     expect(readme.slice(0, 600)).toContain("with one exception: `13_restore_unsplash_house_photos.sql` is not a step.");
-    const at = readme.indexOf("## Release 1.3 (migrations 0050-0051)");
+    const at = readme.indexOf("## Release 1.3 (migrations 0050-0052)");
     expect(at).toBeGreaterThan(readme.indexOf("## Release 1.2 (migrations 0044-0049)"));
     const section = readme.slice(at);
     expect(section).toContain("Release 1.3's scripts run in the order of step 4's \"Release 1.3\" in `APP_STORE_LAUNCH.md`");
@@ -416,5 +416,159 @@ describe("the harness runs them", () => {
     expect(section).toContain("every member is given 50 invitations: new members from now on, and every approved member who is not a house account and has fewer is raised to 50.");
     expect(section).not.toMatch(/circle one joins|sets 3/);
     expect(flat(read("APP_STORE_LAUNCH.md"))).not.toContain("row 14 reads 3");
+  });
+});
+
+describe("0052, one notice of new photographs an hour, as every migration is written", () => {
+  const FILE = "supabase/migrations/0052_one_notice_of_new_photographs_an_hour.sql";
+  const text = () => read(FILE);
+  const sqlOnly = () => code(text());
+  /** The header's words, its comment marks taken out. */
+  const said = () => flat(text().replace(/^--[ \t]*/gm, ""));
+  const ROLLBACK = [
+    "select cron.unschedule(jobid) from cron.job where jobname = 'vintage-post-digest';",
+    "drop function if exists public.post_notice_digest(integer);",
+    "drop function if exists public.post_notice_claim(uuid, uuid[]);",
+    "drop table if exists private.post_notices;",
+  ];
+
+  it("opens with its name, says what, why, what does not change, what is kept, security, order and its way back; lock_timeout first; no transaction", () => {
+    expect(text().split("\n")[0]).toBe("-- VINTAGE · 0052 · one notice of new photographs an hour");
+    for (const words of ["-- What.", "-- Why.", "-- Not changed.", "-- What is kept.", "-- Security.", "-- Order.", "-- Rollback"]) {
+      expect(text(), words).toContain(words);
+    }
+    expect(sqlOnly().trim().startsWith("set local lock_timeout = '5s';")).toBe(true);
+    expect(sqlOnly()).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    // Activity is untouched, and the per-member switch still decides.
+    expect(sqlOnly()).not.toMatch(/public\.activity/);
+    expect(said()).toContain("a new photograph files no Activity row, and still files none.");
+    expect(said()).toContain('"mara posted 4 photographs."');
+  });
+
+  it("keeps three times a member, in private, out of the API, gone with the account", () => {
+    const t = sqlOnly();
+    expect(t).toContain(
+      "create table if not exists private.post_notices (\n  follower_id  uuid primary key references public.profiles (id) on delete cascade,\n  told_at      timestamptz not null,\n  told_through timestamptz not null,\n  owed_since   timestamptz\n);",
+    );
+    expect(t).toContain("create index if not exists post_notices_due_idx on private.post_notices (told_at) where owed_since is not null;");
+    expect(t).toContain("alter table private.post_notices enable row level security;");
+    expect(t).toContain("revoke all on private.post_notices from public, anon, authenticated;");
+    expect(t).not.toMatch(/create policy/);
+    expect(t).not.toMatch(/create table if not exists public\./);
+  });
+
+  it("both functions run as their owner with an empty search path, for the service role alone", () => {
+    const t = sqlOnly();
+    for (const [name, sig] of [
+      ["post_notice_claim(p_post uuid, p_followers uuid[])", "post_notice_claim(uuid, uuid[])"],
+      ["post_notice_digest(p_limit integer)", "post_notice_digest(integer)"],
+    ]) {
+      const at = t.indexOf(`create or replace function public.${name}`);
+      expect(at, name).toBeGreaterThan(0);
+      const head = t.slice(at, t.indexOf("as $$", at));
+      expect(head, name).toMatch(/volatile\s+security definer\s+set search_path = ''/);
+      expect(t, sig).toContain(`revoke execute on function public.${sig} from public, anon, authenticated;\ngrant execute on function public.${sig} to service_role;`);
+    }
+    expect(t).not.toMatch(/grant [^;]* to [^;]*\b(anon|authenticated)\b/i);
+  });
+
+  it("tells now only those told nothing in the last hour and owed nothing, as from an hour back at most, and owes the rest", () => {
+    const t = sqlOnly();
+    const body = t.slice(t.indexOf("create or replace function public.post_notice_claim("), t.indexOf("revoke execute on function public.post_notice_claim"));
+    expect(body).toContain("select greatest(p.created_at, now() - interval '1 hour') into v_at from public.posts p where p.id = p_post;");
+    expect(body).toContain("where exists (select 1 from public.profiles pr where pr.id = f.id)");
+    expect(body).toMatch(/on conflict \(follower_id\) do update\s+set told_at = now\(\), told_through = greatest\(n\.told_through, excluded\.told_through\)\s+where n\.told_at <= now\(\) - interval '1 hour' and n\.owed_since is null/);
+    expect(body).toMatch(/set owed_since = coalesce\(n\.owed_since, now\(\)\)\s+where n\.follower_id = any \(p_followers\)\s+and not \(n\.follower_id = any \(v_now\)\)/);
+  });
+
+  it("the digest takes those due, counts only what a notice may count, and names at most two", () => {
+    const t = sqlOnly();
+    const body = t.slice(t.indexOf("create or replace function public.post_notice_digest("), t.indexOf("revoke execute on function public.post_notice_digest"));
+    expect(body).toContain("returns table (follower_id uuid, names text[], authors integer, photographs integer, films integer)");
+    expect(body).toMatch(/where n\.owed_since is not null\s+and n\.told_at <= now\(\) - interval '1 hour'\s+order by n\.owed_since, n\.follower_id\s+limit least\(greatest\(coalesce\(p_limit, 1\), 1\), 1000\)\s+for update skip locked/);
+    for (const words of [
+      "join public.follows f on f.follower_id = d.follower_id and f.status = 'accepted'",
+      "where p.created_at > d.told_through",
+      "and p.created_at <= now()",
+      "and p.notified_at is not null",
+      "and p.removed_at is null",
+      "and a.status = 'approved'",
+      "and not a.is_house",
+      "where (b.blocker_id = d.follower_id and b.blocked_id = p.author_id)",
+      "or (b.blocker_id = p.author_id and b.blocked_id = d.follower_id))",
+      "(array_agg(l.username order by l.at desc, l.username))[1:2] as names",
+      "set told_at = now(), told_through = greatest(n.told_through, s.through), owed_since = null",
+    ]) {
+      expect(body, words).toContain(words);
+    }
+    // Owed nothing that is still there: owed cleared, its last notice left as it was.
+    expect(body).toMatch(/cleared as \(\s*update private\.post_notices n\s+set owed_since = null\s+from due d\s+where n\.follower_id = d\.follower_id\s+and not exists \(select 1 from summary s where s\.follower_id = d\.follower_id\)/);
+  });
+
+  it("asks the push function every ten minutes, only when someone is due", () => {
+    expect(sqlOnly()).toContain(
+      "select cron.schedule('vintage-post-digest', '*/10 * * * *', $$select public.push_event('post_digest', null) where exists (select 1 from private.post_notices n where n.owed_since is not null and n.told_at <= now() - interval '1 hour')$$);",
+    );
+  });
+
+  it("writes its way back in its header, safe to run twice, and the harness runs those lines as written, twice", () => {
+    const back = text().slice(text().indexOf("-- Rollback"), text().indexOf("set local lock_timeout"));
+    for (const line of ROLLBACK) expect(back, line).toContain(`--   ${line}`);
+    expect(flat(back.replace(/^--[ \t]*/gm, ""))).toContain("Version 6 then tells every follower of every photograph at once again (its fallback)");
+    const test = read("supabase/tests/32_post_notices_0052.sql");
+    const twice = ROLLBACK.join("\n") + "\n" + ROLLBACK.join("\n") + "\n";
+    expect(test).toContain(twice);
+    expect(test.match(/\\ir \.\.\/migrations\/0052_one_notice_of_new_photographs_an_hour\.sql/g)).toHaveLength(3);
+    for (const words of [
+      "OK:d52.fia:{d52.ben}:1:1:0",
+      "OK:d52.fia:{d52.cy,d52.ana}:2:3:1",
+      "OK:d52.fia:{d52.ben,d52.cy}:3:3:0",
+      '{"id": null, "kind": "post_digest"}',
+      "vintage-post-digest|*/10 * * * *",
+      "told 61m|through 90s|owes nothing",
+      "told 61m|through 3600s|owes nothing",
+      "NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE",
+    ]) {
+      expect(test, words).toContain(words);
+    }
+  });
+
+  it("verify 21 reads 0052 in rows 22 to 24, and row 8 asks of its two functions too", () => {
+    const t = read("supabase/production/21_release_1_3_verify.sql");
+    const rows = new Map([...code(t).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const));
+    expect(rows.get(22)).toBe("0052: post_notice_claim and post_notice_digest run as their owner with an empty search path, for the service role alone");
+    expect(rows.get(23)).toBe("0052: post_notices is in private, out of the API: row-level security on, nothing for members or visitors");
+    expect(rows.get(24)).toBe("0052: the digest job");
+    expect(flat(code(t))).toContain("'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest')");
+    expect(t).toContain("'vintage-post-digest|*/10 * * * *'");
+    expect(t).toContain("to_regclass('private.post_notices')");
+  });
+
+  it("declares both functions as the push function's alone, and the app calls neither", () => {
+    const db = read("src/types/db.ts");
+    expect(db).toContain("post_notice_claim: { Args: { p_post: string; p_followers: string[] }; Returns: string[] };");
+    expect(db).toMatch(/post_notice_digest: \{\s*Args: \{ p_limit: number \};/);
+    for (const dir of ["src", "app"]) {
+      const grep = (rel: string): string[] =>
+        readdirSync(path.join(root, rel)).flatMap((f) => {
+          const full = `${rel}/${f}`;
+          return statSync(path.join(root, full)).isDirectory() ? grep(full) : /\.(ts|tsx)$/.test(f) ? [full] : [];
+        });
+      for (const file of grep(dir)) {
+        if (file === "src/types/db.ts") continue;
+        expect(read(file), file).not.toMatch(/post_notice_(claim|digest)/);
+      }
+    }
+  });
+
+  it("the Privacy Policy says what is kept, and the website's copy says the same", async () => {
+    const { PRIVACY_POLICY } = await import("@/legal/documents");
+    const words =
+      "From version 1.3, notices of new photographs come at most once an hour: the first at once, and the rest together in one notice an hour later. For this we keep, with your account, when you were last sent one, up to when it told you, and since when another has been waiting, and nothing else. These are deleted with your account.";
+    const token = PRIVACY_POLICY.slice(PRIVACY_POLICY.indexOf("\n\nDevice token. "), PRIVACY_POLICY.indexOf("\n\nSharing outside VINTAGE. "));
+    expect(token).toContain("It is deleted when you sign out. " + words);
+    expect(read("public/privacy.html")).toContain("since when another has been waiting, and nothing else. These are deleted with your account.");
+    const guide = flat(read("APP_STORE_LAUNCH.md"));
+    expect(guide).toContain('take out of the Privacy Policy\'s "Device token." paragraph everything from "From version 1.3, notices of new photographs come at most once an hour" to its end.');
   });
 });

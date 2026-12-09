@@ -584,3 +584,63 @@ export const PURGE_BUCKETS = ["media", "thumbnails", "avatars"] as const;
 export function purgeBatches(paths: readonly string[], size = 100): string[][] {
   return chunk(paths, size);
 }
+
+// ---------------------------------------------------------------------------
+// new photographs, at most one notice an hour (0052, version 6's post_digest door)
+// ---------------------------------------------------------------------------
+
+/**
+ * What post_notice_digest (0052) gives for a member owed a notice: at most
+ * two usernames, the latest to post first, how many members posted, and
+ * how many photographs and short films.
+ */
+export interface DigestRow {
+  follower_id: string;
+  names: string[];
+  authors: number;
+  photographs: number;
+  films: number;
+}
+
+/** "a photograph", "4 photographs"; "a short film", "2 short films". */
+function howMany(n: number, one: string, many: string): string {
+  return n === 1 ? `a ${one}` : `${n} ${many}`;
+}
+
+/**
+ * The words of a combined notice, by username as every notice is, and
+ * never a count of people: "mara posted 4 photographs.", "mara and ben
+ * posted 3 photographs and a short film.", "mara, ben and others posted 9
+ * photographs."
+ */
+export function postDigestBody(row: Pick<DigestRow, "names" | "authors" | "photographs" | "films">): string {
+  const names = row.names.filter((n) => typeof n === "string" && n.length > 0);
+  const [a, b] = names;
+  const who = !a ? "Someone you follow" : row.authors <= 1 || !b ? a : row.authors === 2 ? `${a} and ${b}` : `${a}, ${b} and others`;
+  const parts: string[] = [];
+  if (row.photographs > 0) parts.push(howMany(row.photographs, "photograph", "photographs"));
+  if (row.films > 0) parts.push(howMany(row.films, "short film", "short films"));
+  const what = parts.length > 0 ? parts.join(" and ") : "a photograph";
+  return `${who} posted ${what}.`;
+}
+
+/**
+ * Where a combined notice opens: one member's photographs, their page (by
+ * username, as every build opens it); more than one, Home. An explicit
+ * route wins on every build (src/utils/pushRoute.ts).
+ */
+export function postDigestData(row: Pick<DigestRow, "names" | "authors">): Record<string, string> {
+  const name = row.names.find((n) => typeof n === "string" && n.length > 0);
+  if (row.authors <= 1 && name) return { kind: "post", username: name };
+  return { kind: "post", route: "/(tabs)" };
+}
+
+/**
+ * Whether a database call failed because the function is not there yet
+ * (before its migration, or after its way back): PostgREST's "not in the
+ * schema cache", or PostgreSQL's "no such function".
+ */
+export function rpcMissing(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null | undefined)?.code ?? "");
+  return code === "PGRST202" || code === "42883";
+}
