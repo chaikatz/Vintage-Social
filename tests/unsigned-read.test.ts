@@ -216,6 +216,7 @@ describe("a read that goes out without the member's token", () => {
       admin_set_circle: "writes",
       admin_mark_circle: "writes",
       admin_unmark_circle: "writes",
+      admin_delete_account: "writes",
     };
     const called = new Set<string>();
     for (const file of readdirSync(path.resolve(import.meta.dirname, "..", "src/api"))) {

@@ -406,7 +406,9 @@ New users never land in the app directly:
 
 From 1.3 a waitlisted applicant's screen says "Not yet. VINTAGE opens one
 circle at a time, and yours isn’t open yet." Reject, whose screen says "Not
-this time", is only for someone under 18, an impersonation or spam. For
+this time", is only for an impersonation or spam, and from 0051 a rejected
+account cannot take up a member's invitation either, as a suspended one
+cannot. Someone under 18 is not rejected but deleted (Moderation, below). For
 each application the admins see "Known to @a and @b" for the names in
 "Who do you know inside?" that are members' usernames; a person still
 decides, and being known never moves an application up the list.
@@ -925,6 +927,21 @@ members (a note appears in their activity), suspend/reinstate accounts and
 remove content — every action is a deliberate human decision recorded in
 `moderation_actions`. **Nothing bans or removes automatically**, and no AI
 judgment is involved anywhere.
+
+From 1.3 admins can also delete an account that is not an admin's or a
+house account's: Admin → Members → Delete, shown only for an account that
+is not approved (a member is suspended first), or Delete account on an
+application that is not approved. It is asked twice, with why: Under 18,
+Impersonation or spam, or Something else (`src/utils/deleteAccountAsk.ts`).
+`admin_delete_account` (0051) suspends the account at once and records the
+deletion in `account_deletions`: when, why, which admin, the status it had
+and its membership number, never its name, email or anything it posted.
+Version 6 of the `push` function, through its `purge` door, then removes
+the account's files from `media`, `thumbnails` and `avatars` with the
+Storage API and has the database delete the account as Delete my account
+does (`finish_account_deletion`, the service role's alone); a deletion not
+finished is asked for again every ten minutes (`vintage-deletion-retry`).
+Version 6's eight doors are listed in `supabase/functions/push/index.ts`.
 
 From 1.2 anyone, member or not, can ask for something to be removed at
 `/takedown` on the website (intimate images, copyright, other; 0046). Each

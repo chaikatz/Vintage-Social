@@ -40,9 +40,10 @@ describe("what the waiting room says", () => {
     expect(waitingRoomState("waitlisted", null)).toBe("waitlisted");
   });
 
-  it("takes an invitation from anyone not suspended, as the database does", () => {
-    for (const s of ["applied", "waitlisted", "rejected", "none"] as const) expect(takesInvitation(s), s).toBe(true);
+  it("takes an invitation from anyone neither suspended nor rejected, as the database does (0051)", () => {
+    for (const s of ["applied", "waitlisted", "none"] as const) expect(takesInvitation(s), s).toBe(true);
     expect(takesInvitation("suspended")).toBe(false);
+    expect(takesInvitation("rejected")).toBe(false);
   });
 
   it("offers Check status only while a decision is still to come", () => {
@@ -63,11 +64,12 @@ function code(file: string): string {
 describe("an invitation brought to the waiting room", () => {
   it("is offered to an account that takes one, in the form the database takes", () => {
     expect(invitationToOffer("ansel-k", "applied")).toBe("ansel-k");
-    expect(invitationToOffer("https://vintagesocial.app/i/ansel-k", "rejected")).toBe("ansel-k");
+    expect(invitationToOffer("https://vintagesocial.app/i/ansel-k", "waitlisted")).toBe("ansel-k");
     expect(invitationToOffer("ansel-k", undefined)).toBe("ansel-k");
   });
-  it("is not offered to a suspended account, which cannot take one, nor to a member", () => {
+  it("is not offered to a suspended or rejected account, which cannot take one (0051), nor to a member", () => {
     expect(invitationToOffer("ansel-k", "suspended")).toBeNull();
+    expect(invitationToOffer("https://vintagesocial.app/i/ansel-k", "rejected")).toBeNull();
     expect(invitationToOffer("ansel-k", "approved")).toBeNull();
   });
   it("is nothing when none was brought, or none the database could take", () => {

@@ -567,3 +567,20 @@ export function holdPlan(row: HeldRow): HoldMove[] {
   add("thumbnails", row.thumb_path);
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// an account the admins delete (0051, version 6's purge door)
+// ---------------------------------------------------------------------------
+
+/**
+ * The buckets a member's own files are in, each under a folder named with
+ * their id: the three the app empties when a member deletes their own
+ * account (src/api/account.ts). Never held, whose folders are photographs'
+ * ids, kept for the record (0047).
+ */
+export const PURGE_BUCKETS = ["media", "thumbnails", "avatars"] as const;
+
+/** A folder's files in removes of at most `size` (Storage takes a list a call). */
+export function purgeBatches(paths: readonly string[], size = 100): string[][] {
+  return chunk(paths, size);
+}

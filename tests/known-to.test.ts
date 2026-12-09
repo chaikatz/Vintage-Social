@@ -190,8 +190,9 @@ describe("the admins' Applications card", () => {
   });
 
   it("asks before a flat no, in the owner's words; Approve and Waitlist stay one tap", () => {
+    // From 1.3 someone under 18 is deleted, not rejected (0051, SAFETY_OPERATIONS.md section 1).
     expect(src).toMatch(
-      /showAlert\(\s*"Reject this application\?",\s*"A flat no is only for someone under 18, an impersonation, or spam\. Anyone else can be waitlisted: their screen says their circle isn’t open yet\.",\s*\[\s*\{ text: "Reject", style: "destructive", onPress: \(\) => decide\.mutate\(\{ app: item, decision: "rejected" \}\) \},\s*\{ text: "Cancel", style: "cancel" \},\s*\],\s*\)/,
+      /showAlert\(\s*"Reject this application\?",\s*"A flat no is only for an impersonation or spam\. Someone under 18 is deleted instead: Delete account\. Anyone else can be waitlisted: their screen says their circle isn’t open yet\.",\s*\[\s*\{ text: "Reject", style: "destructive", onPress: \(\) => decide\.mutate\(\{ app: item, decision: "rejected" \}\) \},\s*\{ text: "Cancel", style: "cancel" \},\s*\],\s*\)/,
     );
     expect(src).toMatch(/title="Approve"\s+small\s+onPress=\{\(\) => decide\.mutate\(\{ app: item, decision: "approved" \}\)\}/);
     expect(src).toMatch(/title="Waitlist"\s+variant="secondary"\s+small\s+onPress=\{\(\) => decide\.mutate\(\{ app: item, decision: "waitlisted" \}\)\}/);

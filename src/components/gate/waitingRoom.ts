@@ -31,11 +31,13 @@ export function waitingRoomState(
 }
 
 /**
- * Whether the waiting room takes an invitation: from anyone not suspended.
- * The database lets a rejected applicant in by invitation too.
+ * Whether the waiting room takes an invitation: from an applicant, a
+ * waitlisted one, or an account with no application. A rejected account
+ * is refused by the database (0051), as a suspended one is, so the
+ * waiting room does not offer it.
  */
 export function takesInvitation(state: WaitingRoomState): boolean {
-  return state === "applied" || state === "waitlisted" || state === "rejected" || state === "none";
+  return state === "applied" || state === "waitlisted" || state === "none";
 }
 
 /**

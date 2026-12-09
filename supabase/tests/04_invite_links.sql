@@ -176,10 +176,31 @@ begin
     ('a suspended member cannot join on a link with room left', 'This account is suspended', v_err),
     ('and stays suspended', 'suspended', v_status);
 
-  -- Second one: quota 2, so this fills it.
+  -- A rejected applicant, with room still left on the link: refused, as
+  -- a suspended one is (0051), and still rejected. Until 0051 this let
+  -- them in, and the rejected fixture was the second joiner here.
+  begin
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
+    perform public.join_with_invite(v_slug);
+    v_err := 'joined';
+  exception when others then
+    v_err := sqlerrm;
+  end;
+  reset role;
+  select status into v_status from public.profiles where id = '44444444-4444-4444-4444-444444444444';
+  insert into tests.results (name, expected, actual) values
+    ('a rejected applicant cannot join on a link with room left', 'This account can’t take up an invitation.', v_err),
+    ('and stays rejected', 'rejected', v_status);
+
+  -- Second one: quota 2, so this fills it. An applicant made for it, who
+  -- stays a member.
+  insert into auth.users (id, email, raw_user_meta_data) values
+    ('0a040000-0000-4000-8000-000000000002', 'second@links.test', '{"username":"links.second"}');
   set local role authenticated;
   perform set_config('request.jwt.claims',
-    '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
+    '{"sub":"0a040000-0000-4000-8000-000000000002","role":"authenticated"}', true);
   select public.join_with_invite(v_slug) into v_ok;
   reset role;
   insert into tests.results (name, expected, actual) values
@@ -224,7 +245,7 @@ $joining$;
 \pset border 2
 select seq, name, expected, actual,
        case when expected = actual then 'pass' else 'FAIL' end as status
-from tests.results where seq > (select coalesce(max(seq), 0) - 31 from tests.results)
+from tests.results where seq > (select coalesce(max(seq), 0) - 33 from tests.results)
 order by seq;
 
 do $verdict$

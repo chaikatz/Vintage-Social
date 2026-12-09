@@ -207,7 +207,8 @@ anywhere yet. Before 1.2 is submitted:
 
 **For 1.3: the door, and the admins' launch tools (written 9
 December).** Release 1.3 is app version 1.3.0, built on 1.2, with
-migration 0050 and production scripts 19 to 22. None of it is applied
+migrations 0050 and 0051, push function version 6, and production
+scripts 19 to 22. None of it is applied
 anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
 is submitted:
 
@@ -218,7 +219,7 @@ is submitted:
   says `1.3.0`; in step 9 the version is `1.3.0`.
 - Paste the review notes in section 4 again: the review account now has
   three photographs of its own (`19_reviewer_posts.sql`, "Release 1.3"
-  item 3), so "a photograph you posted" is one it has.
+  item 5), so "a photograph you posted" is one it has.
 - App Privacy: no change (section 3).
 - On the 1.3 build, the checks at the end of section 6 (38 to 44).
 
@@ -937,8 +938,9 @@ the dashboard.
 #### Release 1.3
 
 Only after you approve it, and only after every item of "Release 1.2"
-above: nothing of 1.3 is applied anywhere yet. 1.3 adds one migration,
-`0050_one_circle_at_a_time.sql`, and four scripts in
+above: nothing of 1.3 is applied anywhere yet. 1.3 adds two migrations,
+`0050_one_circle_at_a_time.sql` and `0051_a_no_holds_and_admins_delete.sql`,
+version 6 of the `push` function, and four scripts in
 `supabase/production/`, 19 to 22. Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
 back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
@@ -956,12 +958,29 @@ put the 1.3 text live too early.
    alone. Then `npx vercel --prod` from the merged 1.3 branch, and check
    step 3's pages: `/terms` has "House rules"; `/privacy` has "Circles."
    and "Your first week.".
-2. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
+2. **Push version 6.** From the merged 1.3 branch, in the project folder:
+   `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+   which uploads both files with the JWT check off, as for version 5.
+   **Edge Functions** → `push` must show version 6, JWT verification
+   off. It answers everything version 5 does, and one new door, `purge`,
+   which removes the files of an account an admin deletes and then has
+   the database delete the account; before 0051 it finds no deletion and
+   removes nothing. Then comment on one of your photographs from a second
+   account: the notice must arrive.
+3. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
    unchanged: `select public.founding_member_limit();` as the owner reads
    10000. Nothing calls 0050 before the 1.3 app reaches an admin; until
    then 1.3's Admin → Launch says it needs migration 0050, and everything
    else works.
-3. **`supabase/production/19_reviewer_posts.sql`.** First open the three
+4. **`0051_a_no_holds_and_admins_delete.sql`**, in the SQL Editor, after
+   item 2. From now on an account the admins rejected cannot take up an
+   invitation on any build ("This account can’t take up an invitation."),
+   as a suspended one cannot. Nothing calls `admin_delete_account` before
+   the 1.3 app reaches an admin; until then 1.3's Delete says it needs
+   migration 0051. Its job asks for a deletion not finished every ten
+   minutes: `select jobname, schedule from cron.job where jobname = 'vintage-deletion-retry';`
+   reads one row.
+5. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
    copied from house photographs already on production, each with its
@@ -971,20 +990,20 @@ put the 1.3 text live too early.
    three photographs, on its Map and under Places too, and one of them
    shares as a print (paper plane → Share outside VINTAGE). Members see
    them as any member's photographs.
-4. **`supabase/production/20_invitation_allowance.sql`.** Every member is
+6. **`supabase/production/20_invitation_allowance.sql`.** Every member is
    given 50 invitations: new members from now on, and every approved
    member who is not a house account and has fewer is raised to 50. Read
    its second table: members an admin took down (house rule II) are left
    as they are; decide each in Admin → Members. Nobody is told; the 1.3
    app shows members no number.
-5. **`supabase/production/21_release_1_3_verify.sql`**: 16 rows, every
+7. **`supabase/production/21_release_1_3_verify.sql`**: 21 rows, every
    `ok` true. It reads and changes nothing.
-6. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
+8. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
    circle, "Circle one", with how many people it holds. Mark members by
    username as they join. Keep the names of people who are not yet
    members on your own laptop, never on the server: Launch marks members
    only, and keeps nothing of a name it did not find.
-7. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
+9. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
    then add "Circle two" in Launch. It closes founding at the last member
    number given: everyone told they are a founding member stays one, and
    everyone let in after is told "member no.". It is run on that later
@@ -993,11 +1012,26 @@ put the 1.3 text live too early.
 **Rollbacks.** Each file's header has its way back, and the lines below
 say the same; if one ever differs from its header, the header is right.
 
+- **Push version 6:**
+  1. Stop 0051's job first (its header's first line of SQL): version 5
+     answers `purge` with "Unknown kind", so a deletion asked for
+     afterwards would wait. Finish any deletion still waiting by hand
+     (`select profile_id from public.account_deletions where done_at is null;`,
+     then step 10's steps for each, then set its `done_at`).
+  2. On your Mac, in the project folder: `git worktree add ../push-v5 7fd2fd0`
+  3. From `../push-v5`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
 - **0050:** its header's SQL. It drops `admin_launch` and the three
   circle functions, then `circle_members` and `circles` (the marks go
   with them), puts `founding_member_limit()` back to a fixed 10000 and
-  deletes its setting. If founding was closed (item 7), this opens it
+  deletes its setting. If founding was closed (item 9), this opens it
   again. 1.3's Launch then says it needs migration 0050.
+- **0051:** once `select count(*) from public.account_deletions where done_at is null;`
+  reads 0, paste `supabase/tests/0051_rollback.sql` whole into the SQL
+  Editor. It stops the job, drops `admin_delete_account`,
+  `finish_account_deletion` and `account_deletions` (the record of the
+  deletions done goes with it), and puts the three ways in back as 0044
+  and 0039 made them: a rejected account can take up an invitation
+  again. 1.3's Delete then says it needs migration 0051.
 - **19:** its header's delete of the three photographs.
 - **20:** its header's undo: everyone raised goes back to what they had,
   and the default to 10.
@@ -1013,6 +1047,9 @@ it untrue is followed the same day by the change below: edit
 - **0050:** take out the Privacy Policy's paragraphs that start
   "Circles." and "Your first week.". The 1.3 card's words ("What is
   new.") stay in the build, so treat this way back as short-lived.
+- **Push version 6 or 0051:** take out the Privacy Policy's paragraph
+  that starts "If the admins delete an account". Accounts are deleted
+  by hand meanwhile (step 10).
 - **19:** nothing in the policy changes ("and of the account Apple’s
   reviewers use" then loads nothing). In the review notes (and in App
   Store Connect, if 1.3 is still to be reviewed), take out "; the review
@@ -1150,8 +1187,13 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
   account** on the screen the app opens on (a member: Settings → Delete
   account), which removes their files and their account itself (for a
   suspended member, once 0035 is applied, step 4). If they cannot, or
-  would rather you did it, do it by hand, **whatever the account's
-  status**, in this order:
+  would rather you did it: from 1.3 an admin deletes an account in the
+  app: Admin → Members → (the account) → Delete, or Delete account on an
+  application; the account must not be an admin or a house account, and
+  a member is suspended first. Its files and the account go within a few
+  minutes (push version 6, after 0051). The steps below remain for an
+  admin's account, or when the app cannot be used: do it by hand,
+  **whatever the account's status**, in this order:
   1. Check the message comes from the account's own email. Supabase →
      Vintage-Production → **Authentication** → **Users** → search the
      email, and copy their **user ID** (shown in the list).

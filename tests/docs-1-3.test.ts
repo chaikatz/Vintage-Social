@@ -144,7 +144,7 @@ describe("the launch guide for 1.3", () => {
     const at = order.map((words) => text.indexOf(words));
     for (const [i, n] of at.entries()) expect(n, order[i]).toBeGreaterThanOrEqual(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(text).toContain("16 rows, every `ok` true");
+    expect(text).toContain("21 rows, every `ok` true");
     expect(text).toContain("**The day circle two opens:**");
     expect(text).toContain("Founding is unchanged: `select public.founding_member_limit();` as the owner reads 10000.");
     expect(text).toContain("never from the 1.3 branch, which would put the 1.3 text live too early");
@@ -241,7 +241,8 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
       'an optional "Who do you know inside?"',
       "production holds 10 until release 1.3's step sets 50 for every member (`supabase/production/20_invitation_allowance.sql`)",
       'From 1.3 a waitlisted applicant\'s screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet."',
-      "is only for someone under 18, an impersonation or spam",
+      "is only for an impersonation or spam, and from 0051 a rejected account cannot take up a member's invitation either, as a suspended one cannot. Someone under 18 is not rejected but deleted (Moderation, below).",
+      "From 1.3 admins can also delete an account that is not an admin's or a house account's: Admin → Members → Delete, shown only for an account that is not approved (a member is suspended first), or Delete account on an application that is not approved.",
       "being known never moves an application up the list",
       "Nothing refills a member's invitations by itself: an admin gives a member more (Admin → Launch, or Members → Invites).",
       "Launch (1.3). Admin → Launch (`app/admin/launch.tsx`, `admin_launch()`, 0050)",
@@ -269,15 +270,19 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
     expect(invites).toContain("| `app/admin/launch.tsx` |");
   });
 
-  it("SAFETY_OPERATIONS says how long an application waits, and who is told Not yet", () => {
+  it("SAFETY_OPERATIONS says how long an application waits, who is told Not yet, and that someone under 18 is deleted", () => {
     const doc = read("SAFETY_OPERATIONS.md");
     const duty = flat(doc.slice(doc.indexOf("\n## 1. "), doc.indexOf("\n## 2. ")));
     expect(duty).toContain(
       "Applications are answered within 7 days. Admin → Applications shows how long each has waited and marks one from its fifth day; Admin → Launch counts them.",
     );
     expect(duty).toContain(
-      'Not yet is the answer for anyone whose circle is not open: Waitlist, and their screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet." Reject, which says "Not this time", is only for someone under 18, an impersonation, or spam.',
+      'Not yet is the answer for anyone whose circle is not open: Waitlist, and their screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet." Reject, which says "Not this time", is only for an impersonation or spam.',
     );
+    expect(duty).toContain(
+      "Someone under 18 is not rejected but deleted: Delete account on their application (or Admin → Members), reason Under 18, confirmed twice. Their account is suspended at once and deleted, with everything of theirs, within a few minutes; the Privacy Policy and the Terms say an under-18 account is suspended and deleted.",
+    );
+    expect(duty).not.toMatch(/only for someone under 18/);
     expect(duty).not.toContain("!");
   });
 });

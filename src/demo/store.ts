@@ -1085,6 +1085,36 @@ export function demoSetSuspension(profileId: string, suspended: boolean, note: s
   emit();
 }
 
+/**
+ * An admin deletes an account (0051): in the demo it goes at once, with
+ * everything of its own, as finish_account_deletion leaves it. Never an
+ * admin's or a house account's, as the database refuses them.
+ */
+export function demoAdminDeleteAccount(profileId: string): void {
+  const p = state.profiles.find((x) => x.id === profileId);
+  if (!p) throw new Error("No such account.");
+  if (p.role === "admin") throw new Error("An admin’s account isn’t deleted from here.");
+  if (p.is_house) throw new Error("A house account isn’t deleted from here.");
+  const posts = new Set(state.posts.filter((x) => x.author_id === profileId).map((x) => x.id));
+  state.profiles = state.profiles.filter((x) => x.id !== profileId);
+  state.posts = state.posts.filter((x) => !posts.has(x.id));
+  state.comments = state.comments.filter((c) => c.author_id !== profileId && !posts.has(c.post_id));
+  state.likes = state.likes.filter((l) => l.user_id !== profileId && !posts.has(l.post_id));
+  state.follows = state.follows.filter((f) => f.follower_id !== profileId && f.followee_id !== profileId);
+  state.tags = state.tags.filter((t) => t.user_id !== profileId && !posts.has(t.post_id));
+  state.activity = state.activity.filter((a) => a.recipient_id !== profileId && a.actor_id !== profileId);
+  state.applications = state.applications.filter((a) => a.user_id !== profileId);
+  state.moderationActions = state.moderationActions.filter((m) => m.target_profile_id !== profileId);
+  const threads = new Set(
+    state.conversations.filter((c) => c.user_a === profileId || c.user_b === profileId).map((c) => c.id),
+  );
+  state.conversations = state.conversations.filter((c) => !threads.has(c.id));
+  state.messages = state.messages.filter((m) => !threads.has(m.conversation_id));
+  delete state.eraEdits[profileId];
+  recomputeCounts(state);
+  emit();
+}
+
 export function demoRemovePost(postId: string, note: string): void {
   const post = state.posts.find((p) => p.id === postId);
   if (!post || post.removed_at) return;

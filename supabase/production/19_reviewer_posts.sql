@@ -36,7 +36,7 @@
 -- Anyone who follows the review account may be sent a new-post notice
 -- for each.
 --
--- Order. After 0050 (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 3),
+-- Order. After 0050 (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 5),
 -- in the SQL editor. It stops before adding anything, and changes
 -- nothing, if there is no review account, or if a source photograph is
 -- missing, removed, not a house account's, or not from Wikimedia Commons

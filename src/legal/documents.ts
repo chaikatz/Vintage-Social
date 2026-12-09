@@ -97,6 +97,8 @@ Photographs the admins removed are one exception: see “Who can see what”. Th
 
 If your application is still waiting or was not accepted, or your membership is suspended, the app opens on a screen that says so. Delete my account on that screen, confirmed twice, deletes your account and everything listed above with it. You can also write to the support address from your account’s email and we will delete your account for you.
 
+If the admins delete an account (someone under 18, an impersonation or spam), it is suspended at once and then deleted with everything listed above. We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.
+
 ## Children
 
 VINTAGE is for people aged 18 and over. From version 1.2, the application and the invitation each ask you to confirm that you are before you join, and we keep that you did, when, and on which of them, with your account. We do not knowingly accept members under 18. If we learn that an account belongs to someone under 18, we suspend it and delete it.

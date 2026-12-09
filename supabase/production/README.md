@@ -114,11 +114,16 @@ which carries every migration's rollback too:
 house viewers (0045), who see every house account; its last block does
 that alone for the account as it already is.
 
-## Release 1.3 (migration 0050)
+## Release 1.3 (migrations 0050-0051)
 
 Release 1.3's scripts run in the order of step 4's "Release 1.3" in
 `APP_STORE_LAUNCH.md`, after every item of "Release 1.2", which carries
-each one's way back too:
+each one's way back too. Push function version 6 is deployed before
+0051: its purge door removes the files of an account an admin deletes
+(0051's `admin_delete_account`), then has the database delete the
+account. 0051 also has every way in refuse a rejected account, as a
+suspended one; its way back is `supabase/tests/0051_rollback.sql`, once
+no deletion is waiting.
 
 - `19_reviewer_posts.sql`, after 0050: gives the App Review account three
   photographs of its own, copied from house photographs already on
@@ -135,8 +140,11 @@ each one's way back too:
   Admin → Members. Nobody is told; the 1.3 app shows members no number.
   Its header's undo puts everyone raised back to what they had, and the
   default to 10.
-- `21_release_1_3_verify.sql`, after 0050, 19 and 20: read-only, one table
-  of 16 rows. Every `ok` must read true. Row 14 reads 50.
+- `21_release_1_3_verify.sql`, after 0050, 0051, 19 and 20: read-only,
+  one table of 21 rows. Every `ok` must read true. Row 14 reads 50.
+  Row 20 counts the deletions an admin asked for over an hour ago that
+  push version 6 has not finished; more than 0 means the push function
+  is not answering, and those accounts wait suspended.
 - `22_close_founding.sql` is not run with the others: it is run in its
   place in that order on a later day, the day circle two opens. It sets
   the founding cut-off (`app_settings.founding_member_limit`, 0050) at the

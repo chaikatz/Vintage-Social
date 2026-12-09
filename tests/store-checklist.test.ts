@@ -319,18 +319,22 @@ describe("how objectionable content is filtered, as the review notes say it", ()
     expect(notes).not.toMatch(/never asks for location|position is never read/);
   });
 
-  it("names only what an admin can do: remove content, warn and suspend, never remove a member", () => {
+  it("names what an admin can do: remove content, warn, suspend, and from 1.3 delete an account", () => {
     const notes = flat(reviewNotes());
     expect(notes).toContain("admins remove content and warn or suspend members");
     expect(notes).not.toMatch(/remove (a )?members?\b/);
-    // The admin pages: Remove on a reported photograph or comment, Warn and Suspend on a member, and nothing that deletes one.
+    // The admin pages: Remove on a reported photograph or comment, Warn and Suspend on a member, and from 1.3
+    // Delete on an account that is not approved (0051, admin_delete_account), which the notes do not claim.
     const members = read("app/admin/members.tsx");
     expect(members).toMatch(/<Button title="Warn"/);
     expect(members).toMatch(/"Reinstate" : "Suspend"/);
+    expect(members).toMatch(/<Button title="Delete"/);
     expect(read("app/admin/reports.tsx")).toMatch(/removePost|removeComment/);
     const api = read("src/api/moderation.ts");
     expect(api).toMatch(/export async function warnMember\(/);
     expect(api).toMatch(/export async function setSuspension\(/);
+    expect(api).toMatch(/export async function adminDeleteAccount\(/);
+    expect(api).toContain('supabase.rpc("admin_delete_account", { p_profile_id: profileId, p_reason: reason })');
     expect(api).not.toMatch(/export async function (remove|delete|ban)Member/);
   });
 });

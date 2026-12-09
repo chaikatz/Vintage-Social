@@ -334,8 +334,8 @@ describe("verify 21", () => {
   const text = () => read("supabase/production/21_release_1_3_verify.sql");
   const rows = () => [...code(text()).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const);
 
-  it("numbers its 16 rows, one each, in order, and reads only", () => {
-    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+  it("numbers its 21 rows, one each, in order, and reads only", () => {
+    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
     expect(code(text())).not.toMatch(/\b(insert|update|delete)\b\s+(into\s+)?public\./i);
     expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
   });
@@ -357,13 +357,13 @@ describe("verify 21", () => {
 describe("the harness runs them", () => {
   const runner = () => read("supabase/tests/run.mjs");
 
-  it("runs 29 and 30, then 21 in 16 rows, after Release 1.2's block and before the staging runbook", () => {
+  it("runs 29, 30 and 31, then 21 in 21 rows, after Release 1.2's block and before the staging runbook", () => {
     const r = runner();
     const at = r.indexOf('"29_one_circle_0050.sql"');
     expect(at).toBeGreaterThan(r.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
     expect(at).toBeLessThan(r.indexOf("The staging runbook"));
-    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql"\]\) \{/);
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql"]) {
+    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql"\]\) \{/);
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"]) {
       const t = read(`supabase/tests/${file}`);
       expect(t.trim().endsWith("rollback;"), file).toBe(true);
       expect(t, file).toContain("checks passed");
@@ -373,14 +373,14 @@ describe("the harness runs them", () => {
     expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/22_close_founding.sql");
     expect(read("supabase/tests/30_reviewer_posts_19.sql")).toContain("\\ir ../production/19_reviewer_posts.sql");
     // 21 in both databases, every row ok; and with the review account, before 19 (row 15 f) and after it.
-    expect(r.match(/rows\.length !== 16 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
+    expect(r.match(/rows\.length !== 21 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
     expect(r).toContain('(l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t"))');
-    expect(r).toContain("before.length !== 16 || withPosts.length !== 16 || !beforeOk || !afterOk || errors.length > 0");
+    expect(r).toContain("before.length !== 21 || withPosts.length !== 21 || !beforeOk || !afterOk || errors.length > 0");
     const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
     expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
     // 20 before 21 in both databases, as production runs them (21's row 14 reads what 20 sets).
     expect(r).toContain('const allowance = join(here, "..", "production", "20_invitation_allowance.sql");');
-    const main = r.slice(r.indexOf('"30_reviewer_posts_19.sql"]) {'), r.indexOf("The staging runbook"));
+    const main = r.slice(r.indexOf('"31_refused_and_deleted_0051.sql"]) {'), r.indexOf("The staging runbook"));
     const mainTwenty = main.indexOf('psql(["-U", "vintage_owner", "-q", "-f", allowance]');
     expect(mainTwenty).toBeGreaterThan(0);
     expect(mainTwenty).toBeLessThan(main.indexOf('psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
@@ -403,7 +403,7 @@ describe("the harness runs them", () => {
   it("the production README names 1.3's scripts after its opening, which keeps its one exception", () => {
     const readme = flat(read("supabase/production/README.md"));
     expect(readme.slice(0, 600)).toContain("with one exception: `13_restore_unsplash_house_photos.sql` is not a step.");
-    const at = readme.indexOf("## Release 1.3 (migration 0050)");
+    const at = readme.indexOf("## Release 1.3 (migrations 0050-0051)");
     expect(at).toBeGreaterThan(readme.indexOf("## Release 1.2 (migrations 0044-0049)"));
     const section = readme.slice(at);
     expect(section).toContain("Release 1.3's scripts run in the order of step 4's \"Release 1.3\" in `APP_STORE_LAUNCH.md`");

@@ -10,9 +10,10 @@ import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { colors, radii, spacing, type } from "@/theme";
-import { fetchMembers, setInviteQuota, setSuspension, warnMember } from "@/api/moderation";
+import { adminDeleteAccount, fetchMembers, setInviteQuota, setSuspension, warnMember, type DeletionReason } from "@/api/moderation";
 import { formatMemberNumber } from "@/utils/membership";
 import { errorMessage } from "@/utils/errorMessage";
+import { askDeleteAccount, canDeleteAccount, deletionStarted } from "@/utils/deleteAccountAsk";
 import type { ProfileRow } from "@/types/db";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
 import { useDebounced } from "@/hooks/useDebounced";
@@ -40,7 +41,9 @@ function memberSubtitle(member: ProfileRow): string {
 
 /**
  * Member moderation: warnings and suspensions, each an explicit admin
- * decision with a note the member sees in their activity.
+ * decision with a note the member sees in their activity. From 1.3, an
+ * account that is not approved (suspended, or never let in) can be
+ * deleted, asked twice (0051): a member is suspended first.
  */
 export default function AdminMembers() {
   const router = useRouter();
@@ -82,6 +85,17 @@ export default function AdminMembers() {
     onSuccess: refresh,
     onError: (err, { suspended }) =>
       showAlert(suspended ? "Couldn’t suspend" : "Couldn’t reinstate", errorMessage(err, "Nothing changed. Try again in a moment.")),
+  });
+
+  // Deleting an account (0051): suspended at once, then gone, files and
+  // all, within a few minutes (push version 6).
+  const remove = useMutation({
+    mutationFn: ({ member, reason }: { member: ProfileRow; reason: DeletionReason }) => adminDeleteAccount(member.id, reason),
+    onSuccess: (_done, { member }) => {
+      refresh();
+      showAlert(...deletionStarted(member.username));
+    },
+    onError: (err) => showAlert("Couldn’t delete the account", errorMessage(err, "Nothing was deleted. Try again in a moment.")),
   });
 
   const quota = useMutation({
@@ -184,6 +198,10 @@ export default function AdminMembers() {
                   small
                   onPress={() => toggleSuspension(item)}
                 />
+                {/* Only an account that is not approved: a member is suspended first. */}
+                {canDeleteAccount(item) ? (
+                  <Button title="Delete" variant="danger" small onPress={() => askDeleteAccount(item.username, (reason) => remove.mutate({ member: item, reason }))} />
+                ) : null}
               </View>
             }
           />

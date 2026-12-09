@@ -86,11 +86,10 @@ describe("the push function, version 5", () => {
   const fn = () => read("supabase/functions/push/index.ts");
   const code = () => noComments(fn());
 
-  it("has seven doors, and says so", () => {
-    expect(fn()).toContain("// One function, seven doors:");
-    expect(code()).toMatch(/type Kind = "activity" \| "post" \| "report" \| "memories" \| "hold" \| "release" \| "unhold";/);
+  it("keeps its seven doors, in order, in version 6 (tests/push-v6.test.ts holds the rest)", () => {
+    expect(code()).toMatch(/type Kind = "activity" \| "post" \| "report" \| "memories" \| "hold" \| "release" \| "unhold" \| /);
     const cases = [...code().matchAll(/case "(\w+)":\s+return json\(await handle\w+\(/g)].map((m) => m[1]);
-    expect(cases).toEqual(["activity", "post", "report", "memories", "hold", "release", "unhold"]);
+    expect(cases.slice(0, 7)).toEqual(["activity", "post", "report", "memories", "hold", "release", "unhold"]);
     expect(code()).toMatch(/case "hold":\s+return json\(await handleHold\(String\(payload\.id \?\? ""\)\)\);/);
     expect(code()).toMatch(/case "release":\s+return json\(await handleRelease\(\)\);/);
     expect(code()).toMatch(/case "unhold":\s+return json\(await handleUnhold\(String\(payload\.id \?\? ""\)\)\);/);

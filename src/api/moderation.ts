@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { isDemoMode } from "@/lib/env";
 import * as demo from "@/demo/store";
 import { demoKeysetPage, pageAfter, type Cursor } from "./keyset";
-import { noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
+import { functionMissing, noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
 import type {
   ApplicationRow,
   ApplicationStatus,
@@ -330,6 +330,28 @@ export async function setSuspension(
     p_suspended: suspended,
     p_note: note,
   });
+  if (error) throw error;
+}
+
+/** Why the admins delete an account (account_deletions.reason, 0051). */
+export type DeletionReason = "under_18" | "impersonation_or_spam" | "other";
+
+/** Said when the database has no admin_delete_account yet (before 0051, or after its rollback). */
+export const DELETE_NEEDS_0051 = "Deleting an account needs migration 0051.";
+
+/**
+ * Admin: delete an account that is not an admin's or a house account's,
+ * with the reason. The database suspends it at once and records the
+ * deletion; the push function then removes its files and the account
+ * (0051, push version 6), within a few minutes.
+ */
+export async function adminDeleteAccount(profileId: string, reason: DeletionReason): Promise<void> {
+  if (isDemoMode()) {
+    demo.demoAdminDeleteAccount(profileId);
+    return;
+  }
+  const { error } = await supabase.rpc("admin_delete_account", { p_profile_id: profileId, p_reason: reason });
+  if (functionMissing(error)) throw new Error(DELETE_NEEDS_0051);
   if (error) throw error;
 }
 

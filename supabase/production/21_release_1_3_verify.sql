@@ -1,14 +1,17 @@
 -- VINTAGE · production · verify release 1.3 (0050: one circle at a time;
--- the review account's photographs; the invitations a new member is given)
+-- 0051: a no holds, and admins delete an account; the review account's
+-- photographs; the invitations a new member is given)
 --
 -- Run after applying 0050_one_circle_at_a_time.sql,
--- 19_reviewer_posts.sql and 20_invitation_allowance.sql (APP_STORE_LAUNCH.md
--- step 4, "Release 1.3", item 5). Paste the whole file into the SQL editor
--- and run it once. Read-only: the block at the start counts the marked
--- members who were never let in and keeps the answer in a setting of this
--- session (the table is 0050's, so it is read only once it is there), and
--- the one SELECT at the end reads the catalogues, the settings, the
--- posts and that answer. Nothing is written. The same script runs on the
+-- 0051_a_no_holds_and_admins_delete.sql, 19_reviewer_posts.sql and
+-- 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release 1.3",
+-- item 7). Paste the whole file into the SQL editor and run it once.
+-- Read-only: the two blocks at the start count the marked members who
+-- were never let in, and the account deletions waiting over an hour with
+-- the job that asks for them again, and keep the answers in settings of
+-- this session (the tables are 0050's and 0051's, so each is read only
+-- once it is there), and the one SELECT at the end reads the catalogues,
+-- the settings, the posts and those answers. Nothing is written. The same script runs on the
 -- policy harness at the end of npm run test:rls, in both of its
 -- databases, and once more there with a stand-in review account before
 -- and after 19, so its expectations are tested too.
@@ -21,7 +24,10 @@
 -- applied.
 --
 -- Row 14 reads 50 once `20_invitation_allowance.sql` has run (before it,
--- production's 10).
+-- production's 10). Row 20 counts the deletions an admin asked for over
+-- an hour ago that push version 6 has not finished: more than 0 means the
+-- push function is not answering (its version, or the hook's secret), and
+-- those accounts wait suspended.
 
 -- Members marked in a circle who were never let in (an applicant, a house
 -- account): 0050's table, read only once it is there. Kept in the setting
@@ -42,6 +48,35 @@ exception when others then
   perform set_config('vintage.verify_1_3_marks', 'could not read: ' || sqlerrm, false);
 end
 $marks$;
+
+-- The account deletions an admin asked for over an hour ago and not done
+-- (0051's table), and the job that asks for them again (pg_cron's), each
+-- read only once it is there. Kept in vintage.verify_1_3_deletions and
+-- vintage.verify_1_3_deletion_job. It never stops the script.
+do $deletions$
+declare
+  v_waiting text;
+  v_job     text;
+begin
+  if to_regclass('public.account_deletions') is null then
+    v_waiting := 'missing';
+  else
+    execute 'select count(*)::text from public.account_deletions d where d.done_at is null and d.asked_at < now() - interval ''1 hour'''
+      into v_waiting;
+  end if;
+  if to_regclass('cron.job') is null then
+    v_job := 'no pg_cron';
+  else
+    execute 'select coalesce((select j.jobname || ''|'' || j.schedule from cron.job j where j.jobname = ''vintage-deletion-retry''), ''missing'')'
+      into v_job;
+  end if;
+  perform set_config('vintage.verify_1_3_deletions', v_waiting, false);
+  perform set_config('vintage.verify_1_3_deletion_job', v_job, false);
+exception when others then
+  perform set_config('vintage.verify_1_3_deletions', 'could not read: ' || sqlerrm, false);
+  perform set_config('vintage.verify_1_3_deletion_job', 'could not read: ' || sqlerrm, false);
+end
+$deletions$;
 
 with checks as (
   -- 0050: founding, a setting.
@@ -98,7 +133,8 @@ with checks as (
          coalesce((select string_agg(p.proname, ',' order by p.proname)
                      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public'
-                      and p.proname in ('founding_member_limit', 'admin_launch', 'admin_set_circle', 'admin_mark_circle', 'admin_unmark_circle')
+                      and p.proname in ('founding_member_limit', 'admin_launch', 'admin_set_circle', 'admin_mark_circle', 'admin_unmark_circle',
+                                        'admin_delete_account', 'finish_account_deletion')
                       and has_function_privilege('anon', p.oid, 'execute')), '<none>'),
          '<none>'
   union all
@@ -149,5 +185,39 @@ with checks as (
                          and (p.media_path !~ '^https://(upload|thumb)\.wikimedia\.org/'
                               or coalesce(p.thumb_path, p.media_path) !~ '^https://(upload|thumb)\.wikimedia\.org/')))::text,
          'true'
+  union all
+  -- 0051: a no holds, and admins delete an account.
+  select 17, '0051: the ways in refuse a rejected account as well as a suspended one', count(*)::text, '3'
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname in ('redeem_invite_link', 'join_with_invite', 'redeem_invite')
+    and p.prosrc like '%if v_status = ''rejected'' then%'
+    and p.prosrc like '%This account can’t take up an invitation.%'
+  union all
+  select 18, '0051: admin_delete_account runs as its owner with an empty search path, members only; finish_account_deletion is the service role''s alone',
+         coalesce((select (a.prosecdef and a.proconfig @> array['search_path=""']
+                           and has_function_privilege('authenticated', a.oid, 'execute')
+                           and not has_function_privilege('anon', a.oid, 'execute')
+                           and f.prosecdef and f.proconfig @> array['search_path=""']
+                           and has_function_privilege('service_role', f.oid, 'execute')
+                           and not has_function_privilege('authenticated', f.oid, 'execute')
+                           and not has_function_privilege('anon', f.oid, 'execute'))::text
+                     from pg_proc a, pg_proc f
+                    where a.oid = to_regprocedure('public.admin_delete_account(uuid,text)')
+                      and f.oid = to_regprocedure('public.finish_account_deletion(uuid)')), 'missing'),
+         'true'
+  union all
+  select 19, '0051: account_deletions: row-level security on, no policies, nothing for members or visitors',
+         coalesce((select (c.relrowsecurity
+                           and not exists (select 1 from pg_policies pp where pp.schemaname = 'public' and pp.tablename = 'account_deletions')
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))::text
+                     from pg_class c where c.oid = to_regclass('public.account_deletions')), 'missing'),
+         'true'
+  union all
+  select 20, '0051: no account deletion has waited more than an hour (push version 6 finishes each)',
+         coalesce(current_setting('vintage.verify_1_3_deletions', true), 'not read'), '0'
+  union all
+  select 21, '0051: the deletion retry job',
+         coalesce(current_setting('vintage.verify_1_3_deletion_job', true), 'not read'), 'vintage-deletion-retry|*/10 * * * *'
 )
 select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;

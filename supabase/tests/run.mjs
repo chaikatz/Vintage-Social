@@ -464,21 +464,21 @@ try {
     }
   }
 
-  // Release 1.3 (0050): its own test, and 19's over the house seed; then
-  // script 20, as production runs it before 21 (APP_STORE_LAUNCH.md step 4,
-  // "Release 1.3"), since 21's row 14 reads the allowance 20 sets (29 ran
-  // 20 only inside its own transaction, which it rolled back); then
-  // script 21, which must run clean in 16 rows, every one ok; then 21
-  // read as it will be with the review account, in one transaction that
-  // is rolled back: a stand-in review account, approved, as the 15 gate
-  // makes one, before 19 (row 15 must read f, every other row t) and after
-  // it (all 16 t).
+  // Release 1.3 (0050, 0051): their own tests, and 19's over the house
+  // seed; then script 20, as production runs it before 21
+  // (APP_STORE_LAUNCH.md step 4, "Release 1.3"), since 21's row 14 reads
+  // the allowance 20 sets (29 ran 20 only inside its own transaction,
+  // which it rolled back); then script 21, which must run clean in 21
+  // rows, every one ok; then 21 read as it will be with the review
+  // account, in one transaction that is rolled back: a stand-in review
+  // account, approved, as the 15 gate makes one, before 19 (row 15 must
+  // read f, every other row t) and after it (all 21 t).
   const release13Verify = join(here, "..", "production", "21_release_1_3_verify.sql");
   const reviewerPosts = join(here, "..", "production", "19_reviewer_posts.sql");
   const allowance = join(here, "..", "production", "20_invitation_allowance.sql");
   if (res.status === 0 && process.exitCode !== 1) {
     console.log("");
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql"]) {
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"]) {
       if (process.exitCode === 1) break;
       if (!existsSync(join(here, file))) continue;
       process.stdout.write(`· supabase/tests/${file} … `);
@@ -512,7 +512,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 16 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 21 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");
@@ -546,7 +546,7 @@ try {
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
       const beforeOk = before.every((l) => (l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t")));
       const afterOk = withPosts.every((l) => l.endsWith("|t"));
-      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 16 || withPosts.length !== 16 || !beforeOk || !afterOk || errors.length > 0) {
+      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 21 || withPosts.length !== 21 || !beforeOk || !afterOk || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(out);
         process.stderr.write(r.stderr ?? "");
@@ -718,7 +718,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 16 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 21 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");

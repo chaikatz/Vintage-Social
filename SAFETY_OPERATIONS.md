@@ -42,7 +42,12 @@ How to read it:
 - Not yet is the answer for anyone whose circle is not open: Waitlist,
   and their screen says "Not yet. VINTAGE opens one circle at a time, and
   yours isn’t open yet." Reject, which says "Not this time", is only for
-  someone under 18, an impersonation, or spam.
+  an impersonation or spam. A rejected account cannot take up a member's
+  invitation either (0051). Someone under 18 is not rejected but deleted:
+  Delete account on their application (or Admin → Members), reason Under
+  18, confirmed twice. Their account is suspended at once and deleted,
+  with everything of theirs, within a few minutes; the Privacy Policy and
+  the Terms say an under-18 account is suspended and deleted.
 
 ## 2. The 48-hour removal (intimate images shared without consent)
 
@@ -231,6 +236,9 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
   (section 4, Records). Keep them for a year from the day the report was
   submitted, even if the member deletes the account. **Confirm with
   counsel.**
+- Never delete an account in a CyberTipline case until its details are
+  saved (above): Delete account on 1.3 removes its email, profile and
+  photographs within minutes, as the member's own deletion does.
 - Suspend the account (Profile → shield → Members → Suspend). Never tell
   the member why, or that a report was made. **Confirm with counsel.**
 - If anyone is in immediate danger, call the police first.
@@ -315,7 +323,8 @@ address and phone; and their consent to the jurisdiction of a federal court
 - OWNER: the number of valid notices that ends a membership
 - Count valid notices per member in the records below. At that number,
   suspend the account (Profile → shield → Members → Suspend), tell the
-  member by email, and, if the owner decides, delete it as
+  member by email, and, if the owner decides, delete it from Admin →
+  Members (1.3: Delete, reason Something else), or as
   `APP_STORE_LAUNCH.md` step 10 describes. **Confirm with counsel.**
 
 **Records.** For each notice and counter-notice: its reference (R-…), when

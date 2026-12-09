@@ -12,8 +12,17 @@ import { LoadFailed } from "@/components/LoadFailed";
 import { undecided, withIds, withoutIds } from "@/components/decidedRows";
 import { pagesOf, rowsOf, withRowsBack, withoutRows, type QueuePages } from "@/components/admin/queuePages";
 import { colors, radii, spacing, type } from "@/theme";
-import { decideApplication, fetchApplications, fetchKnownMembers, nextAdminCursor, type AdminCursor } from "@/api/moderation";
+import {
+  adminDeleteAccount,
+  decideApplication,
+  fetchApplications,
+  fetchKnownMembers,
+  nextAdminCursor,
+  type AdminCursor,
+  type DeletionReason,
+} from "@/api/moderation";
 import { errorMessage } from "@/utils/errorMessage";
+import { askDeleteAccount, deletionStarted } from "@/utils/deleteAccountAsk";
 import { postAge } from "@/utils/time";
 import { knownToLine, namesIn } from "@/utils/knownTo";
 import { waitingLine } from "@/utils/launchWords";
@@ -96,6 +105,15 @@ export default function AdminApplications() {
       setDeciding((ids) => withoutIds(ids, [app.id]));
       return queryClient.invalidateQueries({ queryKey: ["admin-apps"] });
     },
+  });
+
+  // Delete account (0051), asked twice: the account is suspended at once
+  // and gone, with its application, within a few minutes (push version 6).
+  const remove = useMutation({
+    mutationFn: ({ app, reason }: { app: ApplicationRow; reason: DeletionReason }) => adminDeleteAccount(app.user_id, reason),
+    onSuccess: (_done, { app }) => showAlert(...deletionStarted(app.desired_username)),
+    onError: (err) => showAlert("Couldn’t delete the account", errorMessage(err, "Nothing was deleted. Try again in a moment.")),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin-apps"] }),
   });
 
   // After every hook: a member who is not an admin never sees this, even from a link.
@@ -195,11 +213,11 @@ export default function AdminApplications() {
                       title="Reject"
                       variant="danger"
                       small
-                      // A flat no is only for someone under 18, an impersonation or spam: asked first, so it is never a slip.
+                      // A flat no is only for an impersonation or spam; someone under 18 is deleted instead: asked first, so it is never a slip.
                       onPress={() =>
                         showAlert(
                           "Reject this application?",
-                          "A flat no is only for someone under 18, an impersonation, or spam. Anyone else can be waitlisted: their screen says their circle isn’t open yet.",
+                          "A flat no is only for an impersonation or spam. Someone under 18 is deleted instead: Delete account. Anyone else can be waitlisted: their screen says their circle isn’t open yet.",
                           [
                             { text: "Reject", style: "destructive", onPress: () => decide.mutate({ app: item, decision: "rejected" }) },
                             { text: "Cancel", style: "cancel" },
@@ -210,6 +228,16 @@ export default function AdminApplications() {
                     />
                   ) : null}
                 </View>
+              ) : null}
+              {tab !== "approved" ? (
+                // Someone under 18, an impersonation or spam: the account goes, asked twice (0051).
+                <Text
+                  style={styles.delete}
+                  accessibilityRole="button"
+                  onPress={() => askDeleteAccount(item.desired_username, (reason) => remove.mutate({ app: item, reason }))}
+                >
+                  Delete account
+                </Text>
               ) : null}
             </View>
           );
@@ -256,4 +284,5 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: "row", marginTop: spacing.md, gap: spacing.sm },
   actionButton: { flex: 1 },
+  delete: { fontSize: 13, color: colors.danger, marginTop: spacing.md, paddingVertical: 4, alignSelf: "flex-start" },
 });

@@ -1,6 +1,6 @@
 // VINTAGE · push
 //
-// One function, seven doors:
+// One function, eight doors:
 //   { kind: "activity", id }  a new Activity row — like, comment, follow,
 //                             follow request, tag, message, admin note
 //   { kind: "post", id }      a new photograph — tell the people who follow
@@ -17,6 +17,17 @@
 //                             down to the photograph's id and the dates
 //   { kind: "unhold", id }    a removed photograph restored — move its
 //                             files back where they were
+//   { kind: "purge", id }     an account the admins delete (0051) — remove
+//                             its files from media, thumbnails and
+//                             avatars, then have the database delete the
+//                             account (finish_account_deletion)
+//
+// Version 6 (release 1.3): the purge door. The way back is version 5, the
+// repository's push function at 7fd2fd0, deployed the same way
+// (--no-verify-jwt), and only after 0051's job (vintage-deletion-retry)
+// is unscheduled: version 5 answers "Unknown kind" to a purge, so an
+// account the admins delete stays suspended, its files in place, until it
+// is deleted by hand (APP_STORE_LAUNCH.md step 10).
 //
 // Version 5 (release 1.2). The way back is version 4, the repository's
 // push function at 08077c1, deployed the same way (--no-verify-jwt), and
@@ -79,6 +90,8 @@ import {
   invitationNote,
   memoryDays,
   pickMemories,
+  PURGE_BUCKETS,
+  purgeBatches,
   PUSH_SECRET_HEADER,
   sendToExpo,
   withDeadline,
@@ -102,7 +115,7 @@ const TICKETS_PER_WRITE = 500;
 /** How long one database request may take before it is given up on. */
 const DB_TIMEOUT_MS = 10_000;
 
-type Kind = "activity" | "post" | "report" | "memories" | "hold" | "release" | "unhold";
+type Kind = "activity" | "post" | "report" | "memories" | "hold" | "release" | "unhold" | "purge";
 
 interface Prefs {
   likes: boolean;
@@ -186,6 +199,8 @@ Deno.serve(async (req) => {
         return json(await handleRelease());
       case "unhold":
         return json(await handleUnhold(String(payload.id ?? "")));
+      case "purge":
+        return json(await handlePurge(String(payload.id ?? "")));
       default:
         return new Response("Unknown kind", { status: 400 });
     }
@@ -805,4 +820,97 @@ async function handleUnhold(postId: string): Promise<unknown> {
   }
   console.log(`unhold ${postId}: ${moved} files back`);
   return { unheld: moved };
+}
+
+// ---------------------------------------------------------------------------
+// an account the admins delete (0051): its files, then the account
+// ---------------------------------------------------------------------------
+//
+// admin_delete_account suspends the account, records the deletion and
+// asks for this; 0051's job (vintage-deletion-retry) asks again every ten
+// minutes while it is not done, so each step here may run twice. Only an
+// account whose deletion is recorded and not done is touched: a call for
+// anyone else removes nothing. Each bucket a member owns is listed a
+// thousand names at a time (one list call stops at a thousand without
+// saying so), emptied a hundred at a time, and listed again, up to three
+// rounds, as the app empties a member's own (src/api/account.ts). A folder
+// that cannot be read or emptied leaves the account as it is, suspended,
+// for the job to ask again: deleting it with its files still there would
+// leave them public by address. Only once all three list empty does the
+// database delete the account (finish_account_deletion, the service
+// role's alone), as delete_my_account deletes a member's own. held is
+// never touched: its folders are photographs' ids. Logs say the account's
+// id and the bucket, never a file's name.
+
+/** How many names one list call returns at most. */
+const PURGE_LIST = 1000;
+/** A ceiling on pages, so a listing that never ends cannot hold the call. */
+const PURGE_LIST_PAGES = 200;
+/** Times a folder is emptied and listed again before the call gives up, for now. */
+const PURGE_ROUNDS = 3;
+
+/** Every file in the account's folder of a bucket, or null when a page could not be read. */
+async function folderFiles(bucket: string, id: string): Promise<string[] | null> {
+  const paths: string[] = [];
+  for (let page = 0; page < PURGE_LIST_PAGES; page++) {
+    const { data, error } = await admin.storage
+      .from(bucket)
+      .list(id, { limit: PURGE_LIST, offset: page * PURGE_LIST, sortBy: { column: "name", order: "asc" } });
+    if (error) return null;
+    const rows = data ?? [];
+    // A folder within the folder lists with no id; the app makes none.
+    for (const f of rows) if ((f as { id?: string | null }).id !== null) paths.push(`${id}/${f.name}`);
+    if (rows.length < PURGE_LIST) break;
+  }
+  return paths;
+}
+
+/** Remove what the folder holds, then list it again, until it lists empty. Whether it did. */
+async function emptyFolder(bucket: string, id: string): Promise<boolean> {
+  for (let round = 0; round < PURGE_ROUNDS; round++) {
+    const paths = await folderFiles(bucket, id);
+    if (paths === null) return false;
+    if (paths.length === 0) return true;
+    for (const batch of purgeBatches(paths)) {
+      const { error } = await admin.storage.from(bucket).remove(batch);
+      if (error) return false;
+    }
+  }
+  const left = await folderFiles(bucket, id);
+  return left !== null && left.length === 0;
+}
+
+/**
+ * An account the admins delete (admin_delete_account, 0051; its retry
+ * job): its files go from media, thumbnails and avatars, then the
+ * database deletes the account. Only while its deletion is recorded and
+ * not done.
+ */
+async function handlePurge(id: string): Promise<unknown> {
+  if (!id) return { purged: false, reason: "no id" };
+  const { data: row, error } = await admin
+    .from("account_deletions")
+    .select("profile_id, done_at")
+    .eq("profile_id", id)
+    .maybeSingle();
+  if (error) {
+    console.error(`purge ${id}: its record could not be read, and the deletion will be asked again`);
+    return { purged: false, reason: "read failed" };
+  }
+  // A misfired call never touches a member's files.
+  if (!row || row.done_at) return { purged: false, reason: "not being deleted" };
+
+  for (const bucket of PURGE_BUCKETS) {
+    if (!(await emptyFolder(bucket, id))) {
+      console.error(`purge ${id}: files left in ${bucket}, and the deletion will be asked again`);
+      return { purged: false, reason: "files left" };
+    }
+  }
+  const { data: answer, error: finishError } = await admin.rpc("finish_account_deletion", { p_profile_id: id });
+  if (finishError) {
+    console.error(`purge ${id}: its files are gone but the account was not deleted, and the deletion will be asked again`);
+    return { purged: false, reason: "not finished" };
+  }
+  console.log(`purge ${id}: ${String(answer)}`);
+  return { purged: answer === "deleted" || answer === "done already", answer };
 }

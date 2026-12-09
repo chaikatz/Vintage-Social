@@ -532,6 +532,10 @@ export type Database = {
       admin_set_circle: { Args: { p_circle: number | null; p_name: string; p_target: number }; Returns: number };
       admin_mark_circle: { Args: { p_circle: number; p_usernames: string[] }; Returns: unknown };
       admin_unmark_circle: { Args: { p_profile_id: string }; Returns: undefined };
+      /** 0051: an admin deletes an account (suspended now; push version 6 removes its files, then the account). */
+      admin_delete_account: { Args: { p_profile_id: string; p_reason: string }; Returns: undefined };
+      /** 0051: the push function's alone (the service role): the account deleted once its files are gone. */
+      finish_account_deletion: { Args: { p_profile_id: string }; Returns: string };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

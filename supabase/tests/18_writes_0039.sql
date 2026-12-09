@@ -747,13 +747,16 @@ insert into tests.results (name, expected, actual) values
 
 -- Then 0041 after it, as the files run in order: 0039 takes back every
 -- update on profiles and gives back its own five columns, so the column
--- 0041 gives members (show_member_no) is given again by 0041 alone.
+-- 0041 gives members (show_member_no) is given again by 0041 alone. And
+-- 0051 after that: it restates join_with_invite and redeem_invite (a
+-- rejected account refused as a suspended one), so they are as they were.
 \o /dev/null
 \ir ../migrations/0039_writes_only_what_the_app_writes.sql
 \ir ../migrations/0041_member_number_shown_by_choice.sql
+\ir ../migrations/0051_a_no_holds_and_admins_delete.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('0039 applied again over its rollback (and 0041 after it): every table''s and column''s privileges as the first time', '0',
+  ('0039 applied again over its rollback (and 0041 and 0051 after it): every table''s and column''s privileges as the first time', '0',
    (select count(*)::text from (
       (select * from w_acl
        except
@@ -782,13 +785,14 @@ insert into tests.results (name, expected, actual) values
       and p.pronamespace = 'public'::regnamespace and p.proname in ('join_with_invite', 'redeem_invite', 'create_invite')
      where pg_get_functiondef(p.oid) = f.def and p.proacl::text = f.acl));
 
--- And once more on top of itself (0041 after it again): nothing changes.
+-- And once more on top of itself (0041 and 0051 after it again): nothing changes.
 \o /dev/null
 \ir ../migrations/0039_writes_only_what_the_app_writes.sql
 \ir ../migrations/0041_member_number_shown_by_choice.sql
+\ir ../migrations/0051_a_no_holds_and_admins_delete.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('0039 applied a third time (and 0041 after it) changes nothing', '0,0',
+  ('0039 applied a third time (and 0041 and 0051 after it) changes nothing', '0,0',
    (select count(*)::text from (
       select c.oid::regclass::text, c.relacl::text,
              (select string_agg(a.attname || '=' || a.attacl::text, ' ' order by a.attnum)

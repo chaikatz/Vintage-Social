@@ -1027,6 +1027,12 @@ describe("a username written into a sentence", () => {
         /^`Reinstate \$\{member\.username\}\?`$/,
       ],
       "app/messages/[id].tsx": [/^`Block \$\{peer\.username\}\?`$/],
+      // An admin deleting an account (0051): its two questions, and what is said once it is asked for.
+      "src/utils/deleteAccountAsk.ts": [
+        /^`Delete \$\{username\}’s account\?`$/,
+        /^`Delete \$\{username\} for good\?`$/,
+        /^`\$\{username\} is suspended now\. Their account and everything of theirs are gone within a few minutes\.`$/,
+      ],
       "app/user/[username].tsx": [/^`Block \$\{profile\.username\}\?`$/],
       // Spoken by VoiceOver, never drawn.
       "app/(tabs)/search.tsx": [/^`Forget \$\{item\.username\}`$/],
