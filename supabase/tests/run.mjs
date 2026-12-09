@@ -464,6 +464,84 @@ try {
     }
   }
 
+  // Release 1.3 (0050): its own test, and 19's over the house seed; then
+  // script 21, which must run clean in 16 rows, every one ok; then 21
+  // read as it will be with the review account, in one transaction that
+  // is rolled back: a stand-in review account, approved, as the 15 gate
+  // makes one, before 19 (row 15 must read f, every other row t) and after
+  // it (all 16 t).
+  const release13Verify = join(here, "..", "production", "21_release_1_3_verify.sql");
+  const reviewerPosts = join(here, "..", "production", "19_reviewer_posts.sql");
+  if (res.status === 0 && process.exitCode !== 1) {
+    console.log("");
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql"]) {
+      if (process.exitCode === 1) break;
+      if (!existsSync(join(here, file))) continue;
+      process.stdout.write(`· supabase/tests/${file} … `);
+      const started = Date.now();
+      const r = psql(["-U", "vintage_owner", "-f", join(here, file)], { allowFail: true });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+        const note = (r.stderr ?? "").split("\n").find((l) => l.includes("checks passed"));
+        if (note) console.log(note.replace(/^NOTICE:\s*/, "✓ "));
+      }
+    }
+    if (existsSync(release13Verify) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/21_release_1_3_verify.sql … ");
+      const r = psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify], { allowFail: true });
+      const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
+      const failing = rows.filter((l) => !l.endsWith("|t"));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      if (r.status !== 0 || rows.length !== 16 || failing.length > 0 || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${rows.length} checks in one table, every one ok, no error)`);
+      }
+    }
+    if (existsSync(release13Verify) && existsSync(reviewerPosts) && process.exitCode !== 1) {
+      process.stdout.write("· supabase/production/21_release_1_3_verify.sql with the review account, before and after 19 (rolled back) … ");
+      const gate13 = join(dir, "21_release_1_3_gate.sql");
+      writeFileSync(gate13, [
+        "begin;",
+        "insert into auth.users (id, email, raw_user_meta_data) values ('0a210000-0000-4000-8000-000000000021', 'app-review@example.test', '{\"username\": \"app_review\", \"full_name\": \"App Review\"}');",
+        "update public.profiles set status = 'approved', invite_quota = 5 where username = 'app_review';",
+        "\\echo before-posts",
+        `\\i '${release13Verify}'`,
+        "\\o /dev/null",
+        `\\i '${reviewerPosts}'`,
+        "\\o",
+        "\\echo with-posts",
+        `\\i '${release13Verify}'`,
+        "rollback;",
+      ].join("\n") + "\n");
+      if (runAs) execFileSync("chown", [runAs, gate13]);
+      const r = psql(["-U", "vintage_owner", "-q", "-A", "-F", "|", "-f", gate13], { allowFail: true });
+      const out = r.stdout ?? "";
+      const rowsIn = (part) => part.split("\n").filter((l) => /^\d+\|/.test(l));
+      const before = rowsIn(out.slice(out.indexOf("before-posts"), out.indexOf("with-posts")));
+      const withPosts = rowsIn(out.slice(out.indexOf("with-posts")));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      const beforeOk = before.every((l) => (l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t")));
+      const afterOk = withPosts.every((l) => l.endsWith("|t"));
+      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 16 || withPosts.length !== 16 || !beforeOk || !afterOk || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(out);
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${before.length} rows: before 19 only row 15 reads f; after it, every one ok)`);
+      }
+    }
+  }
+
   // The staging runbook is SQL a person pastes by hand into the Supabase
   // editor. Run it here too, so a typo in it is found by `npm run test:rls`
   // rather than by someone at a keyboard at midnight.
@@ -598,6 +676,22 @@ try {
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
       if (r.status !== 0 || rows.length !== 26 || failing.length > 0 || errors.length > 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${rows.length} checks, every one ok)`);
+      }
+    }
+    // Release 1.3's script 21 here too: this database applied 0050 as well.
+    if (ok && existsSync(release13Verify) && process.exitCode !== 1) {
+      process.stdout.write(`· ${alone}: supabase/production/21_release_1_3_verify.sql … `);
+      const r = psqlOn(alone, ["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify], { allowFail: true });
+      const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
+      const failing = rows.filter((l) => !l.endsWith("|t"));
+      const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
+      if (r.status !== 0 || rows.length !== 16 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");

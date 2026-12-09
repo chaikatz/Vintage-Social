@@ -18,8 +18,8 @@ const pages = readdirSync(path.join(root, "app/admin"))
   .map((f) => `app/admin/${f}`);
 
 describe("every admin page", () => {
-  it("is found (the dashboard and the four under it)", () => {
-    expect(pages.sort()).toEqual(["app/admin/applications.tsx", "app/admin/growth.tsx", "app/admin/index.tsx", "app/admin/members.tsx", "app/admin/reports.tsx"]);
+  it("is found (the dashboard and the five under it)", () => {
+    expect(pages.sort()).toEqual(["app/admin/applications.tsx", "app/admin/growth.tsx", "app/admin/index.tsx", "app/admin/launch.tsx", "app/admin/members.tsx", "app/admin/reports.tsx"]);
   });
 
   for (const file of pages) {
@@ -63,6 +63,7 @@ describe("an alert about something that did not happen", () => {
     "app/admin/index.tsx",
     "app/admin/applications.tsx",
     "app/admin/growth.tsx",
+    "app/admin/launch.tsx",
     "app/admin/members.tsx",
     "app/admin/reports.tsx",
     "app/(gate)/pending.tsx",

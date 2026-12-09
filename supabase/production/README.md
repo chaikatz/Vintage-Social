@@ -114,6 +114,35 @@ which carries every migration's rollback too:
 house viewers (0045), who see every house account; its last block does
 that alone for the account as it already is.
 
+## Release 1.3 (migration 0050)
+
+Release 1.3's scripts run in the order of step 4's "Release 1.3" in
+`APP_STORE_LAUNCH.md`, after every item of "Release 1.2", which carries
+each one's way back too:
+
+- `19_reviewer_posts.sql`, after 0050: gives the App Review account three
+  photographs of its own, copied from house photographs already on
+  production (Wikimedia Commons, public domain or CC0; open the three
+  pages its header names first). It stops, adding nothing, if there is
+  no review account or a source is missing, removed, or not from
+  Wikimedia. Safe to run again.
+- `20_invitation_allowance.sql`: each member let in from now on is given
+  5 invitations while circle one joins (3 from the day it is full, set in
+  Admin → Invitations per member). Nobody's allowance is taken down; its
+  second table lists the members with more than five left.
+- `21_release_1_3_verify.sql`, after 0050, 19 and 20: read-only, one table
+  of 16 rows. Every `ok` must read true. Row 14 reads 5 while circle one
+  joins, and 3 after.
+- `22_close_founding.sql` is not run with the others: it is run in its
+  place in that order on a later day, the day circle two opens. It sets
+  the founding cut-off (`app_settings.founding_member_limit`, 0050) at the
+  last member number given, so everyone let in after is told "member
+  no."; everyone already told "founding member" stays one.
+
+Circles hold members only. The names of people who are not yet members
+stay on the owner's own laptop, never on the server: Admin → Launch marks
+members by username and keeps nothing of a name it did not find.
+
 ---
 
 ## The RPC surface

@@ -394,7 +394,7 @@ from the import of `@/components/MemberText` (in
 `<NamedWords words={…} …/>` goes back to the words its function writes
 (`You blocked {profile.username}`, and the two sentences as strings with
 `profile.username`) and its import goes; in `app/admin/applications.tsx`
-the inviter's line goes back to `invited by {item.inviter}`, and in
+the inviter's line goes back to `says they know {item.inviter}`, and in
 `app/(gate)/invite.tsx` the blurb's `<NamedWords …/>` goes back to the two
 sentences as strings with `inviter`, and its import goes; in
 `src/components/EmptyState.tsx` the `name` prop, the function body and

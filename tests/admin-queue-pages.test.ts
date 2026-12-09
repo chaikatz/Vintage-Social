@@ -90,12 +90,14 @@ describe("the applications and reports screens", () => {
     it(`${file} reads its queue a page at a time, and asks for the next as the list nears its end`, () => {
       const src = code(file);
       // A queue is never read as one list. The reports screen reads one list besides its queue: what is due,
-      // at most twenty, nearest first (fetchDueReports), drawn above the open list.
+      // at most twenty, nearest first (fetchDueReports), drawn above the open list. The applications screen
+      // reads one thing besides its queue (1.3): which of the usernames the applications shown name are
+      // members', for each card's "Known to" (fetchKnownMembers), never a list of applications.
       const lists = src.match(/\buseQuery\(\{[\s\S]*?\n {2}\}\);/g) ?? [];
       expect(lists).toEqual(
         name === "reports"
           ? ['useQuery({\n    queryKey: ["admin-reports", "due"],\n    queryFn: fetchDueReports,\n    enabled: isAdmin,\n  });']
-          : [],
+          : ['useQuery({\n    queryKey: ["admin-known", names],\n    queryFn: () => fetchKnownMembers(names),\n    enabled: isAdmin,\n    placeholderData: keepPreviousData,\n  });'],
       );
       expect(src.match(/\buseQuery\(/g) ?? []).toHaveLength(lists.length);
       expect(src).toMatch(

@@ -72,6 +72,12 @@ export type ProfileRow = {
   invited_by: string | null;
   /** Private members approve each follower by hand. */
   is_private: boolean;
+  /**
+   * One of the club's own house accounts (0011), never a member's. Read
+   * only where a list must leave them out (the admins' Known to,
+   * fetchKnownMembers); absent from rows read without it.
+   */
+  is_house?: boolean;
   post_count: number;
   follower_count: number;
   following_count: number;
@@ -521,6 +527,11 @@ export type Database = {
         Args: Record<string, never>;
         Returns: unknown;
       };
+      /** 0050: the admins' Launch screen (src/api/launch.ts). */
+      admin_launch: { Args: Record<string, never>; Returns: unknown };
+      admin_set_circle: { Args: { p_circle: number | null; p_name: string; p_target: number }; Returns: number };
+      admin_mark_circle: { Args: { p_circle: number; p_usernames: string[] }; Returns: unknown };
+      admin_unmark_circle: { Args: { p_profile_id: string }; Returns: undefined };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

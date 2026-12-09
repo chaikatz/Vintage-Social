@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { Redirect } from "expo-router";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/providers/SessionProvider";
 import { Screen } from "@/components/Screen";
 import { Avatar } from "@/components/Avatar";
@@ -12,9 +12,11 @@ import { LoadFailed } from "@/components/LoadFailed";
 import { undecided, withIds, withoutIds } from "@/components/decidedRows";
 import { pagesOf, rowsOf, withRowsBack, withoutRows, type QueuePages } from "@/components/admin/queuePages";
 import { colors, radii, spacing, type } from "@/theme";
-import { decideApplication, fetchApplications, nextAdminCursor, type AdminCursor } from "@/api/moderation";
+import { decideApplication, fetchApplications, fetchKnownMembers, nextAdminCursor, type AdminCursor } from "@/api/moderation";
 import { errorMessage } from "@/utils/errorMessage";
 import { postAge } from "@/utils/time";
+import { knownToLine, namesIn } from "@/utils/knownTo";
+import { waitingLine } from "@/utils/launchWords";
 import type { ApplicationRow, ApplicationStatus } from "@/types/db";
 import { showAlert } from "@/utils/alert";
 import { useNameFace } from "@/utils/nameFace";
@@ -46,6 +48,19 @@ export default function AdminApplications() {
     enabled: isAdmin,
   });
   const rows = useMemo(() => rowsOf(apps.data), [apps.data]);
+
+  // "Who do you know inside?": the usernames the applicants shown wrote,
+  // and which of them are members', for each card's "Known to". Read here,
+  // kept nowhere, and never used to order the list: a person decides, and
+  // the list stays in the order fetchApplications gives (oldest first).
+  const names = useMemo(() => [...new Set(rows.flatMap((r) => namesIn(r.inviter)))].sort(), [rows]);
+  const known = useQuery({
+    queryKey: ["admin-known", names],
+    queryFn: () => fetchKnownMembers(names),
+    enabled: isAdmin,
+    placeholderData: keepPreviousData,
+  });
+  const members = useMemo(() => new Set(known.data ?? []), [known.data]);
 
   // The card leaves the list the moment the decision is tapped and comes
   // back if the database refused it, with the reason on screen — a tap
@@ -86,6 +101,8 @@ export default function AdminApplications() {
   // After every hook: a member who is not an admin never sees this, even from a link.
   if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
 
+  const now = new Date();
+
   return (
     <Screen padded={false}>
       <View style={styles.tabs}>
@@ -124,56 +141,79 @@ export default function AdminApplications() {
             <EmptyState title={`No ${tab} applications`} />
           ) : null
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <Avatar path={item.avatar_url} username={item.desired_username} size={44} />
-              <View style={styles.cardHeaderText}>
-                <Text style={[styles.username, face(15, "alone")]}>{item.desired_username}</Text>
-                <Text style={styles.meta}>
-                  {item.full_name}
-                  {item.city ? ` · ${item.city}` : ""} · {postAge(item.created_at)}
-                </Text>
-                {item.social_handle ? <Text style={styles.meta}>{item.social_handle}</Text> : null}
-                {item.inviter ? (
+        renderItem={({ item }) => {
+          // How long it has waited, on the queue still to be answered: marked from the fifth day.
+          const waiting = tab === "pending" ? waitingLine(item.created_at, now) : null;
+          const named = namesIn(item.inviter);
+          const knownTo = knownToLine(named.filter((n) => members.has(n)));
+          return (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Avatar path={item.avatar_url} username={item.desired_username} size={44} />
+                <View style={styles.cardHeaderText}>
+                  <Text style={[styles.username, face(15, "alone")]}>{item.desired_username}</Text>
                   <Text style={styles.meta}>
-                    {/* Editorial (Preview): who sent them, as the applicant wrote it: in the names' face where it reads as a username. */}
-                    <NamedWords words={(name) => `invited by ${name}`} name={item.inviter} size={12} />
+                    {item.full_name}
+                    {item.city ? ` · ${item.city}` : ""} ·{" "}
+                    {waiting ? (
+                      <Text style={waiting.flag === "late" ? styles.late : waiting.flag === "due" ? styles.due : undefined}>{waiting.text}</Text>
+                    ) : (
+                      postAge(item.created_at)
+                    )}
                   </Text>
-                ) : null}
+                  {item.social_handle ? <Text style={styles.meta}>{item.social_handle}</Text> : null}
+                  {item.inviter ? (
+                    <Text style={styles.meta}>
+                      {/* Editorial (Preview): who they know inside, as the applicant wrote it: in the names' face where it reads as a username. */}
+                      <NamedWords words={(name) => `says they know ${name}`} name={item.inviter} size={12} />
+                    </Text>
+                  ) : null}
+                  {knownTo ? <Text style={[styles.meta, styles.known]}>{knownTo}</Text> : null}
+                  {known.isError && named.length > 0 ? <Text style={styles.meta}>Couldn’t check who they know just now.</Text> : null}
+                </View>
               </View>
+              <Text style={styles.reason}>“{item.reason}”</Text>
+              {tab !== "approved" ? (
+                <View style={styles.actions}>
+                  <Button
+                    title="Approve"
+                    small
+                    onPress={() => decide.mutate({ app: item, decision: "approved" })}
+                    style={styles.actionButton}
+                  />
+                  {tab !== "waitlisted" ? (
+                    <Button
+                      title="Waitlist"
+                      variant="secondary"
+                      small
+                      onPress={() => decide.mutate({ app: item, decision: "waitlisted" })}
+                      style={styles.actionButton}
+                    />
+                  ) : null}
+                  {tab !== "rejected" ? (
+                    <Button
+                      title="Reject"
+                      variant="danger"
+                      small
+                      // A flat no is only for someone under 18, an impersonation or spam: asked first, so it is never a slip.
+                      onPress={() =>
+                        showAlert(
+                          "Reject this application?",
+                          "A flat no is only for someone under 18, an impersonation, or spam. Anyone else can be waitlisted: their screen says their circle isn’t open yet.",
+                          [
+                            { text: "Reject", style: "destructive", onPress: () => decide.mutate({ app: item, decision: "rejected" }) },
+                            { text: "Cancel", style: "cancel" },
+                          ],
+                        )
+                      }
+                      style={styles.actionButton}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
             </View>
-            <Text style={styles.reason}>“{item.reason}”</Text>
-            {tab !== "approved" ? (
-              <View style={styles.actions}>
-                <Button
-                  title="Approve"
-                  small
-                  onPress={() => decide.mutate({ app: item, decision: "approved" })}
-                  style={styles.actionButton}
-                />
-                {tab !== "waitlisted" ? (
-                  <Button
-                    title="Waitlist"
-                    variant="secondary"
-                    small
-                    onPress={() => decide.mutate({ app: item, decision: "waitlisted" })}
-                    style={styles.actionButton}
-                  />
-                ) : null}
-                {tab !== "rejected" ? (
-                  <Button
-                    title="Reject"
-                    variant="danger"
-                    small
-                    onPress={() => decide.mutate({ app: item, decision: "rejected" })}
-                    style={styles.actionButton}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        )}
+          );
+        }}
       />
     </Screen>
   );
@@ -201,6 +241,9 @@ const styles = StyleSheet.create({
   cardHeaderText: { marginLeft: spacing.md, flex: 1 },
   username: { fontSize: 15, fontWeight: "600", color: colors.ink },
   meta: { fontSize: 12, color: colors.inkFaint, marginTop: 1 },
+  known: { color: colors.ink },
+  due: { color: colors.accent },
+  late: { color: colors.danger },
   reason: {
     ...type.body,
     fontSize: 14,

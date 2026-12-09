@@ -9,9 +9,11 @@
  * can enter — an admin approving an application, or a nomination being
  * redeemed — and by nothing else. It is not a field a member can set.
  *
- * The first ten thousand are founding members, permanently. The cut-off is
- * on the number, not on a date or a flag, so it cannot drift: member 9,999
- * is founding whether they joined on the first day or the last.
+ * Founding is the database's to say, once, in the welcome note, at the
+ * moment a number is given: a number at or below `founding_member_limit()`
+ * (a setting since 0050, closed by the owner on the day circle two opens)
+ * is told "founding member". The app never draws it: no rank on a profile
+ * or a print.
  *
  * Whether others see it is the member's choice (Settings, "Show my member
  * number"; `profiles.show_member_no`, 0041). Hidden unless they choose to
@@ -20,14 +22,11 @@
  * number in their Members list, whatever the member chose.
  */
 
-/** Members numbered at or below this are founding members, for good. */
-export const FOUNDING_MEMBER_LIMIT = 10_000;
-
-/** Width of the printed number — enough for the founding run. */
+/** Width of the printed number. */
 const DIGITS = 5;
 
 /**
- * `27` → `NO. 00027`. Numbers past the founding run print at their natural
+ * `27` → `NO. 00027`. Numbers past five digits print at their natural
  * width rather than being truncated.
  */
 export function formatMemberNumber(memberNo: number): string {
@@ -46,10 +45,6 @@ export function memberNumberText(memberNo: number): string {
  */
 export function showsMemberNumber(profile: { show_member_no?: boolean | null } | null | undefined): boolean {
   return profile?.show_member_no === true;
-}
-
-export function isFoundingMember(memberNo: number | null | undefined): boolean {
-  return typeof memberNo === "number" && memberNo >= 1 && memberNo <= FOUNDING_MEMBER_LIMIT;
 }
 
 /**

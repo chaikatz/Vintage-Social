@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  FOUNDING_MEMBER_LIMIT,
   formatMemberNumber,
-  isFoundingMember,
   memberNumberText,
   membershipLine,
   showsMemberNumber,
@@ -16,26 +14,19 @@ describe("membership numbers", () => {
     expect(formatMemberNumber(10_000)).toBe("NO. 10000");
   });
 
-  it("does not truncate numbers past the founding run", () => {
+  it("does not truncate numbers past five digits", () => {
     expect(formatMemberNumber(123_456)).toBe("NO. 123456");
   });
 
-  it("counts the first ten thousand as founding members, and nobody else", () => {
-    expect(isFoundingMember(1)).toBe(true);
-    expect(isFoundingMember(FOUNDING_MEMBER_LIMIT)).toBe(true);
-    expect(isFoundingMember(FOUNDING_MEMBER_LIMIT + 1)).toBe(false);
-  });
-
-  it("treats a member with no number as not founding", () => {
-    // An applicant has no number until an admin lets them in.
-    expect(isFoundingMember(null)).toBe(false);
-    expect(isFoundingMember(undefined)).toBe(false);
-    expect(isFoundingMember(0)).toBe(false);
+  it("leaves founding to the database: the app has no cut-off of its own (0050 makes it a setting)", async () => {
+    const membership = await import("@/utils/membership");
+    expect(Object.keys(membership)).not.toContain("FOUNDING_MEMBER_LIMIT");
+    expect(Object.keys(membership)).not.toContain("isFoundingMember");
   });
 
   it("writes the profile line: the number after MEMBER for a member who chose to show it", () => {
     expect(membershipLine(27, true)).toBe("MEMBER · NO. 00027");
-    expect(membershipLine(FOUNDING_MEMBER_LIMIT + 1, true)).toBe("MEMBER · NO. 10001");
+    expect(membershipLine(10_001, true)).toBe("MEMBER · NO. 10001");
     expect(membershipLine(null, true)).toBeNull();
   });
 

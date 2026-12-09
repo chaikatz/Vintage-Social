@@ -1,0 +1,153 @@
+-- VINTAGE · production · verify release 1.3 (0050: one circle at a time;
+-- the review account's photographs; the invitations a new member is given)
+--
+-- Run after applying 0050_one_circle_at_a_time.sql,
+-- 19_reviewer_posts.sql and 20_invitation_allowance.sql (APP_STORE_LAUNCH.md
+-- step 4, "Release 1.3", item 5). Paste the whole file into the SQL editor
+-- and run it once. Read-only: the block at the start counts the marked
+-- members who were never let in and keeps the answer in a setting of this
+-- session (the table is 0050's, so it is read only once it is there), and
+-- the one SELECT at the end reads the catalogues, the settings, the
+-- posts and that answer. Nothing is written. The same script runs on the
+-- policy harness at the end of npm run test:rls, in both of its
+-- databases, and once more there with a stand-in review account before
+-- and after 19, so its expectations are tested too.
+--
+-- The result is one table, the last statement's, which is the one the SQL
+-- editor shows: each row says what it checked, what it found and what it
+-- should be. Every `ok` must read true. If any does not, do not ship build
+-- 1.3.0; each file's header says how to undo it. Run before 0050, it runs
+-- just the same and says false (or missing) where it has not been
+-- applied.
+--
+-- Row 14 reads 5 while circle one joins. On the day circle one is full the
+-- owner sets 3 (Admin → Invitations per member): from then on it reads 3,
+-- as intended, and only that row.
+
+-- Members marked in a circle who were never let in (an applicant, a house
+-- account): 0050's table, read only once it is there. Kept in the setting
+-- vintage.verify_1_3_marks. It never stops the script.
+do $marks$
+declare
+  v_answer text;
+begin
+  if to_regclass('public.circle_members') is null then
+    v_answer := 'missing';
+  else
+    execute 'select count(*)::text from public.circle_members m join public.profiles p on p.id = m.profile_id
+              where p.status not in (''approved'', ''suspended'') or p.is_house'
+      into v_answer;
+  end if;
+  perform set_config('vintage.verify_1_3_marks', v_answer, false);
+exception when others then
+  perform set_config('vintage.verify_1_3_marks', 'could not read: ' || sqlerrm, false);
+end
+$marks$;
+
+with checks as (
+  -- 0050: founding, a setting.
+  select 1 as n, '0050: founding_member_limit() reads its setting, runs as its caller, stable, and is nobody''s to call' as what,
+         coalesce((select case when p.prosrc like '%founding_member_limit%' and p.prosrc like '%app_settings%'
+                                and not p.prosecdef and p.provolatile = 's'
+                                and not has_function_privilege('authenticated', p.oid, 'execute')
+                                and not has_function_privilege('anon', p.oid, 'execute') then 'yes' else 'no' end
+                     from pg_proc p where p.oid = to_regprocedure('public.founding_member_limit()')), 'missing') as found,
+         'yes' as expected
+  union all
+  select 2, '0050: the founding setting is a whole number, and the function gives it',
+         (exists (select 1 from public.app_settings a
+                   where a.key = 'founding_member_limit' and jsonb_typeof(a.value) = 'number'
+                     and (a.value #>> '{}') ~ '^[0-9]{1,9}$'
+                     and (a.value #>> '{}')::integer = public.founding_member_limit()))::text,
+         'true'
+  union all
+  -- 0050: circles, members only, admins only.
+  select 3, '0050: circles: row-level security on, no policies, nothing for members or visitors',
+         coalesce((select (c.relrowsecurity
+                           and not exists (select 1 from pg_policies pp where pp.schemaname = 'public' and pp.tablename = 'circles')
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))::text
+                     from pg_class c where c.oid = to_regclass('public.circles')), 'missing'),
+         'true'
+  union all
+  select 4, '0050: circle_members: the same',
+         coalesce((select (c.relrowsecurity
+                           and not exists (select 1 from pg_policies pp where pp.schemaname = 'public' and pp.tablename = 'circle_members')
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))::text
+                     from pg_class c where c.oid = to_regclass('public.circle_members')), 'missing'),
+         'true'
+  union all
+  select 5, '0050: a mark goes with its member''s account and with its circle (on delete cascade)', count(*)::text, '2'
+  from pg_constraint k
+  where k.conrelid = to_regclass('public.circle_members') and k.contype = 'f' and k.confdeltype = 'c'
+    and k.confrelid in ('public.profiles'::regclass, to_regclass('public.circles'))
+  union all
+  select 6, '0050: nobody marked who was never let in (no applicant, no house account)',
+         coalesce(current_setting('vintage.verify_1_3_marks', true), 'not read'), '0'
+  union all
+  select 7, '0050: admin_launch, admin_set_circle, admin_mark_circle and admin_unmark_circle run as their owner with an empty search path, members only',
+         count(*)::text, '4'
+  from pg_proc p
+  where p.oid in (to_regprocedure('public.admin_launch()'), to_regprocedure('public.admin_set_circle(integer,text,integer)'),
+                  to_regprocedure('public.admin_mark_circle(integer,text[])'), to_regprocedure('public.admin_unmark_circle(uuid)'))
+    and p.prosecdef and p.proconfig @> array['search_path=""']
+    and has_function_privilege('authenticated', p.oid, 'execute')
+    and not has_function_privilege('anon', p.oid, 'execute')
+  union all
+  select 8, 'of release 1.3''s functions in public, those a signed-out visitor may call',
+         coalesce((select string_agg(p.proname, ',' order by p.proname)
+                     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                    where n.nspname = 'public'
+                      and p.proname in ('founding_member_limit', 'admin_launch', 'admin_set_circle', 'admin_mark_circle', 'admin_unmark_circle')
+                      and has_function_privilege('anon', p.oid, 'execute')), '<none>'),
+         '<none>'
+  union all
+  select 9, '0050: admin_launch reads no opening days and no likes',
+         coalesce((select (p.prosrc !~ 'member_days' and p.prosrc !~ 'likes')::text
+                     from pg_proc p where p.oid = to_regprocedure('public.admin_launch()')), 'missing'),
+         'true'
+  union all
+  -- The totals: release 1.2's, unchanged (0050 adds no policy).
+  select 10, 'policies on public', count(*)::text, '95'
+  from pg_policies where schemaname = 'public'
+  union all
+  select 11, 'restrictive policies on public', count(*)::text, '36'
+  from pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE'
+  union all
+  select 12, 'foreign keys without a covering index', count(*)::text, '0'
+  from pg_constraint k
+  join pg_class t on t.oid = k.conrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  where k.contype = 'f' and n.nspname = 'public'
+    and array_length(k.conkey, 1) = 1
+    and not exists (
+      select 1 from pg_index i
+      where i.indrelid = k.conrelid and i.indkey[0] = k.conkey[1])
+  union all
+  select 13, 'public tables without row-level security', count(*)::text, '0'
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
+  union all
+  -- 20_invitation_allowance.sql.
+  select 14, 'the invitations a new member is given (20_invitation_allowance.sql)',
+         coalesce((select a.value #>> '{}' from public.app_settings a where a.key = 'default_invite_quota'), 'missing'), '5'
+  union all
+  -- 19_reviewer_posts.sql.
+  select 15, 'the App Review account has three photographs of its own (19_reviewer_posts.sql), or there is no such account',
+         (not exists (select 1 from public.profiles r where r.username = 'app_review' and not r.is_house)
+          or (select count(*) from public.posts p join public.profiles r on r.id = p.author_id
+               where r.username = 'app_review' and p.removed_at is null
+                 and p.id in ('0a190000-0000-4000-8000-000000000001', '0a190000-0000-4000-8000-000000000002',
+                              '0a190000-0000-4000-8000-000000000003')) = 3)::text,
+         'true'
+  union all
+  select 16, 'and they are from Wikimedia Commons',
+         (not exists (select 1 from public.posts p
+                       where p.id in ('0a190000-0000-4000-8000-000000000001', '0a190000-0000-4000-8000-000000000002',
+                                      '0a190000-0000-4000-8000-000000000003')
+                         and (p.media_path !~ '^https://(upload|thumb)\.wikimedia\.org/'
+                              or coalesce(p.thumb_path, p.media_path) !~ '^https://(upload|thumb)\.wikimedia\.org/')))::text,
+         'true'
+)
+select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;

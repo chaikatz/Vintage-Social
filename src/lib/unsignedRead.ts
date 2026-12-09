@@ -56,6 +56,9 @@ export const READ_ONLY_RPCS: readonly string[] = Object.freeze([
   // Admin: the Growth screen's counts (migration 0049), refused to anyone
   // but an admin.
   "admin_growth",
+  // Admin: the Launch screen (migration 0050), refused to anyone but an
+  // admin.
+  "admin_launch",
 ]);
 
 /** The database function a request calls, or null for any other request. */

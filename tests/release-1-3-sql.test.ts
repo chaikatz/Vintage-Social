@@ -1,0 +1,342 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Release 1.3's server half, as files: migration 0050 (one circle at a
+ * time), the scripts the owner runs (19, 20, 21 and, on a later day, 22),
+ * and the harness that runs them. What each does to the database is
+ * proven on PostgreSQL by npm run test:rls (supabase/tests/29_one_circle_0050.sql,
+ * 30_reviewer_posts_19.sql, and script 21 in both of its databases and
+ * with a stand-in review account); these hold the files to the shape
+ * every migration and script keeps.
+ */
+
+const root = path.join(import.meta.dirname, "..");
+const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+/** The SQL without its comments. */
+const code = (sql: string) => sql.replace(/--[^\n]*/g, "");
+const flat = (s: string) => s.replace(/\s+/g, " ");
+
+const MIGRATION = "supabase/migrations/0050_one_circle_at_a_time.sql";
+const sql = () => read(MIGRATION);
+/** A function's whole definition, from create to its last grant or revoke. */
+function definition(name: string): string {
+  const text = code(sql());
+  const from = text.indexOf(`create or replace function public.${name}(`);
+  expect(from, name).toBeGreaterThanOrEqual(0);
+  const body = text.indexOf("$$;", from);
+  const end = text.indexOf("\n\n", body);
+  return text.slice(from, end < 0 ? undefined : end);
+}
+/** A function's body, between its dollar quotes. */
+const bodyOf = (name: string) => {
+  const d = definition(name);
+  return d.slice(d.indexOf("$$") + 2, d.lastIndexOf("$$"));
+};
+
+const WRITES = ["admin_set_circle(integer, text, integer)", "admin_mark_circle(integer, text[])", "admin_unmark_circle(uuid)"];
+const FOUR = ["admin_launch()", ...WRITES];
+
+describe("0050, as every migration is written", () => {
+  it("opens with its name, says how to roll it back, sets lock_timeout first, opens no transaction, names no service role", () => {
+    const text = sql();
+    expect(text.split("\n")[0]).toBe("-- VINTAGE · 0050 · one circle at a time");
+    expect(text).toMatch(/^-- Rollback/m);
+    for (const words of ["-- What.", "-- Why.", "-- Not measured.", "-- Nothing about people outside the club.", "-- Security.", "-- Order."]) {
+      expect(text, words).toContain(words);
+    }
+    const statements = code(text).trim();
+    expect(statements.startsWith("set local lock_timeout = '5s';")).toBe(true);
+    expect(code(text)).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    expect(text).not.toMatch(/\bservice_role\b/);
+    expect(code(text)).not.toMatch(/grant [^;]* to [^;]*\banon\b/i);
+  });
+
+  it("writes its way back exactly, so the harness can run it as written", () => {
+    const back = sql().slice(sql().indexOf("-- Rollback"), sql().indexOf("set local lock_timeout"));
+    const lines = [
+      "drop function if exists public.admin_launch();",
+      "drop function if exists public.admin_set_circle(integer, text, integer);",
+      "drop function if exists public.admin_mark_circle(integer, text[]);",
+      "drop function if exists public.admin_unmark_circle(uuid);",
+      "drop table if exists public.circle_members;",
+      "drop table if exists public.circles;",
+      "create or replace function public.founding_member_limit() returns integer language sql immutable set search_path = public as $$ select 10000 $$;",
+      "delete from public.app_settings where key = 'founding_member_limit';",
+    ];
+    for (const line of lines) expect(back, line).toContain(`--   ${line}`);
+    const harness = read("supabase/tests/29_one_circle_0050.sql");
+    for (const line of lines) expect(harness, line).toContain(line);
+  });
+});
+
+describe("0050: founding, a setting", () => {
+  it("writes the setting only if it is missing, so the current value is not changed", () => {
+    expect(code(sql())).toContain(
+      "insert into public.app_settings (key, value) values ('founding_member_limit', to_jsonb(10000))\non conflict (key) do nothing;",
+    );
+    expect(code(sql())).not.toMatch(/update public\.app_settings/);
+  });
+
+  it("is stable, runs as its caller, reads its setting with 10000 to fall back on, and is nobody's to call", () => {
+    const d = definition("founding_member_limit");
+    expect(d).toMatch(/returns integer\s+language sql\s+stable\s+set search_path = public/);
+    expect(d).not.toMatch(/security definer/);
+    expect(d).toContain("where a.key = 'founding_member_limit'");
+    expect(d).toContain("jsonb_typeof(a.value) = 'number' and (a.value #>> '{}') ~ '^[0-9]{1,9}$'");
+    expect(d).toMatch(/10000\)\s*\$\$;/);
+    expect(d).toContain("revoke execute on function public.founding_member_limit() from public, anon, authenticated;");
+    expect(d).not.toMatch(/grant execute/);
+  });
+
+  it("keeps its signature, so the two welcomes read it unchanged", () => {
+    expect(code(sql())).not.toMatch(/function public\.(decide_application|redeem_invite_link)\(/);
+    expect(code(sql())).not.toMatch(/drop function[^;]*founding_member_limit/);
+  });
+});
+
+describe("0050: circles, members only, admins only", () => {
+  it("makes its two tables with exactly these columns, nothing that could hold anyone outside the club", () => {
+    const text = code(sql());
+    expect(text).toContain(`create table if not exists public.circles (
+  id         integer generated always as identity primary key,
+  name       text not null check (char_length(name) between 1 and 40),
+  target     integer not null check (target between 1 and 1000),
+  created_at timestamptz not null default now()
+);`);
+    expect(text).toContain(`create table if not exists public.circle_members (
+  profile_id uuid primary key references public.profiles (id) on delete cascade,
+  circle_id  integer not null references public.circles (id) on delete cascade,
+  marked_at  timestamptz not null default now()
+);`);
+    expect(text).toContain("create unique index if not exists circles_name_idx on public.circles (lower(name));");
+    expect(text).toContain("create index if not exists circle_members_circle_idx on public.circle_members (circle_id);");
+    expect(text.match(/create table/g)).toHaveLength(2);
+  });
+
+  it("turns row-level security on, takes every privilege away, and makes no policy", () => {
+    const text = code(sql());
+    for (const table of ["circles", "circle_members"]) {
+      expect(text).toContain(`alter table public.${table} enable row level security;`);
+      expect(text).toContain(`revoke all on public.${table} from public, anon, authenticated;`);
+    }
+    expect(text).toContain("revoke all on sequence public.circles_id_seq from public, anon, authenticated;");
+    expect(text).not.toMatch(/create policy/i);
+  });
+
+  it("writes them only through three functions and reads them through one, each run as its owner with an empty search path, for members to call and admins alone to pass", () => {
+    for (const signature of FOUR) {
+      const name = signature.slice(0, signature.indexOf("("));
+      const d = definition(name);
+      expect(d, name).toMatch(/security definer\s+set search_path = ''/);
+      expect(d, name).toContain("if not public.is_admin((select auth.uid())) then\n    raise exception 'Admins only' using errcode = '42501';");
+      const args = signature.slice(signature.indexOf("("));
+      expect(d, name).toContain(`revoke execute on function public.${name}${args.replace(/, /g, ", ")} from public, anon, authenticated;`);
+      expect(d, name).toContain(`grant execute on function public.${name}${args} to authenticated;`);
+      expect(d, name).not.toMatch(/to [^;]*\banon\b/);
+    }
+    expect(definition("admin_launch")).toMatch(/returns jsonb\s+language plpgsql\s+stable/);
+    for (const w of WRITES) expect(definition(w.slice(0, w.indexOf("("))), w).toMatch(/language plpgsql\s+volatile/);
+  });
+
+  it("says each refusal in words an admin can read", () => {
+    const text = code(sql());
+    for (const words of [
+      "A circle’s name is 1 to 40 characters.",
+      "A circle holds between 1 and 1000 people.",
+      "No such circle.",
+      "There is a circle by that name.",
+      "At most 200 names at a time.",
+    ]) {
+      expect(text, words).toContain(`raise exception '${words}';`);
+    }
+    expect(bodyOf("admin_set_circle")).toContain("exception when unique_violation then");
+  });
+
+  it("marks approved members who are not house accounts, moved from any other circle, and keeps nothing of a name it did not find", () => {
+    const body = bodyOf("admin_mark_circle");
+    expect(body).toContain("lower(regexp_replace(btrim(x), '^@', ''))");
+    expect(body).toContain("where p.username = any (v_names) and p.status = 'approved' and not p.is_house;");
+    expect(body).toContain("on conflict (profile_id) do update set circle_id = excluded.circle_id, marked_at = now()");
+    // The names it did not find are handed back: the only table it writes is circle_members, and only members' ids.
+    expect(body.match(/insert into public\.(\w+)/g)).toEqual(["insert into public.circle_members"]);
+    expect(body).toContain("'not_found', to_jsonb(array(");
+  });
+});
+
+describe("0050: admin_launch", () => {
+  it("names neither the opening days nor likes: nothing a member opens or looks at", () => {
+    const body = bodyOf("admin_launch");
+    expect(body).not.toMatch(/member_days|likes/);
+    expect(body).toContain("from public.follows f");
+    expect(body).toContain("from public.posts p");
+  });
+
+  it("counts members as admin_growth does (0049): approved, not house accounts, not left out, not invited by one who is", () => {
+    const body = flat(bodyOf("admin_launch"));
+    expect(body).toContain(
+      "where p.status = 'approved' and not p.is_house and not (p.id = any (v_excluded)) and not coalesce(p.invited_by = any (v_excluded), false)",
+    );
+    expect(body).toContain("where a.key = 'growth_excluded'");
+  });
+
+  it("gives the screen's shape: founding, circles, invitations with the step and who is out, applications, newcomers", () => {
+    const body = flat(bodyOf("admin_launch"));
+    for (const key of ["'as_of'", "'founding'", "'limit', public.founding_member_limit()", "'last_number'", "'circles'", "'marked'", "'members'", "'invitations'", "'step', public.default_invite_quota()", "'out'", "'applications'", "'due'", "'late'", "'oldest_days'", "'newcomers'", "'friends_posts'"]) {
+      expect(body, key).toContain(key);
+    }
+    expect(body).toContain("where t.used >= 1 and t.used >= r.invite_quota");
+    expect(body).toContain("order by mutual desc, posts desc, username limit 50");
+    expect(body).toContain("where r.joined_at > v_now - interval '30 days'");
+    expect(body).toContain("order by joined_at desc, username limit 100");
+    expect(body).toContain("from public.applications a where a.status = 'pending'");
+    expect(body).toContain("count(*) filter (where w.days between 5 and 6)");
+    expect(body).toContain("count(*) filter (where w.days >= 7)");
+  });
+});
+
+describe("the review account's photographs (19)", () => {
+  const text = () => read("supabase/production/19_reviewer_posts.sql");
+  const seed = () => read("supabase/production/08_house_accounts.sql");
+  const photos = () =>
+    (JSON.parse(read("seed/photos.json")) as { photos: { url: string; licence: string; descriptionUrl: string }[] }).photos;
+  const SOURCES = [
+    "00000024-0000-4000-8001-000000000002",
+    "0000004b-0000-4000-8001-000000000001",
+    "00000030-0000-4000-8001-000000000005",
+  ];
+
+  it("copies three house photographs, each in the seed, from Wikimedia Commons, public domain or CC0, its page named in the header", () => {
+    for (const id of SOURCES) {
+      expect(text(), id).toContain(id);
+      const row = seed().split("\n").find((l) => l.trimStart().startsWith(`('${id}',`));
+      expect(row, id).toBeDefined();
+      const url = row!.match(/'photo', '([^']+)'/)?.[1];
+      expect(url, id).toMatch(/^https:\/\/(upload|thumb)\.wikimedia\.org\//);
+      const photo = photos().find((p) => p.url === url);
+      expect(photo, id).toBeDefined();
+      expect(["Public domain", "CC0"], id).toContain(photo!.licence);
+      expect(text(), id).toContain(`--      ${photo!.descriptionUrl}`);
+    }
+  });
+
+  it("stops before adding anything without the review account or a good source, adds each once, and says how to undo it", () => {
+    const t = text();
+    expect(t.split("\n")[0]).toMatch(/^-- VINTAGE · production · /);
+    expect(code(t)).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    // No psql variable: it is pasted into the SQL editor as it is.
+    expect(code(t)).not.toMatch(/(?<![:\w]):['"]?[a-z_]+/);
+    expect(t).toContain("raise exception 'There is no App Review account (10_reviewer_account.sql makes it).';");
+    expect(code(t).indexOf("raise exception")).toBeLessThan(code(t).indexOf("insert into public.posts"));
+    expect(code(t)).toContain("^https://(upload|thumb)\\.wikimedia\\.org/");
+    expect(code(t)).toContain("insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, created_at)");
+    expect(code(t)).toContain("on conflict (id) do nothing;");
+    for (const caption of [
+      "Joshua Tree. Public domain, from Wikimedia Commons.",
+      "Near Vaduz. Public domain, from Wikimedia Commons.",
+      "Sylva, North Carolina. CC0, from Wikimedia Commons.",
+    ]) {
+      expect(t, caption).toContain(`'${caption}'`);
+    }
+    expect(t).toContain(
+      "--   delete from public.posts where id in ('0a190000-0000-4000-8000-000000000001', '0a190000-0000-4000-8000-000000000002', '0a190000-0000-4000-8000-000000000003');",
+    );
+  });
+});
+
+describe("the invitations a new member is given (20) and closing founding (22)", () => {
+  it("20 sets 5 and takes nobody down, with its undo", () => {
+    const t = read("supabase/production/20_invitation_allowance.sql");
+    expect(t.split("\n")[0]).toBe("-- VINTAGE · production · invitations per new member (release 1.3)");
+    expect(t).toContain("nobody is taken down");
+    expect(t).toContain("Undo: the same insert with 10, production's value before this.");
+    expect(code(t)).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    expect(code(t)).toContain("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(5), now())");
+    expect(code(t)).not.toMatch(/update public\.profiles|invite_quota\s*=/);
+  });
+
+  it("22 needs 0050, only ever lowers the cut-off to the last number given, and says how to undo it", () => {
+    const t = read("supabase/production/22_close_founding.sql");
+    expect(t.split("\n")[0]).toMatch(/^-- VINTAGE · production · close founding/);
+    expect(code(t)).not.toMatch(/^\s*(begin|commit)\s*;/im);
+    expect(t).toContain("raise exception 'Apply 0050_one_circle_at_a_time.sql first.';");
+    expect(code(t)).toContain("if v_limit <= v_last then");
+    expect(code(t)).toContain("update public.app_settings set value = to_jsonb(v_last), updated_at = now() where key = 'founding_member_limit';");
+    expect(code(t).match(/update public\.app_settings/g)).toHaveLength(1);
+    expect(t).toContain("--   update public.app_settings set value = to_jsonb(10000), updated_at = now() where key = 'founding_member_limit';");
+    expect(t).toContain("Founding closed at no. %: everyone let in from now on is a member, not a founding member.");
+  });
+});
+
+describe("verify 21", () => {
+  const text = () => read("supabase/production/21_release_1_3_verify.sql");
+  const rows = () => [...code(text()).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const);
+
+  it("numbers its 16 rows, one each, in order, and reads only", () => {
+    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(code(text())).not.toMatch(/\b(insert|update|delete)\b\s+(into\s+)?public\./i);
+    expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
+  });
+
+  it("holds the totals as release 1.2 left them, and the new member's allowance at 5", () => {
+    const labels = new Map(rows());
+    expect(labels.get(10)).toBe("policies on public");
+    expect(labels.get(11)).toBe("restrictive policies on public");
+    expect(labels.get(14)).toBe("the invitations a new member is given (20_invitation_allowance.sql)");
+    expect(flat(code(text()))).toContain("from pg_policies where schemaname = 'public' union all");
+    expect(text()).toMatch(/count\(\*\)::text, '95'/);
+    expect(text()).toMatch(/count\(\*\)::text, '36'/);
+  });
+});
+
+describe("the harness runs them", () => {
+  const runner = () => read("supabase/tests/run.mjs");
+
+  it("runs 29 and 30, then 21 in 16 rows, after Release 1.2's block and before the staging runbook", () => {
+    const r = runner();
+    const at = r.indexOf('"29_one_circle_0050.sql"');
+    expect(at).toBeGreaterThan(r.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
+    expect(at).toBeLessThan(r.indexOf("The staging runbook"));
+    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql"\]\) \{/);
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql"]) {
+      const t = read(`supabase/tests/${file}`);
+      expect(t.trim().endsWith("rollback;"), file).toBe(true);
+      expect(t, file).toContain("checks passed");
+    }
+    expect(read("supabase/tests/29_one_circle_0050.sql").match(/\\ir \.\.\/migrations\/0050_one_circle_at_a_time\.sql/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/20_invitation_allowance.sql");
+    expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/22_close_founding.sql");
+    expect(read("supabase/tests/30_reviewer_posts_19.sql")).toContain("\\ir ../production/19_reviewer_posts.sql");
+    // 21 in both databases, every row ok; and with the review account, before 19 (row 15 f) and after it.
+    expect(r.match(/rows\.length !== 16 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
+    expect(r).toContain('(l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t"))');
+    expect(r).toContain("before.length !== 16 || withPosts.length !== 16 || !beforeOk || !afterOk || errors.length > 0");
+    const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
+    expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
+    // Verify 12 still first, in 70 rows, twice; 17 still 26, twice.
+    expect(r.match(/rows\.length !== (\d+)/)?.[1]).toBe("70");
+    expect(r.match(/rows\.length !== 70/g)).toHaveLength(2);
+    expect(r.match(/rows\.length !== 26/g)).toHaveLength(2);
+  });
+
+  it("lets 08 know the four definer functions 0050 publishes on purpose", () => {
+    const rewrite = read("supabase/tests/08_policy_rewrite.sql");
+    for (const fn of ["'admin_launch()'", "'admin_set_circle(integer,text,integer)'", "'admin_mark_circle(integer,text[])'", "'admin_unmark_circle(uuid)'"]) {
+      expect(rewrite, fn).toContain(fn);
+    }
+  });
+
+  it("the production README names 1.3's scripts after its opening, which keeps its one exception", () => {
+    const readme = flat(read("supabase/production/README.md"));
+    expect(readme.slice(0, 600)).toContain("with one exception: `13_restore_unsplash_house_photos.sql` is not a step.");
+    const at = readme.indexOf("## Release 1.3 (migration 0050)");
+    expect(at).toBeGreaterThan(readme.indexOf("## Release 1.2 (migrations 0044-0049)"));
+    const section = readme.slice(at);
+    expect(section).toContain("Release 1.3's scripts run in the order of step 4's \"Release 1.3\" in `APP_STORE_LAUNCH.md`");
+    for (const f of ["19_reviewer_posts.sql", "20_invitation_allowance.sql", "21_release_1_3_verify.sql", "22_close_founding.sql"]) {
+      expect(section, f).toContain(f);
+    }
+    expect(section).toContain("the day circle two opens");
+  });
+});

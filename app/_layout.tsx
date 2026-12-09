@@ -145,6 +145,7 @@ export default function RootLayout() {
           <Stack.Screen name="admin/reports" options={{ title: "Reports" }} />
           <Stack.Screen name="admin/members" options={{ title: "Members" }} />
           <Stack.Screen name="admin/growth" options={{ title: "Growth" }} />
+          <Stack.Screen name="admin/launch" options={{ title: "Launch" }} />
         </Stack>
       </SessionProvider>
     </QueryClientProvider>

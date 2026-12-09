@@ -971,7 +971,9 @@ put the 1.3 text live too early.
    down. On the day circle one is full: Admin → Invitations per member →
    3.
 5. **`supabase/production/21_release_1_3_verify.sql`**: 16 rows, every
-   `ok` true. It reads and changes nothing.
+   `ok` true. It reads and changes nothing. Run again after circle one is
+   full (item 4's 3), row 14 reads 3 and its `ok` false, as intended:
+   only that row.
 6. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
    circle, "Circle one", with how many people it holds. Mark members by
    username as they join. Keep the names of people who are not yet

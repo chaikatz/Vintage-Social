@@ -499,6 +499,9 @@ insert into tests.results (name, expected, actual) values
                -- member's day (0049) and the admins' counts (0049, admins only).
                and p.oid::regprocedure::text not in ('file_removal_request(text,text,text,text,text,text,text,text,text,text,boolean,boolean,text,text,boolean)',
                                                      'attest_adult(text)', 'note_presence()', 'admin_growth()')
+               -- and release 1.3's four, the admins' Launch screen and its circles (0050, admins only).
+               and p.oid::regprocedure::text not in ('admin_launch()', 'admin_set_circle(integer,text,integer)',
+                                                     'admin_mark_circle(integer,text[])', 'admin_unmark_circle(uuid)')
                and (has_function_privilege('authenticated', p.oid, 'execute')
                     or has_function_privilege('anon', p.oid, 'execute'))), '<none>')),
   ('its three helpers live in private, run as their owner, members only', '3',

@@ -1005,9 +1005,9 @@ describe("a username written into a sentence", () => {
     expect(profile).toMatch(
       /<Text style=\{styles\.lockedBody\}>\s*<NamedWords\s+words=\{\s*status === "pending"\s*\? \(name\) => `\$\{name\} has your request\. You'll see their photographs once they accept\.`\s*: \(name\) => `Ask to follow \$\{name\} to see their photographs\.`\s*\}\s*name=\{profile\.username\}\s*size=\{13\}\s*\/>\s*<\/Text>/,
     );
-    // Who sent an applicant, as they wrote it, in an admin's queue.
+    // Who an applicant knows inside, as they wrote it, in an admin's queue.
     expect(code("app/admin/applications.tsx")).toMatch(
-      /\{item\.inviter \? \(\s*<Text style=\{styles\.meta\}>\s*<NamedWords words=\{\(name\) => `invited by \$\{name\}`\} name=\{item\.inviter\} size=\{12\} \/>\s*<\/Text>\s*\) : null\}/,
+      /\{item\.inviter \? \(\s*<Text style=\{styles\.meta\}>\s*<NamedWords words=\{\(name\) => `says they know \$\{name\}`\} name=\{item\.inviter\} size=\{12\} \/>\s*<\/Text>\s*\) : null\}/,
     );
     // Who sent an invitation, on its page.
     expect(code("app/(gate)/invite.tsx")).toMatch(
@@ -1019,6 +1019,7 @@ describe("a username written into a sentence", () => {
     // A template that writes a username into words, and where it goes.
     const written: Record<string, RegExp[]> = {
       // Dialogs, prompts and action sheets: the system draws them, in its own face.
+      "app/admin/launch.tsx": [/^`Take \$\{member\.username\} out of \$\{c\.name\}\?`$/],
       "app/admin/members.tsx": [
         /^`Invitations for \$\{member\.username\}`$/,
         /^`Warn \$\{member\.username\}`$/,
@@ -1083,7 +1084,7 @@ describe("a username written into a sentence", () => {
         "`${name} invited you, but every invitation they were given has since been taken up.`",
         "`${name} invited you to VINTAGE. Fill this in and you are a member — no queue, no review.`",
       ],
-      "app/admin/applications.tsx": ["`invited by ${name}`"],
+      "app/admin/applications.tsx": ["`says they know ${name}`"],
       "app/follows.tsx": ["`Nobody follows ${name} yet.`", "`${name} isn't following anyone yet.`"],
       "app/user/[username].tsx": [
         "`You blocked ${name}`",

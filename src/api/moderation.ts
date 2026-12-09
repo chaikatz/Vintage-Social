@@ -110,6 +110,40 @@ export async function fetchApplications(
   return (data ?? []) as ApplicationRow[];
 }
 
+/** How many usernames one read of fetchKnownMembers asks about: the request's address stays short. */
+const KNOWN_READ = 100;
+
+/**
+ * Admin: which of these usernames are members' (approved, not house
+ * accounts), for the Applications card's "Known to @a and @b" (from what
+ * an applicant wrote under "Who do you know inside?", src/utils/knownTo.ts).
+ * In the order given. Read only: nothing is written or kept, and nothing
+ * moves an application up the list. Empty in, empty out, with no request.
+ */
+export async function fetchKnownMembers(names: string[]): Promise<string[]> {
+  const wanted = [...new Set(names)];
+  if (wanted.length === 0) return [];
+  if (isDemoMode()) {
+    return wanted.filter((n) => demo.demoFetchMembers(n).some((p) => p.username === n && p.status === "approved" && !p.is_house));
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < wanted.length; i += KNOWN_READ) chunks.push(wanted.slice(i, i + KNOWN_READ));
+  const found = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("username")
+        .in("username", chunk)
+        .eq("status", "approved")
+        .eq("is_house", false);
+      if (error) throw error;
+      return (data ?? []).map((row) => row.username);
+    }),
+  );
+  const known = new Set(found.flat());
+  return wanted.filter((n) => known.has(n));
+}
+
 /** Admin: how many applications have this status, counted by the database without reading one. */
 export async function countApplications(status: ApplicationStatus): Promise<number> {
   if (isDemoMode()) return demo.demoFetchApplications(status).length;
