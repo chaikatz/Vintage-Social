@@ -18,7 +18,7 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
   terms: "Terms of Use",
 };
 
-export const LEGAL_UPDATED = "December 8, 2026";
+export const LEGAL_UPDATED = "December 9, 2026";
 
 export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for photographs. This policy says what we collect, why, and what you can do about it.
 
