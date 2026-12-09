@@ -347,7 +347,7 @@ const SITES: [file: string, what: string, pattern: RegExp][] = [
   ],
   [
     "src/components/MemberText.tsx",
-    "a username the app writes words around (an empty page's sentence, a private or blocked profile's line, who sent an applicant or an invitation), at the words' size",
+    "a username the app writes words around (an empty page's sentence, a private or blocked profile's line, who an applicant says they know, or who sent an invitation), at the words' size",
     /\{around\[0\] \|\| edge\(size, name, "left"\)\}\s*<Text style=\{face\(size\)\}>\{name\}<\/Text>\s*\{around\[1\] \|\| edge\(size, name, "right"\)\}/,
   ],
   ["src/components/PendingPostCard.tsx", "the author", /<Text style=\{\[styles\.username, face\(14, "alone"\)\]\} numberOfLines=\{1\}>\s*\{draft\.author\.username\}/],

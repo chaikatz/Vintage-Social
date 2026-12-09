@@ -73,8 +73,8 @@ describe("the names an applicant wrote", () => {
   it("leaves out a full name, as people write one, and anything a username cannot be", () => {
     expect(namesIn("Elena Marchetti")).toEqual([]);
     expect(namesIn("Elena Marchetti (@elena.marchetti)")).toEqual(["elena.marchetti"]);
-    // A lowercase word could be a username, and is asked about: only a member's username is ever shown.
-    expect(namesIn("my friend @elena.marchetti")).toEqual(["friend", "elena.marchetti"]);
+    // A lowercase word could be a username, and is asked about, after the names written with "@": only a member's username is ever shown.
+    expect(namesIn("my friend @elena.marchetti")).toEqual(["elena.marchetti", "friend"]);
     expect(namesIn("Inês")).toEqual([]);
     expect(namesIn("me, xy, a-very-long-name-that-is-not-a-username-at-all, .dot, dot.")).toEqual(["dot"]);
     expect(namesIn("")).toEqual([]);
@@ -82,10 +82,20 @@ describe("the names an applicant wrote", () => {
     expect(namesIn(undefined)).toEqual([]);
   });
 
-  it("keeps each once, in the order written, and at most five", () => {
+  it("keeps each once, at most five: those written with @ first, then those a username's marks, then the rest, each in the order written", () => {
     expect(MOST_NAMES).toBe(5);
     expect(namesIn("ana ana @ana ANA.")).toEqual(["ana"]);
     expect(namesIn("fay eve dee cal ben ana zed")).toEqual(["fay", "eve", "dee", "cal", "ben"]);
+    expect(namesIn("fay eve dee.k cal @ben ana_2 zed")).toEqual(["ben", "dee.k", "ana_2", "fay", "eve"]);
+  });
+
+  it("reads every word before choosing, so a username after a sentence's ordinary words is never crowded out", () => {
+    expect(namesIn("I know Elena from the darkroom class, and @june.nakamura")).toContain("june.nakamura");
+    expect(namesIn("I know Elena from the darkroom class, and @june.nakamura")[0]).toBe("june.nakamura");
+    expect(namesIn("Friends with my old classmate and her brother, @june.nakamura")[0]).toBe("june.nakamura");
+    // Without its "@", a username's dot still puts it before the ordinary words.
+    expect(namesIn("I know Elena from the darkroom class, and june.nakamura")[0]).toBe("june.nakamura");
+    expect(namesIn("we met at the print fair last spring, tomas_l and @elena.marchetti")).toEqual(["elena.marchetti", "tomas_l", "met", "the", "print"]);
   });
 });
 

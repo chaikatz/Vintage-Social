@@ -90,9 +90,15 @@ describe("0050: founding, a setting", () => {
     expect(d).not.toMatch(/grant execute/);
   });
 
-  it("keeps its signature, so the two welcomes read it unchanged", () => {
-    expect(code(sql())).not.toMatch(/function public\.(decide_application|redeem_invite_link)\(/);
+  it("keeps its signature, so the four welcomes read it unchanged, and its header names all four", () => {
+    expect(code(sql())).not.toMatch(/function public\.(decide_application|redeem_invite_link|join_with_invite|redeem_invite)\(/);
     expect(code(sql())).not.toMatch(/drop function[^;]*founding_member_limit/);
+    const header = flat(sql().slice(0, sql().indexOf("set local lock_timeout")).replace(/^--[ \t]*/gm, ""));
+    expect(header).toContain(
+      "the four that give a member a number and welcome them (decide_application, redeem_invite_link, and 0039's join_with_invite and redeem_invite)",
+    );
+    expect(header).toContain("every caller, those four and admin_launch, runs as its owner");
+    expect(header).not.toContain("its two callers");
   });
 });
 
@@ -183,11 +189,27 @@ describe("0050: admin_launch", () => {
 
   it("gives the screen's shape: founding, circles, invitations with the step and who is out, applications, newcomers", () => {
     const body = flat(bodyOf("admin_launch"));
-    for (const key of ["'as_of'", "'founding'", "'limit', public.founding_member_limit()", "'last_number'", "'circles'", "'marked'", "'members'", "'invitations'", "'step', public.default_invite_quota()", "'out'", "'applications'", "'due'", "'late'", "'oldest_days'", "'newcomers'", "'friends_posts'"]) {
+    for (const key of ["'as_of'", "'founding'", "'limit', public.founding_member_limit()", "'last_number'", "'circles'", "'marked'", "'members'", "'invitations'", "'step', public.default_invite_quota()", "'out_total'", "'out'", "'applications'", "'due'", "'late'", "'oldest_days'", "'newcomers'", "'friends_posts'"]) {
       expect(body, key).toContain(key);
     }
     expect(body).toContain("where t.used >= 1 and t.used >= r.invite_quota");
-    expect(body).toContain("order by mutual desc, posts desc, username limit 50");
+    expect(body).toContain("order by last_at desc, username limit 200");
+  });
+
+  it("lists who is out of invitations by when they ran out, never by followers or posts, and not one an admin took down", () => {
+    const body = flat(bodyOf("admin_launch"));
+    const out = body.slice(body.indexOf("out_of as ("), body.indexOf("newcomers as ("));
+    expect(out).not.toMatch(/follows|mutual|post_count|posts/);
+    expect(out).toContain("select r.id, r.username, r.full_name, r.avatar_url, r.invite_quota, t.used, t.last_at");
+    expect(body).toContain("max(coalesce(x.approved_at, x.created_at)) as last_at");
+    expect(body).toContain("'invite_quota', o.invite_quota, 'used', o.used)");
+    expect(body).toContain("order by o.last_at desc, o.username");
+    // admin_set_invite_quota's note (0016): the latest one, when it took the allowance down, leaves the member out.
+    expect(read("supabase/migrations/0016_invitations_and_places.sql")).toContain("'Invitations set to ' || p_quota || ' (was ' || v_old || ').'");
+    expect(out).toContain("regexp_match(ma.note, '^Invitations set to ([0-9]+) \\(was ([0-9]+)\\)\\.$')");
+    expect(out).toContain("select (m.v[1])::integer < (m.v[2])::integer");
+    expect(out).toContain("order by ma.created_at desc limit 1");
+    expect(out).toContain("and not coalesce((");
     expect(body).toContain("where r.joined_at > v_now - interval '30 days'");
     expect(body).toContain("order by joined_at desc, username limit 100");
     expect(body).toContain("from public.applications a where a.status = 'pending'");
@@ -230,7 +252,17 @@ describe("the review account's photographs (19)", () => {
     expect(t).toContain("raise exception 'There is no App Review account (10_reviewer_account.sql makes it).';");
     expect(code(t).indexOf("raise exception")).toBeLessThan(code(t).indexOf("insert into public.posts"));
     expect(code(t)).toContain("^https://(upload|thumb)\\.wikimedia\\.org/");
-    expect(code(t)).toContain("insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, created_at)");
+    // Its file and its thumbnail both, as 21's row 16 holds them, before anything is added.
+    expect(code(t)).toContain("select p.removed_at, p.media_path, p.thumb_path, a.is_house into v_row");
+    expect(code(t)).toContain(
+      "if v_row.media_path !~ '^https://(upload|thumb)\\.wikimedia\\.org/'\n       or coalesce(v_row.thumb_path, v_row.media_path) !~ '^https://(upload|thumb)\\.wikimedia\\.org/' then",
+    );
+    expect(code(t)).toContain("insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, lat, lng, created_at)");
+    // The place each shows, with its point, for the review account's Map and Places (the review notes).
+    for (const place of ["'Joshua Tree', 33.8734, -115.9010", "'Vaduz', 47.1410, 9.5209", "'Sylva, North Carolina', 35.3737, -83.2257"]) {
+      expect(code(t), place).toContain(place);
+    }
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("and p.location is not null and p.lat is not null and p.lng is not null");
     expect(code(t)).toContain("on conflict (id) do nothing;");
     for (const caption of [
       "Joshua Tree. Public domain, from Wikimedia Commons.",
@@ -338,5 +370,8 @@ describe("the harness runs them", () => {
       expect(section, f).toContain(f);
     }
     expect(section).toContain("the day circle two opens");
+    // Row 14 as 21's header and APP_STORE_LAUNCH say it: false, as intended, once the owner sets 3, and only that row.
+    expect(section).toContain("Every `ok` must read true. Row 14 reads 5 while circle one joins; once the owner sets 3, it reads 3 and its `ok` false, as intended, and only that row.");
+    expect(flat(read("APP_STORE_LAUNCH.md"))).toContain("row 14 reads 3 and its `ok` false, as intended");
   });
 });

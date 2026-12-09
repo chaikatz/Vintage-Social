@@ -9,6 +9,7 @@ import {
   launchDashboardLine,
   markedLine,
   newcomerLine,
+  outCutLine,
   outLine,
   settledIn,
   waitingLine,
@@ -84,10 +85,15 @@ describe("circles, the out of invitations and a marking", () => {
     expect(circleProgress({ marked: 0, target: 1 })).toBe("0 of 1");
   });
 
-  it("says what a member out of invitations has taken up, posted and is followed back by, singulars as they are", () => {
-    expect(outLine({ used: 5, invite_quota: 5, posts: 12, mutual: 9 })).toBe("5 of 5 taken up · 12 posts · 9 mutual follows");
-    expect(outLine({ used: 1, invite_quota: 1, posts: 1, mutual: 1 })).toBe("1 of 1 taken up · 1 post · 1 mutual follow");
-    expect(outLine({ used: 3, invite_quota: 3, posts: 0, mutual: 0 })).toBe("3 of 3 taken up · 0 posts · 0 mutual follows");
+  it("says what a member out of invitations was given and took up, and nothing else about them: not their followers, follows or posts", () => {
+    expect(outLine({ used: 5, invite_quota: 5 })).toBe("5 of 5 taken up");
+    expect(outLine({ used: 1, invite_quota: 1 })).toBe("1 of 1 taken up");
+  });
+
+  it("says when the list holds fewer than have run out, and nothing when it holds them all", () => {
+    expect(outCutLine(200, 214)).toBe("The latest 200 of 214.");
+    expect(outCutLine(2, 2)).toBeNull();
+    expect(outCutLine(0, 0)).toBeNull();
   });
 
   it("says how many were marked, and hands back the names that are not members'", () => {
@@ -148,7 +154,8 @@ describe("the words", () => {
       applicationsLine({ pending: 3, due: 1, late: 1, oldest_days: 8 }),
       foundingLine(10000, 42),
       foundingLine(42, 42),
-      outLine({ used: 5, invite_quota: 5, posts: 12, mutual: 9 }),
+      outLine({ used: 5, invite_quota: 5 }),
+      outCutLine(200, 214)!,
       newcomerLine({ joined_at: ago(2), mutual: 9, friends_posts: 40, posts: 3 }, NOW),
       markedLine({ marked: ["ana"], not_found: ["kim"] }),
     ];

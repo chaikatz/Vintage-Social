@@ -21,7 +21,7 @@ import {
 } from "@/api/launch";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
-import { SETTLED, applicationsLine, circleProgress, foundingLine, markedLine, newcomerLine, outLine } from "@/utils/launchWords";
+import { SETTLED, applicationsLine, circleProgress, foundingLine, markedLine, newcomerLine, outCutLine, outLine } from "@/utils/launchWords";
 import { colors, radii, spacing, type } from "@/theme";
 
 // A row that breaks this page breaks only this page, with the way back on
@@ -41,11 +41,13 @@ const NOT_A_SIZE = () => showAlert("Not a number we can use", "Enter a whole num
  * The admins' Launch screen: VINTAGE opens one circle of friends at a
  * time, and this is how far the first one is (admin_launch, 0050). The
  * circles an admin names and the members marked in them, with founding;
- * the members who have taken up every invitation, each given more with
- * one tap; how long applications have waited; and each new member's
- * first week, from follows and posts only. Only admins see a mark, and
- * nothing is kept about anyone who is not a member. Read under the same
- * key as the dashboard's line, so either reads it once for both.
+ * the members who have taken up every invitation, the latest first and
+ * nothing else about them, each given more with one tap (not one whose
+ * invitations an admin took down); how long applications have waited;
+ * and each new member's first week, from follows and posts only. Only
+ * admins see a mark, and nothing is kept about anyone who is not a
+ * member. Read under the same key as the dashboard's line, so either
+ * reads it once for both.
  */
 export default function AdminLaunch() {
   const router = useRouter();
@@ -81,7 +83,8 @@ export default function AdminLaunch() {
     onSuccess: reread,
     onError: (err) => showAlert("Couldn’t take them out", errorMessage(err, "Nothing changed. Try again in a moment.")),
   });
-  // One tap, no question: the member is told by the note admin_set_invite_quota files.
+  // One tap, no question: the member is told by the note admin_set_invite_quota files. A member whose
+  // invitations an admin took down is not on the list (admin_launch, 0050), so this never hands them back.
   const topUp = useMutation({
     mutationFn: ({ member, step }: { member: LaunchOut; step: number }) => topUpInvitations(member, step),
     onSuccess: () =>
@@ -142,6 +145,8 @@ export default function AdminLaunch() {
 
   const now = new Date();
   const data: Launch | null | undefined = launch.data;
+  // The list holds the latest 200 who have run out; said when there are more.
+  const cut = data ? outCutLine(data.invitations.out.length, data.invitations.out_total) : null;
 
   return (
     <Screen padded={false}>
@@ -198,7 +203,9 @@ export default function AdminLaunch() {
               <Text style={styles.title} accessibilityRole="header">
                 Out of invitations
               </Text>
-              <Text style={styles.lead}>Members who have taken up every invitation they were given, most followed back first.</Text>
+              <Text style={styles.lead}>
+                Members who have taken up every invitation they were given, the latest first. Anyone whose invitations an admin took down is left out.
+              </Text>
               {data.invitations.out.length === 0 ? <Text style={styles.line}>Nobody has run out.</Text> : null}
             </View>
             {data.invitations.out.map((m) => (
@@ -221,6 +228,7 @@ export default function AdminLaunch() {
                 }
               />
             ))}
+            {cut ? <Text style={[styles.line, styles.cut]}>{cut}</Text> : null}
 
             <View style={styles.section}>
               <Text style={styles.title} accessibilityRole="header">
@@ -295,6 +303,7 @@ const styles = StyleSheet.create({
   // UserRow keeps its own margins: the list runs to the page's edges, as the lists below do.
   members: { marginHorizontal: -spacing.lg, marginTop: spacing.xs },
   add: { alignSelf: "flex-start", marginTop: spacing.md },
+  cut: { paddingHorizontal: spacing.lg, color: colors.inkSoft },
   link: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   linkText: { flex: 1, marginTop: 0 },
 });

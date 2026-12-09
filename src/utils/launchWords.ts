@@ -72,13 +72,14 @@ export function circleProgress(c: Pick<LaunchCircle, "marked" | "target">): stri
   return `${c.marked} of ${c.target}`;
 }
 
-/** A member out of invitations: "5 of 5 taken up · 12 posts · 9 mutual follows". */
-export function outLine(m: Pick<LaunchOut, "used" | "invite_quota" | "posts" | "mutual">): string {
-  return [
-    `${m.used} of ${m.invite_quota} taken up`,
-    m.posts === 1 ? "1 post" : `${m.posts} posts`,
-    m.mutual === 1 ? "1 mutual follow" : `${m.mutual} mutual follows`,
-  ].join(" · ");
+/** A member out of invitations: "5 of 5 taken up", and nothing else about them, not their followers, follows or posts. */
+export function outLine(m: Pick<LaunchOut, "used" | "invite_quota">): string {
+  return `${m.used} of ${m.invite_quota} taken up`;
+}
+
+/** Under the list of those out of invitations, when it holds fewer than have run out: "The latest 200 of 214." */
+export function outCutLine(shown: number, total: number): string | null {
+  return total > shown ? `The latest ${shown} of ${total}.` : null;
 }
 
 /** Whether a new member has settled in: all three of their first week's numbers met. */

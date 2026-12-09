@@ -134,10 +134,11 @@ with checks as (
          coalesce((select a.value #>> '{}' from public.app_settings a where a.key = 'default_invite_quota'), 'missing'), '5'
   union all
   -- 19_reviewer_posts.sql.
-  select 15, 'the App Review account has three photographs of its own (19_reviewer_posts.sql), or there is no such account',
+  select 15, 'the App Review account has three photographs of its own, each with its place on the map (19_reviewer_posts.sql), or there is no such account',
          (not exists (select 1 from public.profiles r where r.username = 'app_review' and not r.is_house)
           or (select count(*) from public.posts p join public.profiles r on r.id = p.author_id
                where r.username = 'app_review' and p.removed_at is null
+                 and p.location is not null and p.lat is not null and p.lng is not null
                  and p.id in ('0a190000-0000-4000-8000-000000000001', '0a190000-0000-4000-8000-000000000002',
                               '0a190000-0000-4000-8000-000000000003')) = 3)::text,
          'true'

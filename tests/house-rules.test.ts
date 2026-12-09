@@ -39,7 +39,7 @@ describe("the house rules", () => {
       expect(paragraphs[heading + 2 + i]).toBe(`${numerals[i]}. ${rule.replace(/’/g, "'")}`);
     });
     expect(paragraphs[heading + 5]).toBe(
-      "The first: do not copy, screenshot or pass on outside VINTAGE what other members post or send you here. The second: each invitation is for someone you know, sent to them; a link posted where anyone can find it may have its invitations withdrawn. The third: a photograph leaves VINTAGE only as a print, shared by the member who posted it.",
+      "The first: do not copy, screenshot or pass on outside VINTAGE what other members post or send you here, except to report it to us or to the authorities, or to get help. The second: each invitation is for someone you know, sent to them; a link posted where anyone can find it may have its invitations withdrawn. The third: a photograph leaves VINTAGE only as a print, shared by the member who posted it.",
     );
     expect(paragraphs[heading + 6]).toBe("## Your photographs");
   });
@@ -99,7 +99,7 @@ describe("in Settings", () => {
 
   it("says what each rule means, in order", () => {
     const meanings = [
-      "What other members post or send you here is for the members it was shared with. Don’t copy it, screenshot it or pass it on outside VINTAGE.",
+      "What other members post or send you here is for the members it was shared with. Don’t copy it, screenshot it or pass it on outside VINTAGE, except to report it to us or to the police, or to get help.",
       "Each invitation is for someone you know, sent to them. A link posted where anyone can find it may have its invitations withdrawn.",
       "A photograph leaves VINTAGE only as a print, shared by the member who posted it. Share outside VINTAGE appears on your own photographs alone.",
     ];

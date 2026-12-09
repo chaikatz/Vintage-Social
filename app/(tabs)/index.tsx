@@ -345,7 +345,7 @@ export default function Home() {
 
   // At most one note to the member, under the posts on their way up.
   const note = policyDue ? (
-    <PolicyNews />
+    <PolicyNews approvedAt={profile?.approved_at} />
   ) : offerUp ? (
     <NoticeOffer userId={userId} moment="first-post" />
   ) : firstThreeShown ? (

@@ -493,8 +493,11 @@ item 1, after every item of "Release 1.2", from the merged 1.3 branch.
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated December 21, 2026",
-  it names "Delete my account" for an application that is waiting, and
+- `https://vintagesocial.app/privacy` → "Last updated December 21, 2026"
+  (after "Release 1.2" item 5 alone, from the merged 1.2 branch, its
+  date: December 14, 2026; the 1.3 pages' lines below come with
+  "Release 1.3" item 1), it names "Delete my account" for an application
+  that is waiting, and
   (from the 1.2 text) it has "Opening the app." and a section "If you
   are not a member", and (from the 1.3 text) "Circles." and "Your first
   week.".
@@ -723,7 +726,8 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    no sentence in the policy would change that. So production must be on
    Pro or above, with Smart CDN on, before this item. If it is not, move
    it to Pro first, or stop here and ask Claude. Then `npx vercel --prod`
-   from the merged branch, and check step 3's pages, and:
+   from the merged 1.2 branch, and check step 3's pages (the 1.2 lines,
+   dated December 14, 2026), and:
    - `https://vintagesocial.app/takedown` shows "Ask us to remove
      something". Send one request from your own email, about a place
      that is not on VINTAGE: the page says "Received. Your reference is
@@ -960,11 +964,13 @@ put the 1.3 text live too early.
 3. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
-   copied from house photographs already on production, and stops,
-   changing nothing, if the review account or a source photograph is
-   missing. The review account's Profile then shows three photographs,
-   and one of them shares as a print (paper plane → Share outside
-   VINTAGE). Members see them as any member's photographs.
+   copied from house photographs already on production, each with its
+   place and its point, and stops, changing nothing, if the review
+   account or a source photograph is missing, or a source's file or
+   thumbnail is not at Wikimedia. The review account's Profile then shows
+   three photographs, on its Map and under Places too, and one of them
+   shares as a print (paper plane → Share outside VINTAGE). Members see
+   them as any member's photographs.
 4. **`supabase/production/20_invitation_allowance.sql`.** New members get
    5 invitations from now on, while circle one joins. Read its second
    table: members with more than five left keep them; nobody is taken
@@ -1685,15 +1691,19 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     stays where it was in the list. A pending application shows how long
     it has waited ("Came today", then "Waiting N days").
 43. Admin → Launch: Circles, which says founding is open, then Out of
-    invitations, Applications and New members. Approve the third throwaway account,
-    join with its invitation on a fourth, and set the third's invitations
-    to 1 in Admin → Members: it is now under Out of invitations. Give 5
-    more: its Activity says "The admins have given you 5 more
+    invitations, Applications and New members. Approve the third
+    throwaway account, join with its invitation on a fourth, and set the
+    third's invitations to 1 in Admin → Members: it is not under Out of
+    invitations, which leaves out anyone whose invitations an admin took
+    down. Set them to 0, then to 1 again: now it is, "1 of 1 taken up".
+    Give 5 more: its Activity says "The admins have given you 5 more
     invitations." Then delete the throwaway accounts (as in step 20).
 44. An account let in before the Privacy Policy's date finds the
     PRIVACY POLICY card on Home again, "What is new.", now about circles,
-    a new member's first week and the house rules. Read it opens the
-    policy.
+    a new member's first week and the house rules. On a phone that never
+    showed 1.2's card (from build 64 straight to 1.3), an account let in
+    before December 14, 2026 reads 1.2's news first, "VINTAGE now notes
+    the date you open the app", then 1.3's. Read it opens the policy.
 
 ---
 

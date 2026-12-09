@@ -65,7 +65,7 @@ Device token. If you allow notifications, a token that lets us send them to your
 
 Sharing outside VINTAGE. When you share a photograph outside the app, we note that you began a share or made a link, and the format and paper you chose, and we note when someone opens the link’s page or asks to join from it. Only admins see these notes; they tell the club whether prints sent out bring anyone to the door.
 
-Opening the app. From version 1.2, the first time each day that you open VINTAGE, we note the date against your account, and nothing else: not the time, how long you stay, or what you look at. These notes are used only to count how many members use the club each day, week and month, how many of those post, how many new members open it on three days of their first week, and how many of those also, in that week, post three photographs and follow five members who follow them back. Admins see only those totals, never who, and a total smaller than five is not shown. Each note is deleted after a year, and all of them with your account.
+Opening the app. From version 1.2, the first time each day that you open VINTAGE, we note the date against your account, and nothing else: not the time, how long you stay, or what you look at. These notes are used only to count how many members use the club each day, week and month, how many of those post, how many new members open it on three days of their first week, and how many of those also, in that week, post three photographs and follow five members who follow them back. Admins see only those totals, never who opened the app on which days, and a total smaller than five is not shown. Each note is deleted after a year, and all of them with your account.
 
 Your first week. From version 1.3, for each member who joined in the last 30 days, admins see three numbers from that member’s first seven days: how many members they follow who follow them back, how many photographs the members they follow had posted, and how many photographs they posted themselves. They are worked out from follows and posts, so that someone can help a new member find their friends; never from the days you open the app, or from what you look at.
 
@@ -127,7 +127,7 @@ II. Invite people you know. Never post your link.
 
 III. Only your own photographs leave, as prints.
 
-The first: do not copy, screenshot or pass on outside VINTAGE what other members post or send you here. The second: each invitation is for someone you know, sent to them; a link posted where anyone can find it may have its invitations withdrawn. The third: a photograph leaves VINTAGE only as a print, shared by the member who posted it.
+The first: do not copy, screenshot or pass on outside VINTAGE what other members post or send you here, except to report it to us or to the authorities, or to get help. The second: each invitation is for someone you know, sent to them; a link posted where anyone can find it may have its invitations withdrawn. The third: a photograph leaves VINTAGE only as a print, shared by the member who posted it.
 
 ## Your photographs
 

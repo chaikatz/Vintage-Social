@@ -5,11 +5,13 @@
 --   1. Founding is a setting. public.founding_member_limit() reads
 --      app_settings('founding_member_limit'), written here as 10000 only
 --      if it is missing, so the current value is not changed. It keeps its
---      signature, so decide_application and redeem_invite_link, which tell
---      a new member "founding member no." at or under it and "member no."
---      above it, read the setting with no change of theirs. The owner
---      closes founding with supabase/production/22_close_founding.sql on
---      the day circle two opens.
+--      signature, so the four that give a member a number and welcome
+--      them (decide_application, redeem_invite_link, and 0039's
+--      join_with_invite and redeem_invite), which tell a new member
+--      "founding member no." at or under it and "member no." above it,
+--      read the setting with no change of theirs. The owner closes
+--      founding with supabase/production/22_close_founding.sql on the day
+--      circle two opens.
 --   2. Circles, members only, admins only. public.circles holds an
 --      admin's name for a circle of friends and how many people it is
 --      meant to hold; public.circle_members holds which circle a member
@@ -18,9 +20,10 @@
 --   3. public.admin_launch(): one JSON object for the Launch screen (the
 --      shape of Launch in src/api/launch.ts): founding, each circle and
 --      how far it is, the members who have taken up every invitation they
---      were given, how long pending applications have waited, and each
---      member who joined in the last 30 days with three numbers from their
---      first seven days.
+--      were given (the latest first, and how many in all; not one whose
+--      invitations an admin took down), how long pending applications
+--      have waited, and each member who joined in the last 30 days with
+--      three numbers from their first seven days.
 --
 -- Why. The owner opens VINTAGE one circle of friends at a time and needs,
 -- on one screen, how far circle one is, who has run out of invitations,
@@ -56,10 +59,10 @@
 -- admin_unmark_circle run as their owner with an empty search_path;
 -- members (authenticated) may call them, signed-out visitors not; each
 -- answers anyone but an admin 'Admins only' (42501).
--- founding_member_limit() runs as its caller (its two callers run as
--- their owner, who reads app_settings past row-level security) and is
--- nobody's to call, so whether founding is open is not for members to
--- read.
+-- founding_member_limit() runs as its caller (every caller, those four
+-- and admin_launch, runs as its owner, who reads app_settings past
+-- row-level security) and is nobody's to call, so whether founding is
+-- open is not for members to read.
 --
 -- Order. After 0049 (admin_launch reads growth_excluded if it is there,
 -- an empty list if not). Before the 1.3 app reaches admins; until then
@@ -262,18 +265,28 @@ begin
        and not coalesce(p.invited_by = any (v_excluded), false)
   ),
   taken as (
-    select x.invited_by as id, count(*) as used
+    select x.invited_by as id, count(*) as used, max(coalesce(x.approved_at, x.created_at)) as last_at
       from public.profiles x where x.invited_by is not null
      group by x.invited_by
   ),
+  -- Who has taken up every invitation they were given, the latest to
+  -- have done so first: nothing about the member orders the list, not
+  -- their followers, follows or posts. Left out: a member whose
+  -- allowance an admin last changed by taking it down (an admin may
+  -- withdraw the invitations of a link posted where anyone can find it,
+  -- house rule II; admin_set_invite_quota notes 'Invitations set to N
+  -- (was M).', 0016), so that Give more never quietly hands them back.
   out_of as (
-    select r.id, r.username, r.full_name, r.avatar_url, r.invite_quota, t.used, r.post_count as posts,
-           (select count(*) from public.follows f
-              join public.follows b on b.follower_id = f.followee_id and b.followee_id = f.follower_id and b.status = 'accepted'
-              join real o on o.id = f.followee_id
-             where f.follower_id = r.id and f.status = 'accepted' and f.followee_id <> r.id) as mutual
+    select r.id, r.username, r.full_name, r.avatar_url, r.invite_quota, t.used, t.last_at
       from real r join taken t on t.id = r.id
      where t.used >= 1 and t.used >= r.invite_quota
+       and not coalesce((
+         select (m.v[1])::integer < (m.v[2])::integer
+           from (select regexp_match(ma.note, '^Invitations set to ([0-9]+) \(was ([0-9]+)\)\.$') as v
+                   from public.moderation_actions ma
+                  where ma.target_profile_id = r.id and ma.note like 'Invitations set to %'
+                  order by ma.created_at desc
+                  limit 1) m), false)
   ),
   newcomers as (
     select r.id, r.username, r.full_name, r.avatar_url, r.joined_at,
@@ -319,12 +332,13 @@ begin
         from public.circles c), '[]'::jsonb),
     'invitations', jsonb_build_object(
       'step', public.default_invite_quota(),
+      'out_total', (select count(*) from out_of),
       'out', coalesce((
         select jsonb_agg(jsonb_build_object(
                  'id', o.id, 'username', o.username, 'full_name', o.full_name, 'avatar_url', o.avatar_url,
-                 'invite_quota', o.invite_quota, 'used', o.used, 'posts', o.posts, 'mutual', o.mutual)
-               order by o.mutual desc, o.posts desc, o.username)
-          from (select * from out_of order by mutual desc, posts desc, username limit 50) o), '[]'::jsonb)),
+                 'invite_quota', o.invite_quota, 'used', o.used)
+               order by o.last_at desc, o.username)
+          from (select * from out_of order by last_at desc, username limit 200) o), '[]'::jsonb)),
     'applications', (
       select jsonb_build_object(
                'pending', count(*),

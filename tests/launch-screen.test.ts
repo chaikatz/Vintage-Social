@@ -137,12 +137,24 @@ describe("the demo answers taps", () => {
     expect(launch.circles[1].marked).toBe(1);
   });
 
-  it("gives more invitations, and the member leaves the list", async () => {
+  it("gives more invitations, and the member leaves the list and its count", async () => {
     h.demo = true;
     const before = (await fetchLaunch())!;
+    expect(before.invitations.out_total).toBe(2);
     const june = before.invitations.out.find((m) => m.username === "june.nakamura")!;
     expect(await topUpInvitations(june, before.invitations.step)).toBe(june.invite_quota + before.invitations.step);
-    expect((await fetchLaunch())!.invitations.out.map((m) => m.username)).toEqual(["margot.dubois"]);
+    const after = (await fetchLaunch())!;
+    expect(after.invitations.out.map((m) => m.username)).toEqual(["margot.dubois"]);
+    expect(after.invitations.out_total).toBe(1);
+  });
+
+  it("holds nothing about a member out of invitations but what they were given and took up: not their followers, follows or posts", () => {
+    const api = code("src/api/launch.ts");
+    const shape = api.slice(api.indexOf("export interface LaunchOut {"), api.indexOf("}", api.indexOf("export interface LaunchOut {")));
+    expect(shape).toContain("invite_quota: number;");
+    expect(shape).toContain("used: number;");
+    expect(shape).not.toMatch(/mutual|follow|posts/);
+    for (const m of DEMO_LAUNCH.invitations.out) expect(Object.keys(m).sort()).toEqual(["avatar_url", "full_name", "id", "invite_quota", "used", "username"]);
   });
 });
 
@@ -169,7 +181,7 @@ describe("the Launch screen", () => {
     expect(titles).toEqual(["Circles", "Out of invitations", "Applications", "New members"]);
     for (const words of [
       "Mark the members who belong to each circle. Only admins see a mark, and nothing is kept about anyone who is not a member.",
-      "Members who have taken up every invitation they were given, most followed back first.",
+      "Members who have taken up every invitation they were given, the latest first. Anyone whose invitations an admin took down is left out.",
       "Their first seven days: members they follow who follow them back (${SETTLED.mutual}), photographs from the members they follow (${SETTLED.friends}), and their own (${SETTLED.posts}). Nothing they open or look at is counted.",
       "No circles yet.",
       "Nobody has run out.",
@@ -184,6 +196,8 @@ describe("the Launch screen", () => {
       "{applicationsLine(data.applications)}",
       'router.push("/admin/applications")',
       "subtitle={outLine(m)}",
+      "const cut = data ? outCutLine(data.invitations.out.length, data.invitations.out_total) : null;",
+      "{cut ? <Text style={[styles.line, styles.cut]}>{cut}</Text> : null}",
       "subtitle={newcomerLine(n, now)}",
     ]) {
       expect(src, words).toContain(words);

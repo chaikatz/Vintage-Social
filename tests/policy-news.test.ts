@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LEGAL_UPDATED, PRIVACY_POLICY } from "@/legal/documents";
-import { legalDate, policyNewsDue } from "@/utils/legalDate";
+import { legalDate, policyNewsDue, policyNewsText } from "@/utils/legalDate";
 
 /**
  * What is new in the Privacy Policy, said once on each phone to the
@@ -73,9 +73,24 @@ describe("the card", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
     expect(card).toContain(
-      'body="Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
+      'const NEWS =\n  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings.";',
     );
+    expect(card).toContain("body={body}");
     expect(card).not.toMatch(/!["'`]|Darkroom/);
+  });
+
+  it("keeps 1.2's news, in its words, for a phone that never showed 1.2's card", () => {
+    expect(card).toContain('updated: "December 14, 2026",');
+    expect(card).toContain(
+      'body: "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library.",',
+    );
+    expect(card).toMatch(
+      /const body = policyNewsText\(approvedAt, \[\s*\{ \.\.\.EARLIER, seen: earlierSeenHere\(\) \},\s*\{ updated: LEGAL_UPDATED, seen: seenHere\(\), body: NEWS \},\s*\]\);/,
+    );
+    expect(card).toMatch(/readDiskCache\(FILE, KEY, seenDates\)\?\.\[EARLIER\.updated\] === true/);
+    // Put away, the card is put away for both publications.
+    expect(card).toMatch(/\[EARLIER\.updated\]: true, \[LEGAL_UPDATED\]: true/);
+    expect(code("app/(tabs)/index.tsx")).toContain("<PolicyNews approvedAt={profile?.approved_at} />");
   });
 
   it("says no more than the policy does of circles and the first week", () => {
@@ -97,5 +112,32 @@ describe("the card", () => {
   it("is due by the member's date of approval against LEGAL_UPDATED", () => {
     expect(card).toMatch(/return policyNewsDue\(\{ approvedAt, seen: wasSeen, updated: LEGAL_UPDATED \}\);/);
     expect(code("app/(tabs)/index.tsx")).toMatch(/const policyDue = usePolicyNews\(profile\?\.approved_at\);/);
+  });
+});
+
+describe("what the card says, when a phone skipped a publication", () => {
+  const earlier = "December 14, 2026";
+  const now = "December 21, 2026";
+  const said = (approvedAt: string, earlierSeen: boolean) =>
+    policyNewsText(approvedAt, [
+      { updated: earlier, seen: earlierSeen, body: "1.2's news." },
+      { updated: now, seen: false, body: "1.3's news." },
+    ]);
+
+  it("says 1.2's news, then 1.3's, to a member let in before 1.2's publication whose phone never put 1.2's card away", () => {
+    expect(said("2026-12-01T10:00:00+00:00", false)).toBe("1.2's news. 1.3's news.");
+  });
+
+  it("says only 1.3's to one whose phone put 1.2's card away", () => {
+    expect(said("2026-12-01T10:00:00+00:00", true)).toBe("1.3's news.");
+  });
+
+  it("says only 1.3's to one let in after 1.2's publication: they agreed to it as it was", () => {
+    expect(said("2026-12-15T10:00:00+00:00", false)).toBe("1.3's news.");
+  });
+
+  it("says nothing once 1.3's is put away, and nothing without a date of approval", () => {
+    expect(policyNewsText("2026-12-01T10:00:00+00:00", [{ updated: now, seen: true, body: "1.3's news." }])).toBe("");
+    expect(policyNewsText(null, [{ updated: earlier, seen: false, body: "1.2's news." }, { updated: now, seen: false, body: "1.3's news." }])).toBe("");
   });
 });

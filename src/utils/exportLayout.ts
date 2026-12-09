@@ -68,8 +68,9 @@ export interface ExportLabelText {
   date: string;
   /**
    * `@chai · MEMBER`, `@chai · MEMBER NO. 00027` for a member who chose to
-   * show their number, or just `@chai` for an account with none. The
-   * founding designation stays on the profile; the print says member.
+   * show their number, or just `@chai` for an account with none. No
+   * founding mark: founding is said once, in the welcome note, and drawn
+   * nowhere, on a print or a profile (src/utils/membership.ts).
    */
   credit: string;
 }

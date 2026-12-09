@@ -2,7 +2,7 @@
 -- a time.
 --
 -- Founding as a setting: written only if missing, read by the welcome
--- both ways in say it, and nobody's to call. Then two of production's
+-- each of the four ways in says, and nobody's to call. Then two of production's
 -- scripts, 20 (the invitations a new member is given) and 22 (founding
 -- closed on the day circle two opens). Then circles: nobody but an admin
 -- reads or writes them; an admin adds, renames, resizes and marks, and
@@ -116,6 +116,10 @@ $fn$;
 \set fo3 '0a500000-0000-4000-8000-0000000000f3'
 \set fo4 '0a500000-0000-4000-8000-0000000000f4'
 \set fo5 '0a500000-0000-4000-8000-0000000000f5'
+\set fo6 '0a500000-0000-4000-8000-0000000000e1'
+\set fo7 '0a500000-0000-4000-8000-0000000000e2'
+\set fo8 '0a500000-0000-4000-8000-0000000000e3'
+\set fo9 '0a500000-0000-4000-8000-0000000000e4'
 \set inv '0a500000-0000-4000-8000-0000000000f6'
 \set old '0a500000-0000-4000-8000-0000000000a0'
 \set ana '0a500000-0000-4000-8000-0000000000a1'
@@ -180,12 +184,17 @@ insert into tests.results (name, expected, actual) values
    tests.g50_val(:'member', 'select public.founding_member_limit()') || ',' ||
    tests.g50_val(null, 'select public.founding_member_limit()'));
 
--- The welcome, at the limit and above it: two approvals, then two invitations.
+-- The welcome, at the limit and above it, each of the four ways a member
+-- is given a number: two approvals, two by the link (redeem_invite_link),
+-- then 0039's two, two by a code (redeem_invite) and two by the link's
+-- older way in (join_with_invite).
 insert into auth.users (id, email, raw_user_meta_data)
 select ('0a500000-0000-4000-8000-0000000000' || s)::uuid, 'g50.' || n || '@circle50.test', jsonb_build_object('username', 'g50.' || n)
-  from (values ('f1', 'fo1'), ('f2', 'fo2'), ('f3', 'fo3'), ('f4', 'fo4'), ('f5', 'fo5'), ('f6', 'inv')) v(s, n);
-update public.profiles set status = 'approved', invite_quota = 5, approved_at = now() - interval '60 days' where id = :'inv';
+  from (values ('f1', 'fo1'), ('f2', 'fo2'), ('f3', 'fo3'), ('f4', 'fo4'), ('f5', 'fo5'), ('f6', 'inv'),
+               ('e1', 'fo6'), ('e2', 'fo7'), ('e3', 'fo8'), ('e4', 'fo9')) v(s, n);
+update public.profiles set status = 'approved', invite_quota = 10, approved_at = now() - interval '60 days' where id = :'inv';
 insert into public.invite_links (owner_id, slug) values (:'inv', 'g50-inv');
+insert into public.invites (code, created_by) values ('G50A-0001', :'inv'), ('G50A-0002', :'inv');
 insert into public.applications (user_id, full_name, desired_username, reason, status) values
   (:'fo1', 'Fo One', 'g50.fo1', 'Photographs', 'pending'),
   (:'fo2', 'Fo Two', 'g50.fo2', 'Photographs', 'pending'),
@@ -207,11 +216,29 @@ insert into g50_said (said) select tests.g50_val(:'fo3', 'select public.redeem_i
 insert into g50_said (said) select tests.g50_val(:'fo4', 'select public.redeem_invite_link(''g50-inv'')');
 insert into g50_said (said) select pg_temp.g50_welcome(:'fo3');
 insert into g50_said (said) select pg_temp.g50_welcome(:'fo4');
+update public.app_settings
+   set value = to_jsonb((select (case when is_called then last_value + 1 else last_value end)::integer from public.member_no_seq))
+ where key = 'founding_member_limit';
+insert into g50_said (said) select tests.g50_val(:'fo6', 'select public.redeem_invite(''G50A-0001'')');
+insert into g50_said (said) select tests.g50_val(:'fo7', 'select public.redeem_invite(''g50a-0002'')');
+insert into g50_said (said) select pg_temp.g50_welcome(:'fo6');
+insert into g50_said (said) select pg_temp.g50_welcome(:'fo7');
+update public.app_settings
+   set value = to_jsonb((select (case when is_called then last_value + 1 else last_value end)::integer from public.member_no_seq))
+ where key = 'founding_member_limit';
+insert into g50_said (said) select tests.g50_val(:'fo8', 'select public.join_with_invite(''g50-inv'')');
+insert into g50_said (said) select tests.g50_val(:'fo9', 'select public.join_with_invite(''g50-inv'')');
+insert into g50_said (said) select pg_temp.g50_welcome(:'fo8');
+insert into g50_said (said) select pg_temp.g50_welcome(:'fo9');
 insert into tests.results (name, expected, actual) values
   ('founding: decide_application welcomes "founding member no." at the limit, "member no." above it',
-   'OK:-,OK:-,founding:0,member:1', (select string_agg(said, ',' order by n) from g50_said where n <= 4)),
+   'OK:-,OK:-,founding:0,member:1', (select string_agg(said, ',' order by n) from g50_said where n between 1 and 4)),
   ('founding: redeem_invite_link the same', 'OK:joined,OK:joined,founding:0,member:1',
-   (select string_agg(said, ',' order by n) from g50_said where n > 4));
+   (select string_agg(said, ',' order by n) from g50_said where n between 5 and 8)),
+  ('founding: redeem_invite, a code (0039), the same', 'OK:true,OK:true,founding:0,member:1',
+   (select string_agg(said, ',' order by n) from g50_said where n between 9 and 12)),
+  ('founding: join_with_invite, the link''s older way in (0039), the same', 'OK:true,OK:true,founding:0,member:1',
+   (select string_agg(said, ',' order by n) from g50_said where n between 13 and 16));
 
 -- ---------------------------------------------------------------------------
 -- 2. 20_invitation_allowance.sql
@@ -442,8 +469,9 @@ insert into tests.results (name, expected, actual) values
                                         'members', (select coalesce(jsonb_agg(m->>'username' order by k), '[]'::jsonb) from jsonb_array_elements(c->'members') with ordinality e(m, k)))
                      order by (c->>'id')::int)::text
       from g50_runs, jsonb_array_elements(l->'circles') c where label = 'club')),
-  ('launch: out of invitations, exactly those who took up all they had, most followed back first; the step is the default', '5|[{"used": 2, "posts": 4, "mutual": 1, "username": "g50.old", "invite_quota": 2}, {"used": 1, "posts": 1, "mutual": 1, "username": "g50.cal", "invite_quota": 1}]|true',
-   (select (l->'invitations'->>'step') || '|' ||
+  ('launch: out of invitations, exactly those who took up all they had, the latest to run out first (Cal''s Ivy today, Old''s two 2 days ago), with nothing else about them; how many; the step is the default',
+   '5|2|[{"used": 1, "username": "g50.cal", "invite_quota": 1}, {"used": 2, "username": "g50.old", "invite_quota": 2}]|true',
+   (select (l->'invitations'->>'step') || '|' || (l->'invitations'->>'out_total') || '|' ||
            (select jsonb_agg(o - 'id' - 'avatar_url' - 'full_name' order by n) from jsonb_array_elements(l->'invitations'->'out') with ordinality x(o, n))::text || '|' ||
            (select bool_and(o->>'id' = p.id::text and o ? 'full_name' and o ? 'avatar_url')::text
               from jsonb_array_elements(l->'invitations'->'out') o join public.profiles p on p.username = o->>'username')
@@ -481,6 +509,25 @@ insert into tests.results (name, expected, actual) values
                                   2 + (select (l->'invitations'->>'step')::int from g50_runs where label = 'club'))) || ',' ||
    (select string_agg(o->>'username', ',') from jsonb_array_elements(tests.g50_launch(:'admin')->'invitations'->'out') o) || ',' ||
    tests.g50_now(format('select message from public.activity where recipient_id = %L and message like ''The admins have given you%%''', :'old')));
+
+-- Withdrawn: an admin takes Cal's allowance down (house rule II), and he
+-- is not listed, though he has taken up more than he now has; given one
+-- back later, he is listed again. (Here in one transaction both notes
+-- would carry the same time: the first is put a minute back, as two
+-- separate changes would be.)
+create temp table g50_withdrawn (n serial, said text, out text);
+insert into g50_withdrawn (said) select tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, 0)', :'cal'));
+update public.moderation_actions set created_at = now() - interval '1 minute'
+ where target_profile_id = :'cal' and note = 'Invitations set to 0 (was 1).';
+update g50_withdrawn set out = coalesce((select string_agg(o->>'username', ',') from jsonb_array_elements(tests.g50_launch(:'admin')->'invitations'->'out') o), '-')
+ where n = (select max(n) from g50_withdrawn);
+insert into g50_withdrawn (said) select tests.g50_val(:'admin', format('select public.admin_set_invite_quota(%L, 1)', :'cal'));
+update g50_withdrawn set out = coalesce((select string_agg(o->>'username', ',') from jsonb_array_elements(tests.g50_launch(:'admin')->'invitations'->'out') o), '-')
+ where n = (select max(n) from g50_withdrawn);
+insert into tests.results (name, expected, actual) values
+  ('launch: a member whose invitations an admin took down is not listed (nothing to Give back by one tap); given more since, listed again',
+   'OK:0 -,OK:1 g50.cal',
+   (select string_agg(said || ' ' || out, ',' order by n) from g50_withdrawn));
 
 -- ---------------------------------------------------------------------------
 -- 6. the functions and the tables

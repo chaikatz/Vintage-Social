@@ -61,3 +61,21 @@ export function policyNewsDue({
   const approved = new Date(approvedAt).getTime();
   return Number.isFinite(approved) && approved < published.getTime();
 }
+
+/**
+ * What the card says to a member let in at `approvedAt`: the news of each
+ * publication that is due to them and not seen on this phone, oldest
+ * first, as one text. A phone that goes from one release straight past
+ * the next (1.1 to 1.3) never showed the skipped one's card, and the
+ * Privacy Policy promises to say so in the app when it changes in a way
+ * that matters, so that news is said too, before this one's.
+ */
+export function policyNewsText(
+  approvedAt: string | null | undefined,
+  publications: readonly { updated: string; seen: boolean; body: string }[],
+): string {
+  return publications
+    .filter((p) => policyNewsDue({ approvedAt, seen: p.seen, updated: p.updated }))
+    .map((p) => p.body)
+    .join(" ");
+}

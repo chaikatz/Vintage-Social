@@ -194,12 +194,12 @@ era's gallery and the rest) is the stack's own under both layouts.
 
 Display names, what a member types into a field, and what members wrote
 (captions, comments, messages) are as they were, but for the @names in
-them. Who sent an applicant is what they typed, and the invitation's page
-names the member by their full name where they gave one: either is set in
-the face only where it reads as a username (`USERNAME_RE`, which every
-member's username is held to). A system alert titled with a username is
-drawn by iOS in its own face and cannot be styled, and what VoiceOver says
-is never drawn. A photograph exported as a print keeps the `@name` on its
+them. Who an applicant says they know inside is what they typed, and the
+invitation's page names the member by their full name where they gave
+one: either is set in the face only where it reads as a username
+(`USERNAME_RE`, which every member's username is held to). A system
+alert titled with a username is drawn by iOS in its own face and cannot
+be styled, and what VoiceOver says is never drawn. A photograph exported as a print keeps the `@name` on its
 label in the print's typewriter face, under either layout: it is the
 print's own lettering, captured into the picture members share outside the
 app, and the one place a username is not in the face; whether the print
@@ -277,7 +277,7 @@ The experiment is only on the branch `claude/editorial-feed-preview`, which is
 | `app/(gate)/invite.tsx` | the invitation's page: the line naming who sent it drawn by `NamedWords`, so a username there is in the names' face |
 | `app/(tabs)/_layout.tsx` | Home's wordmark bar and tab bar on the paper; the Profile tab's title, the member's username, in the names' face, the bar its height at every size of text |
 | `app/settings.tsx` | the Feed layout and Paper choices |
-| `app/(tabs)/activity.tsx`, `app/comments.tsx`, `app/compose.tsx`, `app/post/[id].tsx`, `app/messages/index.tsx`, `app/messages/[id].tsx`, `app/share.tsx`, `app/requests.tsx`, `app/blocked.tsx`, `app/admin/applications.tsx`, `app/admin/reports.tsx` | the usernames each screen draws, in the names' face at the size of the words beside them, with the room around a name alone (`face(n, "alone")`) and a `NameEdge` before one that begins a line (in `app/messages/index.tsx`, after an unread thread's style, in the one cut; in `app/messages/[id].tsx`, on the name alone, inside the line that keeps your own bubble's ink, and the thread's title too, drawn by `NameTitle`; in `app/post/[id].tsx`, after a pending tag's style, and the name before the caption too; in `app/compose.tsx`, the line's own margin less the room, `tagNamesAlone`; in `app/admin/applications.tsx`, who sent an applicant too, drawn by `NamedWords`) |
+| `app/(tabs)/activity.tsx`, `app/comments.tsx`, `app/compose.tsx`, `app/post/[id].tsx`, `app/messages/index.tsx`, `app/messages/[id].tsx`, `app/share.tsx`, `app/requests.tsx`, `app/blocked.tsx`, `app/admin/applications.tsx`, `app/admin/reports.tsx` | the usernames each screen draws, in the names' face at the size of the words beside them, with the room around a name alone (`face(n, "alone")`) and a `NameEdge` before one that begins a line (in `app/messages/index.tsx`, after an unread thread's style, in the one cut; in `app/messages/[id].tsx`, on the name alone, inside the line that keeps your own bubble's ink, and the thread's title too, drawn by `NameTitle`; in `app/post/[id].tsx`, after a pending tag's style, and the name before the caption too; in `app/compose.tsx`, the line's own margin less the room, `tagNamesAlone`; in `app/admin/applications.tsx`, who an applicant says they know too, drawn by `NamedWords`) |
 | `src/components/UserRow.tsx`, `src/components/TagPicker.tsx`, `src/components/MentionSuggestions.tsx`, `src/components/PendingPostCard.tsx`, `src/components/ProfileHeader.tsx` | the same, in the parts those screens share (the profile header only where its name falls back to the username; in `MentionSuggestions`, its widest more the room, `usernameAlone`) |
 | `src/components/MemberText.tsx` | `MentionText` is handed the size of the words it is drawn in, and sets each @name in the names' face, still in the accent; `NamedWords` (new), handed what writes its words around a name, sets the name in the names' face where it reads as a username, with the narrow space before or after it where the words begin or end with it, and under Original is the words' one string; `NameEdge` (new), the narrow space before a name that begins a line |
 | `src/components/EmptyState.tsx`, `app/follows.tsx`, `src/components/EraList.tsx` | an empty page's sentence: `EmptyState` takes a body that writes its words around a name, with the name, and hands both to `NamedWords`; an empty Followers or Following list and an empty Eras page hand it theirs (the Eras page's is `erasEmpty`'s own sentence, written around the name) |

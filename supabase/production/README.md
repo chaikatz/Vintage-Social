@@ -125,14 +125,17 @@ each one's way back too:
   production (Wikimedia Commons, public domain or CC0; open the three
   pages its header names first). It stops, adding nothing, if there is
   no review account or a source is missing, removed, or not from
-  Wikimedia. Safe to run again.
+  Wikimedia (its file and its thumbnail both). Each copy has its place
+  and its point, so the review account's Map and Places hold them. Safe
+  to run again.
 - `20_invitation_allowance.sql`: each member let in from now on is given
   5 invitations while circle one joins (3 from the day it is full, set in
   Admin → Invitations per member). Nobody's allowance is taken down; its
   second table lists the members with more than five left.
 - `21_release_1_3_verify.sql`, after 0050, 19 and 20: read-only, one table
   of 16 rows. Every `ok` must read true. Row 14 reads 5 while circle one
-  joins, and 3 after.
+  joins; once the owner sets 3, it reads 3 and its `ok` false, as
+  intended, and only that row.
 - `22_close_founding.sql` is not run with the others: it is run in its
   place in that order on a later day, the day circle two opens. It sets
   the founding cut-off (`app_settings.founding_member_limit`, 0050) at the

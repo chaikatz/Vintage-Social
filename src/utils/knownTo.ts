@@ -27,15 +27,24 @@ const AFTER = /[.,;:!?)"'’”]+$/;
  */
 const NAME_WORD = /^(?=.*[A-Z])[A-Za-z]+$/;
 
+/** What a username has and an ordinary word never does: a dot, an underscore or a digit. */
+const USERNAME_MARK = /[._0-9]/;
+
 /**
- * The usernames in what an applicant wrote: unique, in the order written,
- * at most five. A leading "@" is dropped and the rest lowercased; a word
- * written without "@" that reads as part of a full name (a capital, and
- * nothing but letters) is left out; and only what could be a username is
- * kept.
+ * The usernames in what an applicant wrote: unique, at most five, those
+ * written with "@" first, then those with a dot, an underscore or a digit,
+ * then the rest, each in the order written. A leading "@" is dropped and
+ * the rest lowercased; a word written without "@" that reads as part of a
+ * full name (a capital, and nothing but letters) is left out; and only
+ * what could be a username is kept. Every word is read before the five
+ * are chosen, so a username at the end of a sentence ("I know Elena from
+ * the darkroom class, and @june.nakamura") is never crowded out by the
+ * ordinary words before it.
  */
 export function namesIn(text: string | null | undefined): string[] {
-  const out: string[] = [];
+  const withAt: string[] = [];
+  const marked: string[] = [];
+  const plain: string[] = [];
   for (const raw of (text ?? "").split(BETWEEN)) {
     let word = raw.replace(BEFORE, "").replace(AFTER, "");
     const at = word.startsWith("@");
@@ -43,11 +52,11 @@ export function namesIn(text: string | null | undefined): string[] {
     if (!word || word.toLowerCase() === "and") continue;
     if (!at && NAME_WORD.test(word)) continue;
     const username = word.toLowerCase();
-    if (validateUsername(username) !== null || out.includes(username)) continue;
-    out.push(username);
-    if (out.length === MOST_NAMES) break;
+    if (validateUsername(username) !== null) continue;
+    const list = at ? withAt : USERNAME_MARK.test(username) ? marked : plain;
+    if (!list.includes(username)) list.push(username);
   }
-  return out;
+  return [...new Set([...withAt, ...marked, ...plain])].slice(0, MOST_NAMES);
 }
 
 /** "Known to @a", "Known to @a and @b", "Known to @a, @b and @c"; null for none. */

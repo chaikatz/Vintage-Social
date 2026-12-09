@@ -3,9 +3,11 @@
 --
 -- A stand-in review account, approved, as the 15 gate in run.mjs makes one
 -- (the stand-in auth.users is narrower than 10's insert). Run without the
--- account, 19 stops and adds nothing; with it, twice: three photographs,
--- the review account's, each a copy of its source's file and shape; run
--- again, still three. The review account may then share one of them
+-- account, 19 stops and adds nothing, and the same with a source whose
+-- thumbnail is not at Wikimedia; with it, twice: three photographs,
+-- the review account's, each a copy of its source's file and shape, with
+-- the place it shows and its point, for the account's Map and Places;
+-- run again, still three. The review account may then share one of them
 -- outside VINTAGE (its own photograph), and not the house photograph it
 -- was copied from. Runs in one transaction and rolls back.
 
@@ -61,12 +63,29 @@ insert into auth.users (id, email, raw_user_meta_data)
 values ('0a190000-0000-4000-8000-000000000019', 'app-review@example.test', '{"username": "app_review", "full_name": "App Review"}');
 update public.profiles set status = 'approved', invite_quota = 5 where username = 'app_review';
 
+-- A source whose thumbnail is not at Wikimedia: 19 stops, in its words,
+-- before adding anything, as it does for the file itself.
+create temp table r19_thumb as select thumb_path from public.posts where id = '0000004b-0000-4000-8001-000000000001';
+update public.posts set thumb_path = 'https://images.example.test/field.jpg' where id = '0000004b-0000-4000-8001-000000000001';
+\set ON_ERROR_STOP 0
+\set ON_ERROR_ROLLBACK on
+\o /dev/null
+\ir ../production/19_reviewer_posts.sql
+\o
+\set ON_ERROR_ROLLBACK off
+\set ON_ERROR_STOP 1
+insert into tests.results (name, expected, actual) values
+  ('with a source''s thumbnail elsewhere, 19 stops in its words and adds nothing',
+   'House photograph 0000004b-0000-4000-8001-000000000001 is not from Wikimedia Commons. Nothing was added.|0',
+   :'LAST_ERROR_MESSAGE' || '|' || (select count(*)::text from public.posts where id in :ids));
+update public.posts set thumb_path = (select thumb_path from r19_thumb) where id = '0000004b-0000-4000-8001-000000000001';
+
 \o /dev/null
 \ir ../production/19_reviewer_posts.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('three photographs, the review account''s, each its source''s file, shape, film and date taken, its own caption and no place',
-   '3,3,3,true',
+  ('three photographs, the review account''s, each its source''s file, shape, film and date taken, its own caption, and the place it shows with its point',
+   '3,3,3,true,Joshua Tree 33.8734 -115.901 | Vaduz 47.141 9.5209 | Sylva, North Carolina 35.3737 -83.2257',
    (select count(*)::text from public.posts where id in :ids) || ',' ||
    (select count(*)::text from public.posts p join public.profiles a on a.id = p.author_id where p.id in :ids and a.username = 'app_review') || ',' ||
    (select count(*)::text
@@ -78,10 +97,13 @@ insert into tests.results (name, expected, actual) values
      where p.media_type = s.media_type and p.media_path = s.media_path and p.thumb_path is not distinct from s.thumb_path
        and p.width is not distinct from s.width and p.height is not distinct from s.height
        and p.filter_id = s.filter_id and p.taken_at is not distinct from s.taken_at
-       and p.location is null and not p.show_date_stamp and p.removed_at is null
+       and p.location is not null and p.lat is not null and p.lng is not null
+       and not p.show_date_stamp and p.removed_at is null
        and p.caption like '%from Wikimedia Commons.') || ',' ||
    (select (string_agg(caption, ' | ' order by created_at desc)
               = 'Joshua Tree. Public domain, from Wikimedia Commons. | Near Vaduz. Public domain, from Wikimedia Commons. | Sylva, North Carolina. CC0, from Wikimedia Commons.')::text
+      from public.posts where id in :ids) || ',' ||
+   (select string_agg(location || ' ' || lat::text || ' ' || lng::text, ' | ' order by created_at desc)
       from public.posts where id in :ids));
 
 create temp table r19_first as select id, created_at, caption from public.posts where id in :ids;

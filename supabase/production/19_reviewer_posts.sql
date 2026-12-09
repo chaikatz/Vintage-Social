@@ -5,7 +5,10 @@
 -- a house photograph already on production, from Wikimedia Commons, of a
 -- place with no people: the same file, size, film and date taken, under
 -- the review account, with a caption that says where it is from and its
--- licence. Nothing is uploaded; the files stay where they are, at
+-- licence, and the place it shows: its name and its point on the map
+-- (Joshua Tree National Park; Vaduz; Sylva, North Carolina), so the
+-- review account's Map and Places have something in them, as the review
+-- notes say. Nothing is uploaded; the files stay where they are, at
 -- Wikimedia, as every house photograph's does.
 --
 -- Why. From 1.2 a photograph leaves VINTAGE only as a print, shared by the
@@ -29,13 +32,15 @@
 --      from house photograph 00000030-0000-4000-8001-000000000005
 --
 -- What members notice. Members see them as any member's photographs: in
--- Explore and on the review account's page. Anyone who follows the review
--- account may be sent a new-post notice for each.
+-- Explore and on the review account's page, its Map and its Places.
+-- Anyone who follows the review account may be sent a new-post notice
+-- for each.
 --
 -- Order. After 0050 (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 3),
 -- in the SQL editor. It stops before adding anything, and changes
 -- nothing, if there is no review account, or if a source photograph is
--- missing, removed, not a house account's, or not from Wikimedia Commons.
+-- missing, removed, not a house account's, or not from Wikimedia Commons
+-- (its file and its thumbnail both).
 -- Safe to run again: a photograph already added is left as it is.
 --
 -- Undo:
@@ -58,7 +63,7 @@ begin
       ('0000004b-0000-4000-8001-000000000001'::uuid),
       ('00000030-0000-4000-8001-000000000005'::uuid)) v(source_id)
   loop
-    select p.removed_at, p.media_path, a.is_house into v_row
+    select p.removed_at, p.media_path, p.thumb_path, a.is_house into v_row
       from public.posts p join public.profiles a on a.id = p.author_id
      where p.id = v_src.source_id;
     if not found then
@@ -70,25 +75,26 @@ begin
     if not v_row.is_house then
       raise exception 'Photograph % is not a house account''s. Nothing was added.', v_src.source_id;
     end if;
-    if v_row.media_path !~ '^https://(upload|thumb)\.wikimedia\.org/' then
+    if v_row.media_path !~ '^https://(upload|thumb)\.wikimedia\.org/'
+       or coalesce(v_row.thumb_path, v_row.media_path) !~ '^https://(upload|thumb)\.wikimedia\.org/' then
       raise exception 'House photograph % is not from Wikimedia Commons. Nothing was added.', v_src.source_id;
     end if;
   end loop;
 
-  insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, created_at)
-  select v.id, v_me, s.media_type, s.media_path, s.thumb_path, s.width, s.height, s.filter_id, false, v.caption, s.taken_at, null,
+  insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, lat, lng, created_at)
+  select v.id, v_me, s.media_type, s.media_path, s.thumb_path, s.width, s.height, s.filter_id, false, v.caption, s.taken_at, v.place, v.lat, v.lng,
          now() - v.days * interval '1 day'
     from (values
-      ('0a190000-0000-4000-8000-000000000001'::uuid, '00000024-0000-4000-8001-000000000002'::uuid, 'Joshua Tree. Public domain, from Wikimedia Commons.', 3),
-      ('0a190000-0000-4000-8000-000000000002'::uuid, '0000004b-0000-4000-8001-000000000001'::uuid, 'Near Vaduz. Public domain, from Wikimedia Commons.', 5),
-      ('0a190000-0000-4000-8000-000000000003'::uuid, '00000030-0000-4000-8001-000000000005'::uuid, 'Sylva, North Carolina. CC0, from Wikimedia Commons.', 8)
-    ) v(id, source_id, caption, days)
+      ('0a190000-0000-4000-8000-000000000001'::uuid, '00000024-0000-4000-8001-000000000002'::uuid, 'Joshua Tree. Public domain, from Wikimedia Commons.', 'Joshua Tree', 33.8734, -115.9010, 3),
+      ('0a190000-0000-4000-8000-000000000002'::uuid, '0000004b-0000-4000-8001-000000000001'::uuid, 'Near Vaduz. Public domain, from Wikimedia Commons.', 'Vaduz', 47.1410, 9.5209, 5),
+      ('0a190000-0000-4000-8000-000000000003'::uuid, '00000030-0000-4000-8001-000000000005'::uuid, 'Sylva, North Carolina. CC0, from Wikimedia Commons.', 'Sylva, North Carolina', 35.3737, -83.2257, 8)
+    ) v(id, source_id, caption, place, lat, lng, days)
     join public.posts s on s.id = v.source_id
   on conflict (id) do nothing;
 end
 $posts$;
 
-select p.id, a.username, p.caption, p.created_at, p.media_path
+select p.id, a.username, p.caption, p.location, p.lat, p.lng, p.created_at, p.media_path
   from public.posts p join public.profiles a on a.id = p.author_id
  where p.id in ('0a190000-0000-4000-8000-000000000001', '0a190000-0000-4000-8000-000000000002', '0a190000-0000-4000-8000-000000000003')
  order by p.created_at desc;

@@ -938,7 +938,9 @@ Launch (1.3). Admin → Launch (`app/admin/launch.tsx`, `admin_launch()`,
 0050) shows: the circles an admin names, with the size each is meant to
 hold and the members marked as belonging to it (`circles`,
 `circle_members`: members only, admins only, nothing about anyone outside
-the club); members who have taken up every invitation, with a one-tap
+the club); members who have taken up every invitation, the latest first
+and nothing else about them (not their followers, follows or posts),
+leaving out anyone whose invitations an admin took down, with a one-tap
 Give more through `admin_set_invite_quota`; how many applications wait and
 for how long (marked from the fifth day, as Applications marks them); and
 each member who joined in the last 30 days, with three numbers from their

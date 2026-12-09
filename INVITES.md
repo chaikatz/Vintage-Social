@@ -68,7 +68,10 @@ gives 5 while circle one joins, then 3 (`APP_STORE_LAUNCH.md` step 4,
 "Release 1.3"). An admin gives one member more from Admin → Members →
 Invites, or from Admin → Launch → Give more beside a member who has taken
 up every invitation they had (`admin_set_invite_quota`, 0016); the member's
-Activity says how many more. Nothing refills an allowance by itself.
+Activity says how many more. Nothing refills an allowance by itself. A
+member whose invitations an admin took down (house rule II: a link posted
+where anyone can find it) is not on Launch's list, so one tap never gives
+them back; that stays a choice made in Members.
 
 ## The pieces
 

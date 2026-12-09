@@ -269,7 +269,7 @@ describe("the launch guide for 1.2", () => {
     const text = flat(release());
     const item5 = text.slice(text.indexOf("**The website, with the 1.2 Privacy Policy and Terms.**"), text.indexOf("**0044, 0045, 0047, 0048 and 0049**"));
     expect(item5.indexOf("check production's storage CDN")).toBeGreaterThan(0);
-    expect(item5.indexOf("check production's storage CDN")).toBeLessThan(item5.indexOf("Then `npx vercel --prod` from the merged branch"));
+    expect(item5.indexOf("check production's storage CDN")).toBeLessThan(item5.indexOf("Then `npx vercel --prod` from the merged 1.2 branch"));
     expect(item5).toContain("Smart CDN");
     // Photographs are uploaded to be cached for a year, and the Free plan's CDN forgets nothing on a move:
     // the 48 hours cannot be kept there, so the plan is required, never a softer sentence in the policy.

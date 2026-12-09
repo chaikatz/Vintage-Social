@@ -63,8 +63,13 @@ describe("the Privacy Policy for 1.3", () => {
     expect(policy[indexOf("Your first week.")]).toBe(
       "Your first week. From version 1.3, for each member who joined in the last 30 days, admins see three numbers from that member’s first seven days: how many members they follow who follow them back, how many photographs the members they follow had posted, and how many photographs they posted themselves. They are worked out from follows and posts, so that someone can help a new member find their friends; never from the days you open the app, or from what you look at.",
     );
-    // Opening the app still says what the opening days are used for, and for nothing else.
+    // Opening the app still says what the opening days are used for, and for nothing else; its "never who" is of
+    // the opening days, as the first week's numbers are a member's own.
     expect(policy[indexOf("Opening the app.")]).toContain("These notes are used only to count how many members use the club");
+    expect(policy[indexOf("Opening the app.")]).toContain(
+      "Admins see only those totals, never who opened the app on which days, and a total smaller than five is not shown.",
+    );
+    expect(PRIVACY_POLICY).not.toContain("Admins see only those totals, never who,");
   });
 
   it("names the review account's photographs where Wikimedia is named", () => {
@@ -88,7 +93,7 @@ describe("the Privacy Policy for 1.3", () => {
 describe("the Home card for 1.3", () => {
   it("says what is new in the policy, in these words", () => {
     expect(code("src/components/PolicyNews.tsx")).toContain(
-      'body="Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
+      '"Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
     );
   });
 });

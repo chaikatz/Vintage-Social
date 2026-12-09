@@ -96,11 +96,12 @@ const SLOT = "\u0000";
 
 /**
  * Words the app writes a username into (an empty page's sentence, a
- * private or blocked profile's line, who sent an applicant or an
- * invitation), drawn inside a <Text>. Handed what writes them, a function
- * of the name, rather than the words already written, so the name is found
- * exactly where the sentence puts it, never in one of the app's own words
- * that a member's username happens to spell ("You blocked blocked").
+ * private or blocked profile's line, who an applicant says they know, or
+ * who sent an invitation), drawn inside a <Text>. Handed what writes them,
+ * a function of the name, rather than the words already written, so the
+ * name is found exactly where the sentence puts it, never in one of the
+ * app's own words that a member's username happens to spell ("You
+ * blocked blocked").
  *
  * Editorial (Preview): the name in the names' face at the words' size
  * (src/utils/nameFace.ts), the words around it as they are, where the name

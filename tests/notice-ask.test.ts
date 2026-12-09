@@ -275,7 +275,7 @@ describe("Home's one note", () => {
 
   it("is the policy's news, then the offer once something is posted, then Your first three", () => {
     expect(home).toMatch(
-      /const note = policyDue \? \(\s*<PolicyNews \/>\s*\) : offerUp \? \(\s*<NoticeOffer userId=\{userId\} moment="first-post" \/>\s*\) : firstThreeShown \? \(\s*<FirstThree userId=\{userId\} done=\{firstThree\.done\} \/>\s*\) : null;/,
+      /const note = policyDue \? \(\s*<PolicyNews approvedAt=\{profile\?\.approved_at\} \/>\s*\) : offerUp \? \(\s*<NoticeOffer userId=\{userId\} moment="first-post" \/>\s*\) : firstThreeShown \? \(\s*<FirstThree userId=\{userId\} done=\{firstThree\.done\} \/>\s*\) : null;/,
     );
     // An offer is never started behind the policy's news, only after a first post, and only while Home is in view.
     expect(home).toMatch(/const offerUp = useNoticeOffer\(userId, !policyDue && \(profile\?\.post_count \?\? 0\) >= 1, focused\);/);

@@ -38,7 +38,12 @@ export interface LaunchCircle {
   members: LaunchMember[];
 }
 
-/** A member who has taken up every invitation they were given. */
+/**
+ * A member who has taken up every invitation they were given: what they
+ * were given and took up, and nothing else about them (not their
+ * followers, follows or posts). The list comes the latest to run out
+ * first, and leaves out a member whose invitations an admin took down.
+ */
 export interface LaunchOut {
   id: string;
   username: string;
@@ -46,9 +51,6 @@ export interface LaunchOut {
   avatar_url: string | null;
   invite_quota: number;
   used: number;
-  posts: number;
-  /** Members they follow who follow them back. */
-  mutual: number;
 }
 
 /** A member who joined in the last 30 days, and three numbers from their first seven. */
@@ -71,8 +73,8 @@ export interface Launch {
   /** The founding cut-off (a setting from 0050), and the last member number given (null before any). */
   founding: { limit: number; last_number: number | null };
   circles: LaunchCircle[];
-  /** How many a top-up gives (the invitations every new member is given), and who has run out. */
-  invitations: { step: number; out: LaunchOut[] };
+  /** How many a top-up gives (the invitations every new member is given), how many have run out, and the latest 200 of them. */
+  invitations: { step: number; out_total: number; out: LaunchOut[] };
   /** Pending applications: how many, how many from their fifth day, how many a week or more, the oldest's days. */
   applications: { pending: number; due: number; late: number; oldest_days: number | null };
   newcomers: LaunchNewcomer[];
@@ -107,6 +109,7 @@ export const DEMO_LAUNCH: Launch = {
   ],
   invitations: {
     step: 5,
+    out_total: 2,
     out: [
       {
         id: DEMO_IDS.june,
@@ -115,8 +118,6 @@ export const DEMO_LAUNCH: Launch = {
         avatar_url: pictureOf(DEMO_IDS.june),
         invite_quota: 2,
         used: 2,
-        posts: 9,
-        mutual: 6,
       },
       {
         id: DEMO_IDS.margot,
@@ -125,8 +126,6 @@ export const DEMO_LAUNCH: Launch = {
         avatar_url: pictureOf(DEMO_IDS.margot),
         invite_quota: 1,
         used: 1,
-        posts: 4,
-        mutual: 3,
       },
     ],
   },
@@ -214,9 +213,11 @@ export async function unmarkCircle(profileId: string): Promise<void> {
 export async function topUpInvitations(member: { id: string; invite_quota: number }, step: number): Promise<number> {
   const quota = await setInviteQuota(member.id, member.invite_quota + step);
   if (isDemoMode()) {
-    demoLaunch.invitations.out = demoLaunch.invitations.out
+    const out = demoLaunch.invitations.out
       .map((m) => (m.id === member.id ? { ...m, invite_quota: quota } : m))
       .filter((m) => m.used >= m.invite_quota);
+    demoLaunch.invitations.out_total -= demoLaunch.invitations.out.length - out.length;
+    demoLaunch.invitations.out = out;
   }
   return quota;
 }
