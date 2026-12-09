@@ -14,7 +14,10 @@
 --
 -- Read-only, one SELECT: paste it into the SQL editor and run it. Row 16
 -- asks that the App Review account has at least two invitations left, for
--- App Review to test joining.
+-- App Review to test joining: its allowance less the members who joined
+-- on its invitations and, once 0053 is there (release 1.3), its unused
+-- one-person invitations, which hold their places (read through
+-- query_to_xml, so the one SELECT runs before 0053 as well).
 
 with house as (select id, is_private from public.profiles where is_house),
 members as (select id from public.profiles where not is_house),
@@ -35,6 +38,6 @@ checks as (
   union all select 13, 'members'' live share links to house photographs (the web page keeps working)', (select count(*) from public.post_shares s join public.posts p on p.id = s.post_id where p.author_id in (select id from house) and s.owner_id in (select id from members) and s.revoked_at is null)::text, 'info'
   union all select 14, 'house photographs among the newest 60 live ones (Explore loses them for non-followers)', (select count(*) from (select author_id from public.posts where removed_at is null order by created_at desc limit 60) x where x.author_id in (select id from house))::text, 'info'
   union all select 15, 'open reports about house accounts or their photographs', (select count(*) from public.reports r left join public.posts p on p.id = r.post_id where r.status = 'open' and (r.profile_id in (select id from house) or p.author_id in (select id from house)))::text, 'info'
-  union all select 16, 'app_review has at least 2 invitations left', coalesce((select case when r.invite_quota - (select count(*) from public.profiles x where x.invited_by = r.id) >= 2 then 'yes' else 'no' end from review r), 'no account'), 'yes'
+  union all select 16, 'app_review has at least 2 invitations left', coalesce((select case when r.invite_quota - (select count(*) from public.profiles x where x.invited_by = r.id) - (case when to_regclass('public.invitations') is null then 0 else (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.invitations i where i.created_by = %L and i.used_at is null and i.cancelled_at is null and i.expires_at > now()', r.id), false, true, '')))[1]::text::integer end) >= 2 then 'yes' else 'no' end from review r), 'no account'), 'yes'
 )
 select n, what, found, expected, (expected = 'info' or found = expected) as ok from checks order by n;

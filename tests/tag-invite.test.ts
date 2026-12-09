@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { TAG_INVITE_TEXT, invitationsSpent, tagInviteContent } from "@/utils/inviteShare";
+import { TAG_INVITE_TEXT, invitationDay, tagInviteContent } from "@/utils/inviteShare";
 
 /**
  * Who was there (the tag sheet): someone searched for who is not in the
- * club yet. Under "Nobody by that name." the sheet offers to send them the
- * member's own invitation, with a line that says why it came. The link is
- * made on first use by the database (ensure_invite_link, through
- * fetchInviteLink(), which takes nothing); once every invitation has been
- * taken up the sheet says so instead of sending a link nobody can join
- * through. No notice offer here: the picker is a sheet.
+ * club yet. Under "Nobody by that name." the sheet offers to send them an
+ * invitation made for them, for one person (create_invitation, migration
+ * 0053, through makeInvitation()), with a line that says why it came. A
+ * sheet put away without sending cancels it. Once every invitation is
+ * spoken for, the database refuses to make one and the sheet says so
+ * instead of sending anything. No notice offer here: the picker is a sheet.
  */
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -20,6 +20,8 @@ const code = (file: string) =>
     .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 
 const URL_ = "https://vintagesocial.app/i/ana-k";
 
@@ -42,13 +44,15 @@ describe("what the share sheet is handed", () => {
   });
 });
 
-describe("the invitations left", () => {
-  it("are spent once as many have joined as were given", () => {
-    expect(invitationsSpent({ allowance: 5, used: 5 })).toBe(true);
-    expect(invitationsSpent({ allowance: 5, used: 6 })).toBe(true);
-    expect(invitationsSpent({ allowance: 0, used: 0 })).toBe(true);
-    expect(invitationsSpent({ allowance: 5, used: 4 })).toBe(false);
-    expect(invitationsSpent({ allowance: 10, used: 0 })).toBe(false);
+describe("the day an invitation was made or lapses", () => {
+  it("is said as a day and a month, never as a count", () => {
+    expect(invitationDay("2026-12-09T12:00:00")).toBe("9 December");
+    expect(invitationDay("2027-01-08T12:00:00")).toBe("8 January");
+    expect(invitationDay("not a day")).toBe("");
+  });
+
+  it("with utc, the day as the server keeps it: a shared link closes at the end of a day in UTC", () => {
+    expect(invitationDay("2027-01-31T23:59:59Z", { utc: true })).toBe("31 January");
   });
 });
 
@@ -56,24 +60,34 @@ describe("Who was there", () => {
   const picker = code("src/components/TagPicker.tsx");
   const invite = picker.slice(picker.indexOf("const invite = async () =>"), picker.indexOf("\n  return (", picker.indexOf("const invite = async () =>")));
 
-  it("asks for the member's link with no argument: ensure_invite_link makes it on first use", () => {
-    expect(invite).toMatch(/const link = await fetchInviteLink\(\);/);
-    expect(picker.match(/fetchInviteLink\(/g)).toEqual(["fetchInviteLink("]);
-    expect(picker).toMatch(/^import \{ fetchInviteLink \} from "@\/api\/membership";$/m);
-    const membership = code("src/api/membership.ts");
-    expect(membership).toMatch(/export async function fetchInviteLink\(\): Promise<InviteLink> \{/);
-    expect(membership).toMatch(/supabase\.rpc\("ensure_invite_link", \{\}\)/);
+  it("makes an invitation for the one person, and shares its link with the line", () => {
+    expect(invite).toMatch(/made = await makeInvitation\(\);/);
+    expect(picker.match(/makeInvitation\(/g)).toEqual(["makeInvitation("]);
+    expect(picker).toMatch(/^import \{ cancelInvitation, makeInvitation \} from "@\/api\/invitations";$/m);
+    expect(picker).not.toMatch(/fetchInviteLink|ensure_invite_link|invitationsSpent/);
+    expect(invite).toMatch(/const r = await Share\.share\(tagInviteContent\(inviteUrl\(made\.code\), Platform\.OS\)\);/);
+    // Made before the sheet opens: the sheet is handed a link that lets that one person in.
+    expect(invite.indexOf("makeInvitation()")).toBeLessThan(invite.indexOf("Share.share("));
   });
 
-  it("with every invitation taken up, says so and sends nothing", () => {
+  it("cancels it, quietly, when the sheet is put away without sending", () => {
     expect(invite).toMatch(
-      /if \(invitationsSpent\(link\)\) \{\s*showAlert\("No invitations left", "Your invitations have all been taken up\."\);\s*return;\s*\}\s*await Share\.share\(tagInviteContent\(inviteUrl\(link\.slug\), Platform\.OS\)\);/,
+      /if \(r && r\.action === Share\.dismissedAction\) await cancelInvitation\(made\.id\)\.catch\(\(\) => undefined\);/,
     );
   });
 
-  it("says so when the link cannot be had or the sheet will not open, through errorMessage", () => {
+  it("with every invitation spoken for, says so and sends nothing", () => {
+    expect(picker).toMatch(/const NO_INVITATIONS_LEFT = "You have no invitations left\.";/);
     expect(invite).toMatch(
-      /\} catch \(err\) \{\s*showAlert\("Couldn’t open sharing", errorMessage\(err, "Copy your link from Invitations and send it yourself\."\)\);\s*\}/,
+      /if \(messageOf\(err\) === NO_INVITATIONS_LEFT\) \{\s*showAlert\("No invitations left", "You have used every invitation you were given\."\);\s*\} else \{\s*showAlert\("Couldn’t make an invitation", errorMessage\(err, "No invitation was made\. Try again in a moment\."\)\);\s*\}\s*return;/,
+    );
+    // The words are the database's own refusal (0053).
+    expect(read("supabase/migrations/0053_one_invitation_one_person.sql")).toContain("raise exception 'You have no invitations left.';");
+  });
+
+  it("says so when the sheet will not open, and where the invitation waits", () => {
+    expect(invite).toMatch(
+      /\} catch \{\s*showAlert\("Couldn’t open sharing", "Your invitation is made\. Copy it from Invitations, under Not used yet, and send it yourself\."\);\s*\}/,
     );
   });
 

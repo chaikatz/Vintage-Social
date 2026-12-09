@@ -13,6 +13,15 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
  * account. That is the reason to open it. Above the words turns the same
  * V as the landing page (public/3d), so an invitation and the front door
  * are one thing.
+ *
+ * From release 1.3 each invitation is for one person (migration 0053):
+ * its code (k7mq-x2pd-9hrt) is the link's ending, and is shown and copied
+ * here as an old shared link's ending always was, so nothing in this file
+ * changed for it. invite_link_owner names the member behind a live code;
+ * a used, cancelled or lapsed one, like an unknown one or a shared link
+ * past the day those closed, names nobody, and the page answers 404 "This
+ * invitation is no longer open." The page says no more than that: it
+ * cannot be used to tell a used invitation from one that never was.
  */
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;

@@ -334,8 +334,8 @@ describe("verify 21", () => {
   const text = () => read("supabase/production/21_release_1_3_verify.sql");
   const rows = () => [...code(text()).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const);
 
-  it("numbers its 24 rows, one each, in order, and reads only", () => {
-    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+  it("numbers its 28 rows, one each, in order, and reads only", () => {
+    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 28 }, (_, i) => i + 1));
     expect(code(text())).not.toMatch(/\b(insert|update|delete)\b\s+(into\s+)?public\./i);
     expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
   });
@@ -357,13 +357,15 @@ describe("verify 21", () => {
 describe("the harness runs them", () => {
   const runner = () => read("supabase/tests/run.mjs");
 
-  it("runs 29, 30, 31 and 32, then 21 in 24 rows, after Release 1.2's block and before the staging runbook", () => {
+  it("runs 29, 30, 31, 32 and 33, then 21 in 28 rows, after Release 1.2's block and before the staging runbook", () => {
     const r = runner();
     const at = r.indexOf('"29_one_circle_0050.sql"');
     expect(at).toBeGreaterThan(r.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
     expect(at).toBeLessThan(r.indexOf("The staging runbook"));
-    expect(r.slice(at)).toMatch(/^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql", "32_post_notices_0052\.sql"\]\) \{/);
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql"]) {
+    expect(r.slice(at)).toMatch(
+      /^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql", "32_post_notices_0052\.sql", "33_one_person_0053\.sql"\]\) \{/,
+    );
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql"]) {
       const t = read(`supabase/tests/${file}`);
       expect(t.trim().endsWith("rollback;"), file).toBe(true);
       expect(t, file).toContain("checks passed");
@@ -373,14 +375,14 @@ describe("the harness runs them", () => {
     expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/22_close_founding.sql");
     expect(read("supabase/tests/30_reviewer_posts_19.sql")).toContain("\\ir ../production/19_reviewer_posts.sql");
     // 21 in both databases, every row ok; and with the review account, before 19 (row 15 f) and after it.
-    expect(r.match(/rows\.length !== 24 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
+    expect(r.match(/rows\.length !== 28 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
     expect(r).toContain('(l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t"))');
-    expect(r).toContain("before.length !== 24 || withPosts.length !== 24 || !beforeOk || !afterOk || errors.length > 0");
+    expect(r).toContain("before.length !== 28 || withPosts.length !== 28 || !beforeOk || !afterOk || errors.length > 0");
     const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
     expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
     // 20 before 21 in both databases, as production runs them (21's row 14 reads what 20 sets).
     expect(r).toContain('const allowance = join(here, "..", "production", "20_invitation_allowance.sql");');
-    const main = r.slice(r.indexOf('"32_post_notices_0052.sql"]) {'), r.indexOf("The staging runbook"));
+    const main = r.slice(r.indexOf('"33_one_person_0053.sql"]) {'), r.indexOf("The staging runbook"));
     const mainTwenty = main.indexOf('psql(["-U", "vintage_owner", "-q", "-f", allowance]');
     expect(mainTwenty).toBeGreaterThan(0);
     expect(mainTwenty).toBeLessThan(main.indexOf('psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
@@ -403,11 +405,11 @@ describe("the harness runs them", () => {
   it("the production README names 1.3's scripts after its opening, which keeps its one exception", () => {
     const readme = flat(read("supabase/production/README.md"));
     expect(readme.slice(0, 600)).toContain("with one exception: `13_restore_unsplash_house_photos.sql` is not a step.");
-    const at = readme.indexOf("## Release 1.3 (migrations 0050-0052)");
+    const at = readme.indexOf("## Release 1.3 (migrations 0050-0053)");
     expect(at).toBeGreaterThan(readme.indexOf("## Release 1.2 (migrations 0044-0049)"));
     const section = readme.slice(at);
     expect(section).toContain("Release 1.3's scripts run in the order of step 4's \"Release 1.3\" in `APP_STORE_LAUNCH.md`");
-    for (const f of ["19_reviewer_posts.sql", "20_invitation_allowance.sql", "21_release_1_3_verify.sql", "22_close_founding.sql"]) {
+    for (const f of ["19_reviewer_posts.sql", "20_invitation_allowance.sql", "21_release_1_3_verify.sql", "22_close_founding.sql", "23_shared_links_until.sql"]) {
       expect(section, f).toContain(f);
     }
     expect(section).toContain("the day circle two opens");
@@ -539,7 +541,7 @@ describe("0052, one notice of new photographs an hour, as every migration is wri
     expect(rows.get(22)).toBe("0052: post_notice_claim and post_notice_digest run as their owner with an empty search path, for the service role alone");
     expect(rows.get(23)).toBe("0052: post_notices is in private, out of the API: row-level security on, nothing for members or visitors");
     expect(rows.get(24)).toBe("0052: the digest job");
-    expect(flat(code(t))).toContain("'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest')");
+    expect(flat(code(t))).toContain("'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest',");
     expect(t).toContain("'vintage-post-digest|*/10 * * * *'");
     expect(t).toContain("to_regclass('private.post_notices')");
   });

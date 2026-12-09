@@ -1,13 +1,14 @@
 -- VINTAGE · production · verify release 1.3 (0050: one circle at a time;
 -- 0051: a no holds, and admins delete an account; 0052: one notice of new
--- photographs an hour; the review account's photographs; the invitations
--- a new member is given)
+-- photographs an hour; 0053: an invitation for one person; the review
+-- account's photographs; the invitations a new member is given)
 --
 -- Run after applying 0050_one_circle_at_a_time.sql,
 -- 0051_a_no_holds_and_admins_delete.sql,
--- 0052_one_notice_of_new_photographs_an_hour.sql, 19_reviewer_posts.sql
--- and 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
--- 1.3", item 8). Paste the whole file into the SQL editor and run it once.
+-- 0052_one_notice_of_new_photographs_an_hour.sql,
+-- 0053_one_invitation_one_person.sql, 19_reviewer_posts.sql and
+-- 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
+-- 1.3", item 9). Paste the whole file into the SQL editor and run it once.
 -- Read-only: the three blocks at the start count the marked members who
 -- were never let in, and the account deletions waiting over an hour with
 -- the job that asks for them again, and read the job that sends the
@@ -31,7 +32,8 @@
 -- production's 10). Row 20 counts the deletions an admin asked for over
 -- an hour ago that push version 6 has not finished: more than 0 means the
 -- push function is not answering (its version, or the hook's secret), and
--- those accounts wait suspended.
+-- those accounts wait suspended. Row 28 reads ok with no closing day for
+-- the shared links, and once 23_shared_links_until.sql has written one.
 
 -- Members marked in a circle who were never let in (an applicant, a house
 -- account): 0050's table, read only once it is there. Kept in the setting
@@ -157,7 +159,9 @@ with checks as (
                      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = 'public'
                       and p.proname in ('founding_member_limit', 'admin_launch', 'admin_set_circle', 'admin_mark_circle', 'admin_unmark_circle',
-                                        'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest')
+                                        'admin_delete_account', 'finish_account_deletion', 'post_notice_claim', 'post_notice_digest',
+                                        'create_invitation', 'my_invitations', 'cancel_invitation', 'redeem_invitation',
+                                        'close_shared_link')
                       and has_function_privilege('anon', p.oid, 'execute')), '<none>'),
          '<none>'
   union all
@@ -210,9 +214,12 @@ with checks as (
          'true'
   union all
   -- 0051: a no holds, and admins delete an account.
+  -- (From 0053 redeem_invite_link runs private.take_up_invitation, which
+  -- refuses them: row 27.)
   select 17, '0051: the ways in refuse a rejected account as well as a suspended one', count(*)::text, '3'
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and p.proname in ('redeem_invite_link', 'join_with_invite', 'redeem_invite')
+  where ((n.nspname = 'public' and p.proname in ('join_with_invite', 'redeem_invite'))
+         or (n.nspname = 'private' and p.proname = 'take_up_invitation'))
     and p.prosrc like '%if v_status = ''rejected'' then%'
     and p.prosrc like '%This account can’t take up an invitation.%'
   union all
@@ -262,5 +269,37 @@ with checks as (
   union all
   select 24, '0052: the digest job',
          coalesce(current_setting('vintage.verify_1_3_digest_job', true), 'not read'), 'vintage-post-digest|*/10 * * * *'
+  union all
+  -- 0053: an invitation for one person.
+  select 25, '0053: invitations: row-level security on, no policies, nothing for members or visitors',
+         coalesce((select (c.relrowsecurity
+                           and not exists (select 1 from pg_policies pp where pp.schemaname = 'public' and pp.tablename = 'invitations')
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))::text
+                     from pg_class c where c.oid = to_regclass('public.invitations')), 'missing'),
+         'true'
+  union all
+  select 26, '0053: create_invitation, my_invitations, cancel_invitation, redeem_invitation and close_shared_link run as their owner with an empty search path, members only',
+         count(*)::text, '5'
+  from pg_proc p
+  where p.oid in (to_regprocedure('public.create_invitation()'), to_regprocedure('public.my_invitations()'),
+                  to_regprocedure('public.cancel_invitation(uuid)'), to_regprocedure('public.redeem_invitation(text)'),
+                  to_regprocedure('public.close_shared_link()'))
+    and p.prosecdef and p.proconfig @> array['search_path=""']
+    and has_function_privilege('authenticated', p.oid, 'execute')
+    and not has_function_privilege('anon', p.oid, 'execute')
+  union all
+  select 27, '0053: the app''s old join path takes up the same invitations (redeem_invite_link calls private.take_up_invitation)',
+         coalesce((select case when p.prosrc like '%private.take_up_invitation(%'
+                                and to_regprocedure('private.take_up_invitation(text)') is not null then 'yes' else 'no' end
+                     from pg_proc p where p.oid = to_regprocedure('public.redeem_invite_link(text)')), 'missing'),
+         'yes'
+  union all
+  select 28, '0053: the shared links'' closing day is none, or a day (23_shared_links_until.sql)',
+         coalesce((select case when jsonb_typeof(a.value) = 'string'
+                                and (a.value #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T23:59:59Z$' then 'ok'
+                               else 'not a day: ' || a.value::text end
+                     from public.app_settings a where a.key = 'shared_links_until'), 'ok'),
+         'ok'
 )
 select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;

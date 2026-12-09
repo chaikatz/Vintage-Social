@@ -45,11 +45,20 @@ end
 $viewers$;
 
 with checks as (
-  -- 0044: the invitation makes a pair.
+  -- 0044: the invitation makes a pair. From 0053 (release 1.3)
+  -- redeem_invite_link runs private.take_up_invitation, which does it: then
+  -- that function's source is read.
   select 1 as n, '0044: redeem_invite_link files the pair''s follows, the named notes and an already-claimed request' as what,
-         coalesce((select case when p.prosrc like '%insert into public.follows%'
-                                and p.prosrc like '%joined VINTAGE on your invitation%'
-                                and p.prosrc like '%follow_request%' then 'yes' else 'no' end
+         coalesce((select case when (p.prosrc like '%insert into public.follows%'
+                                     and p.prosrc like '%joined VINTAGE on your invitation%'
+                                     and p.prosrc like '%follow_request%')
+                                 or (p.prosrc like '%private.take_up_invitation(%'
+                                     and exists (select 1 from pg_proc c
+                                                  where c.oid = to_regprocedure('private.take_up_invitation(text)')
+                                                    and c.prosrc like '%insert into public.follows%'
+                                                    and c.prosrc like '%joined VINTAGE on your invitation%'
+                                                    and c.prosrc like '%follow_request%'))
+                                then 'yes' else 'no' end
                      from pg_proc p where p.oid = to_regprocedure('public.redeem_invite_link(text)')), 'missing') as found,
          'yes' as expected
   union all

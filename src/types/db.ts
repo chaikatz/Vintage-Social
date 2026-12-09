@@ -400,6 +400,7 @@ export type Database = {
         Args: { p_limit?: number; p_before_at?: string | null; p_before_id?: string | null };
         Returns: PostRow[];
       };
+      /** Older builds' path (1.1 and 1.2), and 1.3's when 0053 is missing: 0053 maps the new answers to the five they know. */
       redeem_invite_link: {
         Args: { p_slug: string };
         Returns: string;
@@ -536,6 +537,16 @@ export type Database = {
       admin_delete_account: { Args: { p_profile_id: string; p_reason: string }; Returns: undefined };
       /** 0051: the push function's alone (the service role): the account deleted once its files are gone. */
       finish_account_deletion: { Args: { p_profile_id: string }; Returns: string };
+      /** 0053: an invitation for one person, made by the member signed in: its id, its code and when it lapses. */
+      create_invitation: { Args: Record<string, never>; Returns: { id: string; code: string; expires_at: string }[] };
+      /** 0053: the member's unused invitations, whether another can be made, and their old shared link (src/api/invitations.ts). */
+      my_invitations: { Args: Record<string, never>; Returns: unknown };
+      /** 0053: cancel one of the member's own unused invitations; true when it was. */
+      cancel_invitation: { Args: { p_id: string }; Returns: boolean };
+      /** 0053: take up an invitation (a one-person code, or an old shared link's ending), with every answer. */
+      redeem_invitation: { Args: { p_code: string }; Returns: string };
+      /** 0053: close the member's old shared link. */
+      close_shared_link: { Args: Record<string, never>; Returns: undefined };
       /** 0052: the push function's alone (the service role): of a photograph's followers, those to tell now. */
       post_notice_claim: { Args: { p_post: string; p_followers: string[] }; Returns: string[] };
       /** 0052: the push function's alone (the service role): the combined notices of new photographs now due. */

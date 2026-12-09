@@ -487,17 +487,17 @@ describe("the documents", () => {
     );
     expect(step10.indexOf("from 1.3 an admin deletes an account in the app")).toBeLessThan(step10.indexOf("**whatever the account's status**"));
     // The item numbers the scripts' headers give.
-    // (0052, F4, is item 5: 19 is item 6, 21 item 8, 22 item 10.)
-    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 6)');
-    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain('-- 1.3", item 8).');
-    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 10)');
+    // (0052, F4, is item 5, and 0053, F1, item 6: 19 is item 7, 21 item 9, 23 item 11, 22 item 12.)
+    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 7)');
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain('-- 1.3", item 9).');
+    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 12)');
   });
 
-  it("the production README names 0051, push version 6 and 21's rows (twenty-four from 0052)", () => {
+  it("the production README names 0051, push version 6 and 21's rows (twenty-eight from 0053)", () => {
     const readme = flat(read("supabase/production/README.md"));
-    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0052)"));
+    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0053)"));
     expect(section).toContain("Push function version 6 is deployed before 0051");
     expect(section).toContain("its way back is `supabase/tests/0051_rollback.sql`, once no deletion is waiting.");
-    expect(section).toContain("one table of 24 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
+    expect(section).toContain("one table of 28 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
   });
 });

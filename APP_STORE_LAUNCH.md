@@ -938,11 +938,11 @@ the dashboard.
 #### Release 1.3
 
 Only after you approve it, and only after every item of "Release 1.2"
-above: nothing of 1.3 is applied anywhere yet. 1.3 adds three migrations,
-`0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`
-and `0052_one_notice_of_new_photographs_an_hour.sql`, version 6 of the
-`push` function, and four scripts in
-`supabase/production/`, 19 to 22. Read each file's header first; it says
+above: nothing of 1.3 is applied anywhere yet. 1.3 adds four migrations,
+`0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`,
+`0052_one_notice_of_new_photographs_an_hour.sql` and
+`0053_one_invitation_one_person.sql`, version 6 of the `push` function,
+and five scripts in `supabase/production/`, 19 to 23. Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
 back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
 then on production, in this order. Item 1 is production only, as "Release
@@ -995,7 +995,18 @@ put the 1.3 text live too early.
    photographs a minute apart. The first notice arrives at once; the
    second, "<their username> posted a photograph.", an hour after the
    first, or up to ten minutes later (the job looks every ten minutes).
-6. **`supabase/production/19_reviewer_posts.sql`.** First open the three
+6. **`0053_one_invitation_one_person.sql`**, in the SQL Editor, after
+   items 2 and 4. From now on an invitation is made for one person (1.3's
+   Invitations, and the tag sheet), lets one person in, and lapses after
+   30 days unused; a member's allowance counts the members let in and the
+   invitations not used yet. Builds 1.1 and 1.2 show nothing new and join
+   as before, with an old shared link or with a one-person invitation's
+   link or code; the shared links stay open until item 11. Nothing calls
+   the new functions before the 1.3 app reaches a member; until then
+   1.3's Invitations says "Invitations aren’t ready on the server yet.
+   Try again later." and its joining asks `redeem_invite_link`, as 1.2
+   does. `select count(*) from public.invitations;` reads 0.
+7. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
    copied from house photographs already on production, each with its
@@ -1005,20 +1016,31 @@ put the 1.3 text live too early.
    three photographs, on its Map and under Places too, and one of them
    shares as a print (paper plane → Share outside VINTAGE). Members see
    them as any member's photographs.
-7. **`supabase/production/20_invitation_allowance.sql`.** Every member is
+8. **`supabase/production/20_invitation_allowance.sql`.** Every member is
    given 50 invitations: new members from now on, and every approved
    member who is not a house account and has fewer is raised to 50. Read
    its second table: members an admin took down (house rule II) are left
    as they are; decide each in Admin → Members. Nobody is told; the 1.3
    app shows members no number.
-8. **`supabase/production/21_release_1_3_verify.sql`**: 24 rows, every
+9. **`supabase/production/21_release_1_3_verify.sql`**: 28 rows, every
    `ok` true. It reads and changes nothing.
-9. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
-   circle, "Circle one", with how many people it holds. Mark members by
-   username as they join. Keep the names of people who are not yet
-   members on your own laptop, never on the server: Launch marks members
-   only, and keeps nothing of a name it did not find.
-10. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
+10. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
+    circle, "Circle one", with how many people it holds. Mark members by
+    username as they join. Keep the names of people who are not yet
+    members on your own laptop, never on the server: Launch marks members
+    only, and keeps nothing of a name it did not find.
+11. **The day the shared links close:**
+    `supabase/production/23_shared_links_until.sql`, on a day you choose,
+    on its own: once most members have 1.3, and never before 1.3 is on
+    the App Store. Write the day in place of PASTE_DATE_HERE (YYYY-MM-DD).
+    At the end of that day (UTC) the links members shared before 1.3 let
+    no one in, and builds 1.1 and 1.2 show their member no invitations
+    left; one-person invitations are not touched, and the App Review
+    account's link stays open for good (the review notes' REVIEW-CODE).
+    Its last table reads the day, how many members still have a shared
+    link, and yes for the review account. OWNER: tell members the day
+    beforehand, as the Terms say ("until a day the club announces").
+12. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
     then add "Circle two" in Launch. It closes founding at the last member
     number given: everyone told they are a founding member stays one, and
     everyone let in after is told "member no.". It is run on that later
@@ -1040,7 +1062,7 @@ say the same; if one ever differs from its header, the header is right.
 - **0050:** its header's SQL. It drops `admin_launch` and the three
   circle functions, then `circle_members` and `circles` (the marks go
   with them), puts `founding_member_limit()` back to a fixed 10000 and
-  deletes its setting. If founding was closed (item 10), this opens it
+  deletes its setting. If founding was closed (item 12), this opens it
   again. 1.3's Launch then says it needs migration 0050.
 - **0051:** once `select count(*) from public.account_deletions where done_at is null;`
   reads 0, paste `supabase/tests/0051_rollback.sql` whole into the SQL
@@ -1053,9 +1075,21 @@ say the same; if one ever differs from its header, the header is right.
   `post_notice_claim`, `post_notice_digest` and `private.post_notices`:
   push version 6 then tells every follower of every photograph at once
   again, as version 5 did, and the notices owed are dropped.
+- **0053:** paste `supabase/tests/0053_rollback.sql` whole into the SQL
+  Editor. It drops the five functions members call for one-person
+  invitations, puts back the functions 0053 restated as the files before
+  it made them, then drops the helpers and `public.invitations` (the
+  record of which were made and used goes with it; who joined on whose
+  invitation stays in `profiles.invited_by`). One-person invitations made
+  meanwhile stop working: whoever holds one is told it isn't one we
+  know. Every shared link lets people in again. 1.3's Invitations then
+  says invitations aren't ready on the server.
 - **19:** its header's delete of the three photographs.
 - **20:** its header's undo: everyone raised goes back to what they had,
   and the default to 10.
+- **23:** its header's undo, which opens every shared link again, the
+  same day if you can: 1.1 and 1.2 then show their members their
+  invitations again.
 - **22:** its header's update, only the same day, knowing that anyone let
   in meanwhile was told "member no.".
 
@@ -1076,6 +1110,14 @@ it untrue is followed the same day by the change below: edit
   photographs come at most once an hour" to its end. The 1.3 Settings
   line ("At most one notice an hour.") stays in the build, so treat this
   way back as short-lived.
+- **0053:** in the Terms' "Invitations", put back "Members may invite
+  others with their invitation link. An invitation is spent when someone
+  joins through it." in place of everything from "Members invite others
+  one person at a time" to "until a day the club announces."; and take
+  out of the Privacy Policy's "Who invited you." paragraph everything
+  from "From version 1.3 each invitation is for one person" to its end.
+  1.3's Invitations then says invitations aren't ready on the server, so
+  treat this way back as short-lived.
 - **19:** nothing in the policy changes ("and of the account Apple’s
   reviewers use" then loads nothing). In the review notes (and in App
   Store Connect, if 1.3 is still to be reviewed), take out "; the review
@@ -1402,10 +1444,11 @@ build 62 on 3 December was shortened by hand to 3,963. The text below is the one
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
 asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
-`19_reviewer_posts.sql` has run, in step 4's "Release 1.3"): it is 3,950 characters with
-REVIEW-CODE as written, so it fits with a code of up to 61 characters. The review code
+`19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
+for one person: it is 3,966 characters with REVIEW-CODE as written, so it fits with a code
+of up to 45 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,951; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,967; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
 text, 3,991 characters, is this file as it was at `7fd2fd0`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1433,8 +1476,9 @@ to check)
 > the review account has three of its own, from Wikimedia Commons too.
 >
 > Safety (Guideline 1.2). Filtering: only people let in can post,
-> comment or message, by a member's invitation (each one tied to the
-> member who sent it) or by an application a person approves; members
+> comment or message, by a member's invitation (each for one person,
+> and tied to the member who sent it) or by an application a person
+> approves; members
 > accept the Terms of Use (no tolerance for objectionable content or
 > abuse) when they apply or accept an invitation. VINTAGE is for people
 > aged 18 and over: the Terms say so, both ways in ask each person to
@@ -1499,7 +1543,7 @@ short headline above each, nothing else drawn on them.
 | 5 | A photograph opened, with two or three comments and a tag | `Friends, quietly.` |
 | 6 | The editor, a photograph with the filter tray | `Give it the look of film.` |
 | 7 | Share outside → the print, in Dark (black) | `Share a print.` |
-| 8 | Invitations, with your link and allowance | `Membership by invitation.` |
+| 8 | Invitations: the card and Send an invitation (no number is shown, from 1.3) | `Membership by invitation.` |
 
 If you want six, drop 6 and 8.
 
@@ -1530,7 +1574,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    Delete account, then Yes, delete my account → back at the landing page. Signing in with that email now fails
    (Guideline 5.1.1(v)). Nothing is approved, so no number is spent.
 5. Sign out. I have an invitation: the card opens with "A member has put
-   your name forward", never with "That invitation isn’t one we know"
+   your name forward", never with "That invitation isn’t open"
    (this is the screen the review notes send Apple to). Type an
    invitation: once you stop typing, it names who sent it. Then a new
    email (and, on 1.2, tick "I am 18 or over."). Under
@@ -1745,9 +1789,18 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 39. Settings → House rules, just above Privacy Policy: the three rules,
     each with a line on what it means, and Read the Terms of Use, which
     opens the Terms; their "House rules" section has the same three.
-40. Invitations, while you have some left, reads "One is spent when
-    someone joins through your link, not when you send it. Each one is
-    for someone you know."
+40. Invitations, while you have some left, reads "Each invitation lets
+    one person in. Make one for someone you know, and send it to them.
+    One nobody uses lapses after 30 days.", and shows no number. Send an
+    invitation, then put the share sheet away: nothing is under Not used
+    yet. Send one to yourself in Notes: it is under Not used yet, with the
+    day it was made and the day it lapses. Join with it on a throwaway
+    account: it leaves Not used yet, and the account is under Joined with
+    your invitation. Its link on a second throwaway says "That invitation
+    has been used. Each one lets in one person: ask the member who sent
+    it for another." Make one more and Cancel it ("Cancel this
+    invitation?"): its link's page says "This invitation is no longer
+    open."
 41. Not yet. Apply with a throwaway email, and Waitlist it from your own
     phone: the applicant's screen reads "Not yet" and "VINTAGE opens one
     circle at a time, and yours isn’t open yet.", with Already know a

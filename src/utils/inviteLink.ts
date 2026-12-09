@@ -42,7 +42,7 @@ export function inviteUrlLabel(slug: string): string {
 }
 
 /**
- * What "Send invitation" hands the share sheet: the link, and no words
+ * What "Send an invitation" hands the share sheet: the link, and no words
  * with it. The page the link opens (api/invite.ts) names the inviter and
  * shows the invitation code, for whoever installs the app first and
  * comes back to type it. iOS and the web take it as a link (Messages
@@ -51,11 +51,6 @@ export function inviteUrlLabel(slug: string): string {
  */
 export function inviteShareContent(url: string, os: string): { url: string } | { message: string } {
   return os === "android" ? { message: url } : { url };
-}
-
-/** Is the invitation a real web address yet, or still app-only? */
-export function inviteLinkIsWeb(): boolean {
-  return Boolean(base);
 }
 
 /**

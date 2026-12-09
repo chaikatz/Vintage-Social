@@ -500,10 +500,13 @@ insert into tests.results (name, expected, actual) values
                and p.oid::regprocedure::text not in ('file_removal_request(text,text,text,text,text,text,text,text,text,text,boolean,boolean,text,text,boolean)',
                                                      'attest_adult(text)', 'note_presence()', 'admin_growth()')
                -- and release 1.3's four, the admins' Launch screen and its circles (0050, admins only),
-               -- and its account deletion (0051, admins only; finish_account_deletion is no member's).
+               -- and its account deletion (0051, admins only; finish_account_deletion is no member's),
+               -- and a member's own one-person invitations and joining with one (0053, each for its caller).
                and p.oid::regprocedure::text not in ('admin_launch()', 'admin_set_circle(integer,text,integer)',
                                                      'admin_mark_circle(integer,text[])', 'admin_unmark_circle(uuid)',
-                                                     'admin_delete_account(uuid,text)')
+                                                     'admin_delete_account(uuid,text)',
+                                                     'create_invitation()', 'my_invitations()', 'cancel_invitation(uuid)',
+                                                     'redeem_invitation(text)', 'close_shared_link()')
                and (has_function_privilege('authenticated', p.oid, 'execute')
                     or has_function_privilege('anon', p.oid, 'execute'))), '<none>')),
   ('its three helpers live in private, run as their owner, members only', '3',

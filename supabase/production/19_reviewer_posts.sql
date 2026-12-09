@@ -37,7 +37,7 @@
 -- them; from 0052 not of the other two, which are dated days back (a
 -- combined notice counts nothing from more than an hour before it).
 --
--- Order. After 0050 (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 6),
+-- Order. After 0050 (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 7),
 -- in the SQL editor. It stops before adding anything, and changes
 -- nothing, if there is no review account, or if a source photograph is
 -- missing, removed, not a house account's, or not from Wikimedia Commons

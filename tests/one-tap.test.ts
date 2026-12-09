@@ -75,8 +75,10 @@ describe("Send invitation", () => {
   const invites = code("app/invites.tsx");
 
   it("says so when the share sheet cannot open, rather than ending in silence", () => {
-    const send = invites.slice(invites.indexOf("const send = () =>"), invites.indexOf("const confirmRotate"));
+    const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
     // The link alone (inviteShareContent; tests/inviteLink.test.ts), and an alert if the sheet will not open.
-    expect(send).toMatch(/Share\.share\(inviteShareContent\(url, Platform\.OS\)\)\.catch\(\(\) =>\s*showAlert\("Couldn’t open sharing", "[^"]+"\),?\s*\);/);
+    expect(send).toMatch(
+      /try \{\s*const r = await Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\);[\s\S]*?\} catch \{\s*showAlert\("Couldn’t open sharing", "[^"]+"\);\s*\}/,
+    );
   });
 });

@@ -94,10 +94,10 @@ insert into tests.results (name, expected, actual) values
   -- The schema stays only while a later migration's function is in it
   -- (0038's three trigger functions, 0040's block check and message
   -- notice, 0045's two house helpers, 0046's and 0047's trigger
-  -- functions, which the rollback is not about), and then holds those and
-  -- nothing of 0023's.
+  -- functions, 0053's five invitation helpers, which the rollback is not
+  -- about), and then holds those and nothing of 0023's.
   ('and the private schema holds nothing of 0023''s: only what a later migration put there',
-   'accept_requests_when_public,follow_status_from_followee,forget_follow_request,hold_removed_post,house_hidden,house_hidden_from_me,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock',
+   'accept_requests_when_public,follow_status_from_followee,forget_follow_request,hold_removed_post,house_hidden,house_hidden_from_me,invitation_by_code,invitations_held,new_invitation_code,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock,shared_link_open,take_up_invitation',
    coalesce((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
               join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private'), 'no schema')),
   ('and 0038''s triggers still run them', '3',

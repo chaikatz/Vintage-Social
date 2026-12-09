@@ -464,26 +464,36 @@ try {
     }
   }
 
-  // Release 1.3 (0050, 0051, 0052): their own tests, and 19's over the
-  // house seed; then script 20, as production runs it before 21
+  // Release 1.3 (0050, 0051, 0052, 0053): their own tests, and 19's over
+  // the house seed; then script 20, as production runs it before 21
   // (APP_STORE_LAUNCH.md step 4, "Release 1.3"), since 21's row 14 reads
   // the allowance 20 sets (29 ran 20 only inside its own transaction,
-  // which it rolled back); then script 21, which must run clean in 24
+  // which it rolled back); then script 21, which must run clean in 28
   // rows, every one ok; then 21 read as it will be with the review
   // account, in one transaction that is rolled back: a stand-in review
   // account, approved, as the 15 gate makes one, before 19 (row 15 must
-  // read f, every other row t) and after it (all 24 t).
+  // read f, every other row t) and after it (all 28 t). 33 runs script 23
+  // itself, from a copy with yesterday's date (UTC) in place of
+  // PASTE_DATE_HERE, as 16's key is written above; it is handed the copy's
+  // path as :links23.
   const release13Verify = join(here, "..", "production", "21_release_1_3_verify.sql");
   const reviewerPosts = join(here, "..", "production", "19_reviewer_posts.sql");
   const allowance = join(here, "..", "production", "20_invitation_allowance.sql");
+  const linksUntil = join(here, "..", "production", "23_shared_links_until.sql");
+  const linksUntilTest = join(dir, "23_shared_links_until_test.sql");
+  if (existsSync(linksUntil)) {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    writeFileSync(linksUntilTest, readFileSync(linksUntil, "utf8").replace("'PASTE_DATE_HERE'", `'${yesterday}'`));
+    if (runAs) execFileSync("chown", [runAs, linksUntilTest]);
+  }
   if (res.status === 0 && process.exitCode !== 1) {
     console.log("");
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql"]) {
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql"]) {
       if (process.exitCode === 1) break;
       if (!existsSync(join(here, file))) continue;
       process.stdout.write(`· supabase/tests/${file} … `);
       const started = Date.now();
-      const r = psql(["-U", "vintage_owner", "-f", join(here, file)], { allowFail: true });
+      const r = psql(["-U", "vintage_owner", "-v", `links23=${linksUntilTest}`, "-f", join(here, file)], { allowFail: true });
       if (r.status !== 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
@@ -512,7 +522,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 24 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 28 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");
@@ -546,7 +556,7 @@ try {
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
       const beforeOk = before.every((l) => (l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t")));
       const afterOk = withPosts.every((l) => l.endsWith("|t"));
-      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 24 || withPosts.length !== 24 || !beforeOk || !afterOk || errors.length > 0) {
+      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 28 || withPosts.length !== 28 || !beforeOk || !afterOk || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(out);
         process.stderr.write(r.stderr ?? "");
@@ -718,7 +728,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 24 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 28 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");

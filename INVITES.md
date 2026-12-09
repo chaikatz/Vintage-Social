@@ -1,19 +1,31 @@
 # Invitations
 
-One durable link per member, the way a club works: you are given a fixed
-number of invitations, your link never changes, and an invitation is spent
-when someone actually joins — not when you send it. Each invitation is for
-someone you know, sent to them: the house rules (from 1.3, in Settings and
-the Terms of Use) say "Invite people you know. Never post your link."
+From release 1.3 each invitation is for one person (migration 0053, the
+owner's decision B). A member makes an invitation for someone they know
+and sends it to them; it lets one person in, and is spent when they join,
+so an invitation that travels further than meant lets in one person, not
+fifty. Each invitation is for someone you know, sent to them: the house rules (from 1.3, in Settings and the Terms of Use) say "Invite people you know. Never post your link."
+
+An invitation is a link whose ending is its code, twelve letters and
+digits in three fours:
 
 ```
-https://vintagesocial.app/i/chai
+https://vintagesocial.app/i/k7mq-x2pd-9hrt
 ```
+
+Before 1.3 each member had one durable link (`/i/chai`), shared with
+whoever they chose and spent only when someone joined through it. Those
+links keep working for a while, within the member's invitations, and builds
+1.1 and 1.2 still make and show them: see "The shared links, from before
+1.3" below.
 
 ## Where a link goes
 
 The links are on `vintagesocial.app`, the club's own domain, served by
-Vercel. A tap opens one of two things.
+Vercel. A one-person invitation's link and an old shared link go the same
+way: a code is read wherever a link's ending is (the web page, the app's
+link routes, Paste and the Invitation field, on every build), so nothing
+on this path changed for 1.3. A tap opens one of two things.
 
 - **The app, when it is installed (1.2 and later).** This is a universal
   link: `app.json` asks for `applinks:vintagesocial.app` in
@@ -31,8 +43,10 @@ Vercel. A tap opens one of two things.
   **Get started** copies the invitation and then opens the App Store, and
   the note says to choose “I have an invitation” and paste it into
   Invitation, or enter the code: true of 1.1 and 1.2 alike. “I already have
-  VINTAGE” opens `vintage://invite/<code>`. A link that is spent, or that
-  nobody has, says so and offers Apply for membership instead.
+  VINTAGE” opens `vintage://invite/<code>`. An invitation that is used,
+  cancelled or lapsed, a link past the day the shared links closed, and a
+  code nobody has all say "This invitation is no longer open." and offer
+  Apply for membership instead.
 
 On the iPhone, from 1.2, the invitation card has **Paste** under Invitation
 while the field is empty and something has been copied (asked with
@@ -43,27 +57,64 @@ drawn at all (`src/components/gate/PasteInvitation.tsx`).
 
 ## Joining
 
-The app has one join path: `redeem_invite_link`
-(`0016_invitations_and_places.sql`, redefined by
-`0044_invitations_make_a_pair.sql`). It approves the new member, issues
-their number, spends one of the inviter's invitations, and, from 0044, makes
-the two follow each other. If the inviter's account is private, the new
-member's follow is a request the inviter answers. The inviter's Activity
-names who joined (“… joined VINTAGE on your invitation.”); across a block no
-follow is filed and the note names nobody (“Someone joined VINTAGE on your
-invitation.”). The app shows “Invited you” and “Joined with your
-invitation” only on the two members' views of each other, and the inviter's
-Invitations lists who joined with theirs. From 1.2 the card asks the new
-member to confirm they are 18 or over before the account is made (and the
-waiting room asks before it takes up an invitation for an account already
-made).
+From 1.3 the app takes up an invitation with `redeem_invitation` (0053);
+builds 1.1 and 1.2 use `redeem_invite_link` (`0016_invitations_and_places.sql`,
+redefined by `0044_invitations_make_a_pair.sql`, `0051` and `0053`). Both
+run one core, `private.take_up_invitation`, which takes a one-person code
+or an old shared link's ending. It approves the new member, issues their
+number, spends the invitation, and makes the two follow each other (from
+0044). If the inviter's account is private, the new member's follow is a
+request the inviter answers. The inviter's Activity names who joined
+(“… joined VINTAGE on your invitation.”); across a block no follow is filed
+and the note names nobody (“Someone joined VINTAGE on your invitation.”).
+Who invited whom is kept as before, in `profiles.invited_by`, and the
+invitation keeps who used it and when. The app shows “Invited you” and
+“Joined with your invitation” only on the two members' views of each
+other, and the inviter's Invitations lists who joined with theirs. From
+1.2 the card asks the new member to confirm they are 18 or over before the
+account is made (and the waiting room asks before it takes up an
+invitation for an account already made). A rejected or suspended account
+takes up no invitation (0051).
+
+What a code can come to, and what each build is told:
+
+| Answer | 1.3 (`redeem_invitation`) | 1.1 and 1.2 (`redeem_invite_link`) |
+| --- | --- | --- |
+| joined, already a member, own | the same | the same |
+| no such invitation | unknown: "That invitation isn’t one we know." | unknown |
+| the member's invitations are all taken up | closed | closed |
+| someone already joined with it | used: "Each one lets in one person" | closed ("no longer open") |
+| lapsed: nobody used it within 30 days | expired | closed |
+| its member cancelled it | cancelled | unknown ("… may have been replaced by the member who sent it") |
+| an old shared link past its closing day | ended | unknown |
+
+1.1 and 1.2 show any answer they do not know as unknown, and their
+sentences are fixed in those builds, so `redeem_invite_link` maps the four
+new answers onto the five they have. 1.3 asks `redeem_invitation` first,
+and only on a server without 0053 falls back to `redeem_invite_link`.
+
+## Unused invitations
+
+**Send an invitation** on Invitations (and "Not a member yet? Send your
+invitation." on the tag sheet) makes one on the server (`create_invitation`)
+and hands its link to the share sheet. A sheet put away without sending
+cancels it. Until someone joins with it, it is listed under **Not used
+yet**, with the day it was made and the day it lapses, to copy again or to
+cancel (`my_invitations`, `cancel_invitation`). It lapses 30 days after it
+was made. An unused invitation holds its place in the allowance; cancelled
+or lapsed, the place is free again. Nothing about the person it is for is
+kept: no name, no email, no note, only the code, who made it, when, when it
+lapses, and who used it.
 
 ## How many
 
 The allowance is the admins' setting, not the app's: the server gives each
 member `app_settings.default_invite_quota` invitations as they are let in
 (read by `default_invite_quota()`, set in Admin → Invitations per member,
-0016), and no number is written into the app. From release 1.3 production
+0016), and no number is written into the app. What a member holds against
+it is the members who joined on their invitations and their unused
+one-person invitations (`private.invitations_held`, 0053): one allowance,
+whichever way someone comes in. From release 1.3 production
 gives every member 50 (`APP_STORE_LAUNCH.md` step 4, "Release 1.3"). The
 number is private: only admins see it; the 1.3 app shows a member none.
 An admin gives one member more from Admin → Members → Invites, or from
@@ -72,14 +123,44 @@ invitation they had (`admin_set_invite_quota`, 0016); the member's
 Activity says how many more. Nothing refills an allowance by itself. A
 member whose invitations an admin took down (house rule II: a link posted
 where anyone can find it) is not on Launch's list, so one tap never gives
-them back; that stays a choice made in Members.
+them back; that stays a choice made in Members. Taking an allowance down
+below what a member holds cancels their newest unused invitations, so what
+they hold fits.
+
+## The shared links, from before 1.3
+
+A member's shared link keeps letting people in, within their invitations,
+until the end of the day (UTC) the owner sets with
+`supabase/production/23_shared_links_until.sql` (`APP_STORE_LAUNCH.md` step
+4, "Release 1.3"): once most members have 1.3, and never before 1.3 is on
+the App Store. With no day set they stay open. After it:
+
+- a shared link lets no one in, by any build (`ended` to 1.3, `unknown` to
+  1.1 and 1.2), and its page says "This invitation is no longer open.";
+- builds 1.1 and 1.2 are told their member has no invitations left
+  (`ensure_invite_link` hands them an allowance equal to what is used), so
+  they stop offering a link that lets no one in;
+- one-person invitations are not touched.
+
+The App Review account's link (the review notes' `REVIEW-CODE`) is kept
+open for good: script 23 lists it in `app_settings('shared_links_kept')`,
+because App Review joins with it, and may join more than once.
+
+The 1.3 app never offers a shared link. While a member's still lets people
+in, Invitations shows it under **Your old link**, with the day it closes,
+and **Close it** (`close_shared_link`) closes it at once; everyone who
+joined on it stays theirs.
 
 ## The pieces
 
 | Where | What |
 | --- | --- |
-| `supabase/migrations/0012_invite_links.sql` | the table, the slug rules, and the four functions |
-| `app/invites.tsx` | a member's own link: copy, send, rename the suffix, replace it |
+| `supabase/migrations/0053_one_invitation_one_person.sql` | one-person invitations: the table, making, listing, cancelling, joining (`redeem_invitation`), the shared links' closing day, one allowance |
+| `supabase/production/23_shared_links_until.sql` | the day the shared links close, and the App Review account's kept open (the owner's, run on its own day) |
+| `src/api/invitations.ts` | `fetchMyInvitations`, `makeInvitation`, `cancelInvitation`, `closeSharedLink`, and who joined |
+| `app/invites.tsx` | a member's invitations: Send an invitation, Not used yet (copy, cancel), who joined, the old link (1.3) |
+| `src/components/TagPicker.tsx` | an invitation made for someone not in the club yet, from the tag sheet |
+| `supabase/migrations/0012_invite_links.sql` | the shared links: the table, the slug rules, and the four functions 1.1 and 1.2 still call |
 | `app/(gate)/invite.tsx` | the joining side, which names the inviter before you fill anything in |
 | `app/invite/[slug].tsx` | the `vintage://invite/<slug>` deep link |
 | `app/i/[slug].tsx` | the universal link, `https://vintagesocial.app/i/<slug>` opened in the app (1.2) |
@@ -109,13 +190,23 @@ it on.
 
 `invite_link_owner(slug)` is the only invitation function `anon` may call, and
 it returns exactly two things: the inviter's display name, and whether the
-link is still open. No member number, no user id, no email, no post count. A
-link that exists names its inviter, open or spent (200 either way; a spent
-one says every invitation they were given has since been taken up). A suffix
-nobody has, and a link whose member is not approved, get the same 404, "This
-invitation is no longer open.", and no name.
+invitation is still open. No member number, no user id, no email, no post
+count. A live one-person invitation names its member (200). A shared link
+that is still open names its inviter, open or spent (200 either way; a spent
+one says every invitation they were given has since been taken up). A
+one-person invitation that is used, cancelled or lapsed, a shared link past
+its closing day, a code nobody has, and an invitation whose member is not
+approved all get the same 404, "This invitation is no longer open.", and no
+name: the page cannot be used to tell a used invitation from one that never
+was. A code is twelve characters of a thirty-two letter alphabet, about
+sixty bits, so it is not guessable.
 
-## Choosing a suffix
+## Choosing a suffix (1.1 and 1.2)
+
+From 1.3 nobody chooses one: each invitation has its own code. What
+follows is how builds 1.1 and 1.2 let a member change their shared link,
+kept for those builds, and for history. A suffix that is an invitation's
+code, with or without its hyphens, is taken (0053).
 
 Three to sixty-four characters, lowercase letters, numbers and hyphens, not
 starting or ending with a hyphen. Three is the floor because it matches what a
@@ -175,8 +266,9 @@ thirty-two letter alphabet, about sixty bits, and is not guessable at all.
 curl -sI https://vintagesocial.app/invite-card.png | head -3          # 200, image/png
 curl -s  https://vintagesocial.app/i/<your-slug> | grep -o 'og:image[^>]*'
 curl -s -o /dev/null -w '%{http_code}\n' https://vintagesocial.app/i/no-such-link   # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://vintagesocial.app/i/<a-used-code>   # 404, as an unknown one
 curl -s https://vintagesocial.app/.well-known/apple-app-site-association   # 404 until APPLE_TEAM_ID; then /i/* and webcredentials
 ```
 
-Then paste your own link into iMessage and look at the bubble. That is the
-only test that matters.
+Then make an invitation in 1.3, paste its link into iMessage and look at
+the bubble. That is the only test that matters.

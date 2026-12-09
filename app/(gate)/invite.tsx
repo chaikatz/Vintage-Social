@@ -63,7 +63,9 @@ export default function Invite() {
   const [code, setCode] = useState(arrivedWith);
   const [inviter, setInviter] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
-  // A well-formed code that nobody owns: a typo, or a link since replaced.
+  // A well-formed code that lets no one in: a typo, an invitation used,
+  // cancelled or lapsed, or a link since replaced or closed (the page,
+  // invite_link_owner, says the same nobody for each).
   const [unknown, setUnknown] = useState(false);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -145,7 +147,7 @@ export default function Invite() {
         (!code.trim()
           ? "Enter your invitation."
           : unknown
-            ? "That invitation isn’t one we know."
+            ? "That invitation isn’t open."
             : closed
               ? "Every invitation behind this link has been taken up."
               : null),
@@ -230,7 +232,7 @@ export default function Invite() {
                 size={15}
               />
             ) : unknown ? (
-              "That invitation isn’t one we know. Check the code against what you were sent — the member may also have replaced their link."
+              "That invitation isn’t open. Check it against what you were sent: each invitation lets in one person, and the member who sent it may have cancelled it."
             ) : (
               "A member has put your name forward. Enter the invitation they sent and you are in — no queue, no review."
             )}

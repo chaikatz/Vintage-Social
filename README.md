@@ -393,16 +393,25 @@ New users never land in the app directly:
    `default_invite_quota()`, set on the dashboard; 0016 seeds it at 5, and
    production holds 10 until release 1.3's step sets 50 for every member
    (`supabase/production/20_invitation_allowance.sql`)).
-3. **Invitations** — each member has one link,
-   `https://vintagesocial.app/i/<ending>`, whose ending is 3–64 characters
-   (lowercase letters, numbers and hyphens; see `INVITES.md`). Someone who
-   joins through it is approved at once by `redeem_invite_link`, the app's
-   one join path, and it spends one of the inviter's invitations. From
-   0044 the inviter and the new member follow each other; if the inviter's
-   account is private, the new member's follow is a request the inviter
-   answers. Across a block no follow is filed, and the inviter's note
-   names nobody ("Someone joined VINTAGE on your invitation."); otherwise
-   the inviter's Activity names who joined.
+3. **Invitations** — from 1.3 each invitation is for one person (0053;
+   see `INVITES.md`): a member makes one for someone they know, and sends
+   its link, `https://vintagesocial.app/i/<code>`, whose code is twelve
+   letters and digits in three fours. It lets one person in and is spent
+   when they join, so a leaked invitation lets in one person; one nobody
+   uses lapses after 30 days, and the member may cancel any not used yet.
+   Someone who joins with it is approved at once by `redeem_invitation`
+   (1.3; `redeem_invite_link` for 1.1 and 1.2, which maps the new answers
+   to the five those builds know). What a member holds against their
+   allowance is the members who joined on their invitations and their
+   unused ones. The shared link each member had before 1.3
+   (`/i/<ending>`, 3–64 characters) keeps letting people in, within those
+   invitations, until a day the owner sets
+   (`supabase/production/23_shared_links_until.sql`; the App Review
+   account's stays open). From 0044 the inviter and the new member follow
+   each other; if the inviter's account is private, the new member's
+   follow is a request the inviter answers. Across a block no follow is
+   filed, and the inviter's note names nobody ("Someone joined VINTAGE on
+   your invitation."); otherwise the inviter's Activity names who joined.
 
 From 1.3 a waitlisted applicant's screen says "Not yet. VINTAGE opens one
 circle at a time, and yours isn’t open yet." Reject, whose screen says "Not
@@ -422,8 +431,8 @@ older builds, which cannot ask.
 Statuses: `applied → waitlisted/approved/rejected`, plus `suspended`.
 Everything is enforced server-side: RLS only exposes social data to
 `approved` members, and all privileged transitions run through
-`security definer` RPCs (`decide_application`, `redeem_invite_link`,
-`admin_set_suspension`, …).
+`security definer` RPCs (`decide_application`, `redeem_invitation`,
+`redeem_invite_link`, `admin_set_suspension`, …).
 
 ## The filter engine
 
@@ -913,12 +922,15 @@ letters no longer find.
 
 A member does not hand out a referral link. They put someone's name
 forward, and that person is admitted on their word — no queue, no review —
-with the app recording permanently who vouched for them. Nothing refills
-a member's invitations by itself: an admin gives a member more (Admin →
-Launch, or Members → Invites).
+with the app recording permanently who vouched for them. From 1.3 each
+invitation is made for one person and lets one person in (0053); nothing
+about that person is kept unless they join. Nothing refills a member's
+invitations by itself: an admin gives a member more (Admin → Launch, or
+Members → Invites).
 
-The tables are still called `invites` for schema stability; everything a
-member sees is framed as nomination.
+The one-shot codes of the first builds are still in a table called
+`invites`, kept for its history; the one-person invitations of 1.3 are in
+`invitations`. Everything a member sees is framed as nomination.
 
 ## Moderation
 
@@ -1078,6 +1090,18 @@ these need accounts or values that are intentionally not in this repo:
   alone; the push function calls them. The job `vintage-post-digest` asks the push function every
   ten minutes, only when someone is due. Activity is unchanged: a new photograph files no Activity
   row. Proven by `supabase/tests/32_post_notices_0052.sql`; its way back is in its header.
+- **Migration `0053_one_invitation_one_person.sql`** (release 1.3; not applied anywhere yet,
+  APP_STORE_LAUNCH.md step 4, "Release 1.3"). `public.invitations`: one row per person a member
+  invites, with a code, who made it, when, when it lapses (30 days), and who used it or when it was
+  cancelled; nothing about the person it is for. RLS on, no policies, nothing for members or
+  visitors: members reach it through `create_invitation`, `my_invitations`, `cancel_invitation`,
+  `redeem_invitation` and `close_shared_link` (definer, empty search path, members only). One core,
+  `private.take_up_invitation`, joins for both `redeem_invitation` and `redeem_invite_link` (1.1 and
+  1.2, the new answers mapped to their five), keeping 0044's pair and notes and 0051's refusals. The
+  shared links close at the end of the day in `app_settings('shared_links_until')`, set by
+  `supabase/production/23_shared_links_until.sql`; the accounts in `shared_links_kept` (App Review)
+  never close. Proven by `supabase/tests/33_one_person_0053.sql`; its way back is
+  `supabase/tests/0053_rollback.sql`.
 - **iOS delivery needs an APNs key in EAS**: run `npx eas-cli credentials --platform ios` on the Mac,
   choose the production build profile → *Push Notifications* → set up a key. Without it tokens are
   filed but Apple delivers nothing. `expo-notifications` is native, so this is a full EAS build.

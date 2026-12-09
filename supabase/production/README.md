@@ -114,7 +114,7 @@ which carries every migration's rollback too:
 house viewers (0045), who see every house account; its last block does
 that alone for the account as it already is.
 
-## Release 1.3 (migrations 0050-0052)
+## Release 1.3 (migrations 0050-0053)
 
 Release 1.3's scripts run in the order of step 4's "Release 1.3" in
 `APP_STORE_LAUNCH.md`, after every item of "Release 1.2", which carries
@@ -128,7 +128,11 @@ notices of new photographs at most one an hour: the first at once, the
 rest in one combined notice (version 6's post_digest door, asked by
 0052's job `vintage-post-digest` every ten minutes while someone is
 due); its way back is the four lines in its header, run before version
-5 is ever deployed again.
+5 is ever deployed again. 0053, after 0051, makes each invitation for
+one person: made by a member, spent by the one person who joins with
+it, cancelled by its member while unused, lapsing after 30 days. Builds
+1.1 and 1.2 keep their functions and their answers (`redeem_invite_link`
+maps the new ones); its way back is `supabase/tests/0053_rollback.sql`.
 
 - `19_reviewer_posts.sql`, after 0050: gives the App Review account three
   photographs of its own, copied from house photographs already on
@@ -145,11 +149,20 @@ due); its way back is the four lines in its header, run before version
   Admin → Members. Nobody is told; the 1.3 app shows members no number.
   Its header's undo puts everyone raised back to what they had, and the
   default to 10.
-- `21_release_1_3_verify.sql`, after 0050, 0051, 0052, 19 and 20: read-only,
-  one table of 24 rows. Every `ok` must read true. Row 14 reads 50.
+- `21_release_1_3_verify.sql`, after 0050, 0051, 0052, 0053, 19 and 20:
+  read-only, one table of 28 rows. Every `ok` must read true. Row 14 reads 50.
   Row 20 counts the deletions an admin asked for over an hour ago that
   push version 6 has not finished; more than 0 means the push function
-  is not answering, and those accounts wait suspended.
+  is not answering, and those accounts wait suspended. Row 28 reads ok
+  with no closing day for the shared links, and once 23 has written one.
+- `23_shared_links_until.sql` is not run with the others either: on a day
+  the owner chooses, once most members have 1.3 and never before 1.3 is
+  on the App Store, with the day written in place of PASTE_DATE_HERE. At
+  the end of that day (UTC) the links members shared before 1.3 let no
+  one in, by any build, and 1.1 and 1.2 show their member no invitations
+  left; one-person invitations are not touched, and the App Review
+  account's link stays open for good. It stops, writing nothing, without
+  a day or before 0053. Its header's undo opens every shared link again.
 - `22_close_founding.sql` is not run with the others: it is run in its
   place in that order on a later day, the day circle two opens. It sets
   the founding cut-off (`app_settings.founding_member_limit`, 0050) at the

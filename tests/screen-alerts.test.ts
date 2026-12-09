@@ -61,7 +61,9 @@ describe("the screens' alerts", () => {
       ["app/blocked.tsx", /showAlert\("Couldn’t unblock", errorMessage\(err, "Nothing changed\. Try again in a moment\."\)\)/],
       ["app/export.tsx", /showAlert\("That didn’t work", errorMessage\(err, "The link is still on\. Try again in a moment\."\)\)/],
       ["app/export.tsx", /showAlert\("Couldn’t export", errorMessage\(err, "Nothing was shared\. Try again in a moment\."\)\)/],
-      ["app/invites.tsx", /showAlert\("That didn’t work", errorMessage\(err, "Nothing changed\. Try again in a moment\."\)\)/],
+      ["app/invites.tsx", /showAlert\("Couldn’t make an invitation", errorMessage\(err, "No invitation was made\. Try again in a moment\."\)\)/],
+      ["app/invites.tsx", /showAlert\("Couldn’t cancel it", errorMessage\(err, "The invitation is unchanged\. Try again in a moment\."\)\)/],
+      ["app/invites.tsx", /showAlert\("Couldn’t close it", errorMessage\(err, "Your old link is unchanged\. Try again in a moment\."\)\)/],
       // The draft stays on the page when a save fails, as a comment's and a message's do.
       ["app/edit-caption.tsx", /onError: \(err\) => showAlert\("Couldn’t save", errorMessage\(err, "Your words are still here\. Try again in a moment\."\)\)/],
     ];
@@ -71,9 +73,9 @@ describe("the screens' alerts", () => {
   });
 
   it("show the words our own SQL raised for the member, and nothing of the database's", () => {
-    // set_invite_slug's own refusal (migration 0013), as PostgREST hands it back.
-    const taken = { code: "P0001", message: "That suffix is already in use.", details: null, hint: null };
-    expect(errorMessage(taken, "Nothing changed. Try again in a moment.")).toBe("That suffix is already in use.");
+    // create_invitation's own refusal (migration 0053), as PostgREST hands it back.
+    const none = { code: "P0001", message: "You have no invitations left.", details: null, hint: null };
+    expect(errorMessage(none, "No invitation was made. Try again in a moment.")).toBe("You have no invitations left.");
     const refused = { code: "42501", message: 'new row violates row-level security policy for table "follows"', details: null, hint: null };
     expect(errorMessage(refused, "Nothing changed. Try again in a moment.")).toBe("Nothing changed. Try again in a moment.");
     // A native module's refusal carries its code: the snapshot or the share sheet, on Share outside.

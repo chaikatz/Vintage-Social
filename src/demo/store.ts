@@ -39,6 +39,7 @@ import {
 import { groupEras } from "@/utils/memories";
 import { SEARCH_LIMIT, SEARCH_MIN_LENGTH, matchTier, orderMatches, searchNeedle } from "@/utils/memberSearch";
 import type { EraEdits } from "@/utils/eraEdits";
+import type { RedeemResult } from "@/utils/invitationReasons";
 
 /**
  * The in-memory backend for demo mode (browser review without Supabase).
@@ -803,26 +804,27 @@ export function demoSubmitApplication(input: {
 }
 
 /**
- * Redeem an invitation: the code is consumed, the member is let straight in,
- * the number is issued, and who vouched for them is recorded permanently.
- * Mirrors `redeem_invite`.
- */
-/**
- * Invitation links, in demo mode.
+ * Invitations, in demo mode.
  *
- * One per member, held in the same in-memory store as everything else, so
- * the browser build behaves like the real thing: a slug you can change, an
- * allowance that is only spent when somebody joins, and a rotate that
- * retires the old address.
+ * The old shared links first: one per member who had one before 1.3,
+ * held in the same in-memory store as everything else, each seeded
+ * member's derived from their username on first use, as the database
+ * made them. Then one-person invitations (migration 0053): made by a
+ * member, spent by the one person who joins with one, cancelled by its
+ * member while unused, lapsing after 30 days. One allowance counts both:
+ * the members let in, and the invitations not used yet.
  */
 const inviteLinks = new Map<string, string>();
+/** Members who closed their old link (close_shared_link). */
+const closedLinks = new Set<string>();
 
 function defaultSlug(username: string): string {
   const derived = username.replace(/\./g, "-");
   return derived.length >= 8 ? derived : `${derived}-invitation`;
 }
 
-function slugFor(userId: string): string {
+function slugFor(userId: string): string | null {
+  if (closedLinks.has(userId)) return null;
   const existing = inviteLinks.get(userId);
   if (existing) return existing;
   const me = state.profiles.find((p) => p.id === userId);
@@ -835,7 +837,7 @@ function slugFor(userId: string): string {
  * Whose link is this? Explicit ones first, then the default a member would
  * be given on first use — so every seeded member's link resolves without
  * the store having to walk the whole cast at startup, which is how the
- * database behaves too.
+ * database behaves too. A closed link is nobody's.
  */
 function ownerOfSlug(slug: string): string | null {
   const wanted = slug.trim().toLowerCase();
@@ -843,7 +845,7 @@ function ownerOfSlug(slug: string): string | null {
     if (taken === wanted) return owner;
   }
   const derived = state.profiles.find(
-    (p) => !inviteLinks.has(p.id) && defaultSlug(p.username) === wanted,
+    (p) => !inviteLinks.has(p.id) && !closedLinks.has(p.id) && defaultSlug(p.username) === wanted,
   );
   return derived?.id ?? null;
 }
@@ -852,59 +854,166 @@ function usedBy(userId: string): number {
   return state.profiles.filter((p) => p.invited_by === userId).length;
 }
 
-export function demoInviteLink(): { slug: string; allowance: number; used: number } {
+interface DemoInvitation {
+  id: string;
+  code: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  used_by: string | null;
+  used_at: string | null;
+  cancelled_at: string | null;
+}
+
+const oneInvitations: DemoInvitation[] = [];
+/** How long an unused invitation lasts, as create_invitation makes it. */
+const INVITATION_DAYS = 30;
+
+function liveUnused(i: DemoInvitation): boolean {
+  return !i.used_at && !i.cancelled_at && Date.parse(i.expires_at) > Date.now();
+}
+
+/** What a member holds against their allowance: the members let in, and their live unused invitations. */
+function heldBy(userId: string): number {
+  return usedBy(userId) + oneInvitations.filter((i) => i.created_by === userId && liveUnused(i)).length;
+}
+
+/** The invitation a code names: as typed, in any case, and without its hyphens when that is no link's name. */
+function invitationByCode(input: string): DemoInvitation | undefined {
+  const code = input.trim().toLowerCase();
+  const hyphenated =
+    /^[a-z0-9]{12}$/.test(code) && !ownerOfSlug(code) ? `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}` : code;
+  return oneInvitations.find((i) => i.code === code || i.code === hyphenated);
+}
+
+function newInvitationCode(): string {
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+  let code = "";
+  for (let k = 0; k < 12; k++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`;
+}
+
+function requireInviter(): ProfileRow {
   const userId = requireUser();
   const me = state.profiles.find((p) => p.id === userId);
-  return {
-    slug: slugFor(userId),
-    allowance: me?.invite_quota ?? 0,
-    used: usedBy(userId),
-  };
+  if (!me || me.status !== "approved") throw new Error("Only approved members have invitations");
+  return me;
 }
 
-export function demoSetInviteSlug(slug: string): string {
-  const userId = requireUser();
-  const next = slug.trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(next)) {
-    throw new Error(
-      "A suffix is 8 to 64 letters, numbers or hyphens, and cannot begin or end with a hyphen.",
-    );
+/** The demo mirror of my_invitations. */
+export function demoMyInvitations(): {
+  unused: { id: string; code: string; created_at: string; expires_at: string }[];
+  left: number;
+  shared: { slug: string; until: string | null } | null;
+} {
+  const me = requireInviter();
+  const unused = oneInvitations
+    .filter((i) => i.created_by === me.id && liveUnused(i))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 200)
+    .map(({ id, code, created_at, expires_at }) => ({ id, code, created_at, expires_at }));
+  const slug = slugFor(me.id);
+  return { unused, left: Math.max(0, me.invite_quota - heldBy(me.id)), shared: slug ? { slug, until: null } : null };
+}
+
+/** The demo mirror of create_invitation. */
+export function demoMakeInvitation(): { id: string; code: string; expires_at: string } {
+  const me = requireInviter();
+  if (heldBy(me.id) >= me.invite_quota) throw new Error("You have no invitations left.");
+  let code = newInvitationCode();
+  while (oneInvitations.some((i) => i.code === code) || ownerOfSlug(code) || ownerOfSlug(code.replace(/-/g, ""))) {
+    code = newInvitationCode();
   }
-  const owner = ownerOfSlug(next);
-  if (owner && owner !== userId) throw new Error("That suffix is already in use.");
-  inviteLinks.set(userId, next);
-  return next;
+  const now = Date.now();
+  const made: DemoInvitation = {
+    id: newId("demo-invitation"),
+    code,
+    created_by: me.id,
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + INVITATION_DAYS * 86_400_000).toISOString(),
+    used_by: null,
+    used_at: null,
+    cancelled_at: null,
+  };
+  oneInvitations.push(made);
+  emit();
+  return { id: made.id, code: made.code, expires_at: made.expires_at };
 }
 
-export function demoRotateInviteLink(): string {
+/** The demo mirror of cancel_invitation. */
+export function demoCancelInvitation(id: string): boolean {
   const userId = requireUser();
-  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
-  let slug = "";
-  for (let i = 0; i < 12; i++) slug += alphabet[Math.floor(Math.random() * alphabet.length)];
-  inviteLinks.set(userId, slug);
-  return slug;
+  const found = oneInvitations.find((i) => i.id === id && i.created_by === userId && !i.used_at && !i.cancelled_at);
+  if (!found) return false;
+  found.cancelled_at = new Date().toISOString();
+  emit();
+  return true;
 }
 
-export function demoInviteOwner(slug: string): { inviter: string | null; open: boolean } {
-  const owner = ownerOfSlug(slug);
+/** The demo mirror of close_shared_link. */
+export function demoCloseSharedLink(): void {
+  const me = requireInviter();
+  closedLinks.add(me.id);
+  inviteLinks.delete(me.id);
+  emit();
+}
+
+export function demoInviteOwner(code: string): { inviter: string | null; open: boolean } {
+  const invitation = invitationByCode(code);
+  if (invitation) {
+    const host = liveUnused(invitation) ? state.profiles.find((p) => p.id === invitation.created_by) : undefined;
+    if (!host || host.status !== "approved") return { inviter: null, open: false };
+    return { inviter: host.full_name || host.username, open: usedBy(host.id) < host.invite_quota };
+  }
+  const owner = ownerOfSlug(code);
   const me = owner ? state.profiles.find((p) => p.id === owner) : undefined;
   if (!owner || !me || me.status !== "approved") return { inviter: null, open: false };
   return {
     inviter: me.full_name || me.username,
-    open: usedBy(owner) < me.invite_quota,
+    open: heldBy(owner) < me.invite_quota,
   };
 }
 
-/** The demo mirror of redeem_invite_link: a reason, not a boolean. */
-export function demoRedeemInviteLink(slug: string): "joined" | "already_member" | "unknown" | "own" | "closed" {
+/**
+ * Who an invitation lets in, as take_up_invitation decides (0053): the
+ * inviter's id and the one-person invitation it spends, or the reason it
+ * lets no one in.
+ */
+function invitationFor(code: string, joinerId: string | null): { owner: string; invitation?: DemoInvitation } | RedeemResult {
+  const invitation = invitationByCode(code);
+  if (invitation) {
+    if (invitation.created_by === joinerId) return "own";
+    const host = state.profiles.find((p) => p.id === invitation.created_by);
+    if (!host || host.status !== "approved") return "unknown";
+    if (invitation.used_at) return "used";
+    if (invitation.cancelled_at) return "cancelled";
+    if (Date.parse(invitation.expires_at) <= Date.now()) return "expired";
+    if (usedBy(host.id) >= host.invite_quota) return "closed";
+    return { owner: host.id, invitation };
+  }
+  const owner = ownerOfSlug(code);
+  if (!owner) return "unknown";
+  if (owner === joinerId) return "own";
+  const host = state.profiles.find((p) => p.id === owner);
+  if (!host || host.status !== "approved") return "unknown";
+  if (heldBy(owner) >= host.invite_quota) return "closed";
+  return { owner };
+}
+
+/** The demo mirror of redeem_invitation: a reason, not a boolean. */
+export function demoRedeemInviteLink(code: string): RedeemResult {
   const me = state.currentUserId ? state.profiles.find((p) => p.id === state.currentUserId) : undefined;
   if (!me) throw new Error("Not signed in");
   if (me.status === "approved") return "already_member";
-  const owner = ownerOfSlug(slug);
-  const host = owner ? state.profiles.find((p) => p.id === owner) : undefined;
-  if (!owner || !host || host.status !== "approved") return "unknown";
-  if (owner === me.id) return "own";
-  if (usedBy(owner) >= host.invite_quota) return "closed";
+  if (me.status === "suspended") throw new Error("This account is suspended");
+  if (me.status === "rejected") throw new Error("This account can’t take up an invitation.");
+  const found = invitationFor(code, me.id);
+  if (typeof found === "string") return found;
+  const { owner, invitation } = found;
+  if (invitation) {
+    invitation.used_by = me.id;
+    invitation.used_at = new Date().toISOString();
+  }
   me.status = "approved";
   me.approved_at = new Date().toISOString();
   me.invited_by = owner;
@@ -921,17 +1030,22 @@ export function demoJoinWithInvite(input: {
   desiredUsername: string;
   code: string;
 }): void {
-  // `code` is now the link's suffix. Find whose it is, and check they still
-  // have room — the allowance is spent on joining, not on sending.
-  const inviter = ownerOfSlug(input.code);
-  const host = inviter ? state.profiles.find((p) => p.id === inviter) : undefined;
-  if (!inviter || !host || host.status !== "approved" || usedBy(inviter) >= host.invite_quota) {
+  // `code` is a one-person invitation's code, or an old link's ending.
+  // Find whose it is, and check it still lets someone in — an invitation
+  // is spent on joining, not on sending.
+  const found = invitationFor(input.code, null);
+  if (typeof found === "string") {
     throw new Error(
-      "That invitation is no longer open. The member who sent it may have used all of theirs, " +
-        "or replaced the link.",
+      "That invitation is no longer open. The member who sent it may have cancelled it, " +
+        "or it has been used.",
     );
   }
+  const inviter = found.owner;
   const id = newId("demo-member");
+  if (found.invitation) {
+    found.invitation.used_by = id;
+    found.invitation.used_at = new Date().toISOString();
+  }
   state.profiles.push({
     id,
     username: input.desiredUsername.toLowerCase(),
@@ -1155,6 +1269,9 @@ export function demoFetchMembers(q: string): ProfileRow[] {
 /** Test hook: reset the demo world to its initial fixtures. */
 export function demoReset(): void {
   state = initialState();
+  inviteLinks.clear();
+  closedLinks.clear();
+  oneInvitations.length = 0;
   emit();
 }
 

@@ -309,9 +309,14 @@ describe("how objectionable content is filtered, as the review notes say it", ()
     const notes = flat(reviewNotes());
     expect(notes).toContain("Filtering: only people let in can post, comment or message");
     expect(notes).not.toContain("There is no automatic content filter.");
-    // "each one tied to the member who sent it": the database records the inviter.
+    // "each for one person, and tied to the member who sent it": the database records the inviter (0016, and
+    // 0053's private.take_up_invitation), and a one-person invitation is spent by the one person who joins with it.
     expect(read("supabase/migrations/0016_invitations_and_places.sql")).toMatch(/invited_by\s+=\s+v_owner/);
-    expect(notes).toContain("each one tied to the member who sent it");
+    expect(read("supabase/migrations/0053_one_invitation_one_person.sql")).toMatch(/invited_by\s+=\s+v_owner/);
+    expect(read("supabase/migrations/0053_one_invitation_one_person.sql")).toContain(
+      "update public.invitations set used_by = v_user, used_at = now() where id = v_inv;",
+    );
+    expect(notes).toContain("each for one person, and tied to the member who sent it");
     expect(notes).toContain("every report is read by a person and acted on within 24 hours");
     // Location on the label, asked for only from a tap and never kept (tests/store-permissions.test.ts holds the code to it).
     expect(notes).toContain("location while using the app (only on tapping “Use my current location” under Where, after POST; optional)");
@@ -377,10 +382,10 @@ describe("the two review blockers of 5 November", () => {
     expect(phone).toContain('"By accepting you agree to the Terms of Use and Privacy Policy"');
     // The card Apple is sent to opens on its welcome, in the app's own words.
     const invite = read("app/(gate)/invite.tsx");
-    for (const words of ["A member has put your name forward", "That invitation isn’t one we know"]) {
+    for (const words of ["A member has put your name forward", "That invitation isn’t open"]) {
       expect(invite, words).toContain(words);
     }
-    expect(phone).toContain('the card opens with "A member has put your name forward", never with "That invitation isn’t one we know"');
+    expect(phone).toContain('the card opens with "A member has put your name forward", never with "That invitation isn’t open"');
     const notes = flat(reviewNotes());
     expect(notes).toContain("Delete my account, then two confirmations");
     expect(notes).toContain("accepting agrees to the Terms of Use and Privacy Policy");

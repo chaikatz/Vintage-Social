@@ -59,6 +59,9 @@ export const READ_ONLY_RPCS: readonly string[] = Object.freeze([
   // Admin: the Launch screen (migration 0050), refused to anyone but an
   // admin.
   "admin_launch",
+  // Invitations: a member's own invitations (migration 0053), nothing for
+  // a visitor.
+  "my_invitations",
 ]);
 
 /** The database function a request calls, or null for any other request. */

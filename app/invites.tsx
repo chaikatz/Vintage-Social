@@ -1,22 +1,11 @@
-import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import Feather from "@expo/vector-icons/Feather";
 import { Screen } from "@/components/Screen";
 import { useSession } from "@/providers/SessionProvider";
 import { LoadFailed } from "@/components/LoadFailed";
@@ -25,19 +14,18 @@ import { NoticeOffer } from "@/components/NoticeOffer";
 import { UserRow } from "@/components/UserRow";
 import { Wordmark } from "@/components/Wordmark";
 import { colors, radii, spacing, type } from "@/theme";
-import { fetchInviteLink, rotateInviteLink, setInviteSlug } from "@/api/membership";
-import { fetchJoinedWithMyInvitation } from "@/api/invitations";
-import { postAge } from "@/utils/time";
 import {
-  SLUG_MAX,
-  SLUG_MIN,
-  describeSlugProblem,
-  inviteLinkIsWeb,
-  inviteShareContent,
-  inviteUrl,
-  inviteUrlLabel,
-} from "@/utils/inviteLink";
-import { KEYBOARD_DONE } from "@/components/KeyboardDone";
+  INVITATIONS_NOT_READY,
+  cancelInvitation,
+  closeSharedLink,
+  fetchJoinedWithMyInvitation,
+  fetchMyInvitations,
+  makeInvitation,
+  type UnusedInvitation,
+} from "@/api/invitations";
+import { postAge } from "@/utils/time";
+import { inviteShareContent, inviteUrl, inviteUrlLabel } from "@/utils/inviteLink";
+import { invitationDay } from "@/utils/inviteShare";
 import { ruleWidth } from "@/components/gate/rule";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
@@ -48,26 +36,37 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 /**
  * Invitations.
  *
- * One link, kept for as long as the member wants it. Each invitation is
- * for someone the member knows (house rule II). The allowance is only
- * spent when somebody actually joins through it — sending costs nothing —
- * which is the whole reason this is a link and not a pile of one-shot
- * codes. People hoarded the codes because sending one cost you it whether
- * or not anybody came. How many a member has is the admins' to say, a
- * setting on the server (default_invite_quota, 0016), never a number here.
+ * Each invitation is for one person the member knows (house rule II), and
+ * lets one person in: "Send an invitation" makes one on the server
+ * (create_invitation, migration 0053) and hands its link to the share
+ * sheet. It is spent when that person joins, so a link that travels
+ * further than meant lets in one person, not everyone who sees it. One
+ * nobody uses lapses after 30 days, and the member may cancel any not used
+ * yet; while unused, each holds a place in the member's allowance.
  *
- * The card is what the recipient sees on the way in — the V on cream, the
- * address beneath it — so a member knows what they are handing over. The
- * actions are words with the short rule, as they are at the door.
+ * How many a member has is the admins' to say, a setting on the server
+ * (default_invite_quota, 0016), and is never shown here as a number (the
+ * owner's decision A): only, when none is left, that none is.
+ *
+ * A share sheet put away without sending (iOS says so) cancels the
+ * invitation it was given, quietly, so a member who changes their mind
+ * is not left holding a place for nobody. Should that cancel fail, the
+ * invitation waits under "Not used yet", where it can be cancelled by hand.
+ *
+ * The card is what the recipient sees on the way in — the V on cream — so
+ * a member knows what they are handing over. The actions are words with
+ * the short rule, as they are at the door. A member's old shared link,
+ * from before invitations were made one at a time, is shown while it
+ * still lets people in, and can be closed.
  */
 
 export default function Invitations() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  // Keyed to the member: on a shared phone the next account must never see this one's link.
+  // Keyed to the member: on a shared phone the next account must never see this one's invitations.
   const { session } = useSession();
   const myId = session?.user?.id ?? "";
-  const link = useQuery({ queryKey: ["invite-link", myId], queryFn: fetchInviteLink, enabled: Boolean(myId) });
+  const mine = useQuery({ queryKey: ["my-invitations", myId], queryFn: fetchMyInvitations, enabled: Boolean(myId) });
   // The members who joined with this member's invitation, newest first (src/api/invitations.ts).
   const joined = useQuery({
     queryKey: ["joined-with-my-invitation", myId],
@@ -75,44 +74,37 @@ export default function Invitations() {
     enabled: Boolean(myId),
   });
 
-  const [suffix, setSuffix] = useState("");
-  const [copied, setCopied] = useState(false);
-  // Most members never change the address. The editor stays folded so the
-  // screen is the card, the button and the count — nothing to read first.
-  const [editing, setEditing] = useState(false);
   // Every hook lives above the loading return below. One declared after it
   // ran on some renders and not others, and React threw the moment the
-  // link arrived — which is what "Invitations crashes" was.
-  const [codeCopied, setCodeCopied] = useState(false);
+  // invitations arrived — which is what "Invitations crashes" was.
+  // The invitation whose link was copied last, said as "Copied" for two seconds.
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   // An invitation went out through the share sheet: the offer to hear when they join may follow it.
   const [sent, setSent] = useState(false);
+  // One sheet per tap: a second tap while the first is on its way does nothing.
+  const [making, setMaking] = useState(false);
 
-  // The field starts as whatever the link currently is, so editing it reads
-  // as changing something rather than filling something in.
-  useEffect(() => {
-    if (link.data?.slug) setSuffix(link.data.slug);
-  }, [link.data?.slug]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["my-invitations", myId] });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["invite-link", myId] });
-  // The words our own SQL raised (a suffix taken, or reserved) are shown; never the database's own.
-  const fail = (err: unknown) =>
-    showAlert("That didn’t work", errorMessage(err, "Nothing changed. Try again in a moment."));
-
-  const rename = useMutation({
-    mutationFn: setInviteSlug,
-    onSuccess: () => {
-      refresh();
-      setEditing(false);
-    },
-    onError: fail,
+  const cancel = useMutation({
+    mutationFn: cancelInvitation,
+    onSuccess: refresh,
+    onError: (err) => showAlert("Couldn’t cancel it", errorMessage(err, "The invitation is unchanged. Try again in a moment.")),
   });
-  const rotate = useMutation({ mutationFn: rotateInviteLink, onSuccess: refresh, onError: fail });
+  const close = useMutation({
+    mutationFn: closeSharedLink,
+    onSuccess: refresh,
+    onError: (err) => showAlert("Couldn’t close it", errorMessage(err, "Your old link is unchanged. Try again in a moment.")),
+  });
 
-  if (link.isLoading || !link.data) {
+  if (mine.isLoading || !mine.data) {
+    const notReady = mine.error instanceof Error && mine.error.message === INVITATIONS_NOT_READY;
     return (
       <Screen>
-        {link.isError ? (
-          <LoadFailed what="your invitation" onRetry={() => link.refetch()} />
+        {notReady ? (
+          <Text style={styles.notReady}>{INVITATIONS_NOT_READY}</Text>
+        ) : mine.isError ? (
+          <LoadFailed what="your invitations" onRetry={() => mine.refetch()} />
         ) : (
           <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.inkFaint} />
         )}
@@ -120,104 +112,117 @@ export default function Invitations() {
     );
   }
 
-  const { slug, allowance, used } = link.data;
-  const left = Math.max(0, allowance - used);
-  const url = inviteUrl(slug);
-  const problem = describeSlugProblem(suffix);
-  const unchanged = suffix.trim().toLowerCase() === slug;
+  const { unused, left, shared } = mine.data;
+  const canMake = left > 0;
 
-  const copy = async () => {
-    await Clipboard.setStringAsync(url);
+  // Made on the server, then handed to the share sheet: the link alone, as
+  // the owner asked (inviteShareContent). The page it opens shows the code
+  // too, which is what the recipient types after installing the app.
+  const sendOne = async () => {
+    if (making || !canMake) return;
+    setMaking(true);
+    try {
+      let made: { id: string; code: string };
+      try {
+        made = await makeInvitation();
+      } catch (err) {
+        showAlert("Couldn’t make an invitation", errorMessage(err, "No invitation was made. Try again in a moment."));
+        return;
+      }
+      try {
+        const r = await Share.share(inviteShareContent(inviteUrl(made.code), Platform.OS));
+        if (r && r.action === Share.sharedAction) setSent(true);
+        // Put away without sending: the invitation goes with it. A failure here leaves it under Not used yet.
+        else if (r && r.action === Share.dismissedAction) await cancelInvitation(made.id).catch(() => undefined);
+      } catch {
+        showAlert("Couldn’t open sharing", "Your invitation is made. Copy it under Not used yet and send it yourself.");
+      }
+    } finally {
+      setMaking(false);
+      refresh();
+    }
+  };
+
+  const copy = async (invitation: UnusedInvitation) => {
+    await Clipboard.setStringAsync(inviteUrl(invitation.code));
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  // The code is the link's ending. It is what somebody types after
-  // installing the app, when the link they tapped is long gone.
-  const copyCode = async () => {
-    await Clipboard.setStringAsync(slug);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setCodeCopied(true);
-    setTimeout(() => setCodeCopied(false), 2000);
+    setCopiedId(invitation.id);
+    setTimeout(() => setCopiedId((current) => (current === invitation.id ? null : current)), 2000);
   };
 
-  // The share sheet sends the link alone, as the owner asked: no words.
-  // The page it opens shows the code too, which is what the recipient
-  // types after installing the app (inviteShareContent).
-  const send = () =>
-    Share.share(inviteShareContent(url, Platform.OS)).catch(() =>
-      // A share sheet that could not open used to end in silence.
-      showAlert("Couldn’t open sharing", "Copy the link or the code and send it yourself."),
-    );
-  // Only a share that went somewhere counts as sent: a sheet put away unused, or one that never opened, does not.
-  const sendThenOffer = async () => {
-    const r = await send();
-    if (r && r.action === Share.sharedAction) setSent(true);
-  };
+  const confirmCancel = (invitation: UnusedInvitation) =>
+    showAlert("Cancel this invitation?", "Its link stops working, and you can make another.", [
+      { text: "Keep it", style: "cancel" },
+      { text: "Cancel invitation", style: "destructive", onPress: () => cancel.mutate(invitation.id) },
+    ]);
 
-  const confirmRotate = () =>
-    showAlert(
-      "Replace this link?",
-      "The address you have already given out will stop working. Anyone who has " +
-        "already joined stays yours.",
-      [
-        { text: "Keep it", style: "cancel" },
-        { text: "Replace", style: "destructive", onPress: () => rotate.mutate() },
-      ],
-    );
+  const confirmClose = () =>
+    showAlert("Close your old link?", "No one else can join through it. Everyone who already joined stays yours.", [
+      { text: "Keep it", style: "cancel" },
+      { text: "Close it", style: "destructive", onPress: () => close.mutate() },
+    ]);
 
   return (
     <Screen padded={false}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={styles.scroll}>
         {/* What the other person receives, shown to the person sending it. */}
         <View style={styles.card}>
           <Wordmark style={styles.cardBrand} tagline="Members only" />
           <MarkStage height={140} fill={1.15} style={styles.cardMark} />
           <Text style={styles.cardEyebrow}>By invitation</Text>
-          <Text style={styles.cardLink} numberOfLines={2}>
-            {inviteUrlLabel(slug)}
-          </Text>
+          <Text style={styles.cardFor}>For one person you know.</Text>
         </View>
         {/* After an invitation has gone out, the offer to hear when they join (it draws nothing unless one is due). */}
         {sent && myId ? <NoticeOffer userId={myId} moment="invitation" /> : null}
 
         <View style={styles.actions}>
-          <Pressable style={({ pressed }) => [styles.word, pressed && styles.pressed]} onPress={sendThenOffer} accessibilityRole="button">
-            <Text style={styles.wordText}>Send invitation</Text>
-            <View style={[styles.wordRule, { width: ruleWidth("Send invitation") }]} />
-          </Pressable>
           <Pressable
-            style={({ pressed }) => [styles.word, pressed && styles.pressed]}
-            onPress={copy}
+            style={({ pressed }) => [styles.word, !canMake && styles.wordOff, pressed && styles.pressed]}
+            onPress={sendOne}
+            disabled={!canMake || making}
             accessibilityRole="button"
-            accessibilityLabel="Copy link"
+            accessibilityState={{ disabled: !canMake || making }}
           >
-            <Text style={styles.wordText}>{copied ? "Copied" : "Copy"}</Text>
-            <View style={[styles.wordRule, { width: ruleWidth(copied ? "Copied" : "Copy") }]} />
+            <Text style={styles.wordText}>Send an invitation</Text>
+            <View style={[styles.wordRule, { width: ruleWidth("Send an invitation") }]} />
           </Pressable>
         </View>
 
-        {/* The code on its own, for the person who has to type it. */}
-        <Pressable style={styles.codeRow} onPress={copyCode} accessibilityLabel="Copy invitation code">
-          <View style={styles.grow}>
-            <Text style={styles.codeLabel}>Invitation code</Text>
-            <Text style={styles.code}>{slug}</Text>
-          </View>
-          <Text style={styles.codeCopy}>{codeCopied ? "Copied" : "Copy code"}</Text>
-        </Pressable>
-
-        {/* The count, said the way it actually behaves. */}
-        <View style={styles.allowanceRow}>
-          <Text style={styles.allowance}>{left}</Text>
-          <Text style={styles.allowanceOf}>
-            {left === 1 ? "invitation" : "invitations"} left · {used} of {allowance} taken up
-          </Text>
-        </View>
-        <Text style={styles.allowanceNote}>
-          {left > 0
-            ? "One is spent when someone joins through your link, not when you send it. Each one is for someone you know."
-            : "Every invitation you were given has been taken up. Your link still opens VINTAGE, but no one else can join through it."}
+        {/* What an invitation is, said the way it behaves. No number: only, when none is left, that none is. */}
+        <Text style={styles.note}>
+          {canMake
+            ? "Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days."
+            : "You have used every invitation you were given. The admins can give you more."}
         </Text>
+
+        {/* The invitations made and not used yet, newest first: each can be copied again, or cancelled. */}
+        {unused.length > 0 ? (
+          <View style={styles.unused}>
+            <Text style={styles.sectionLabel}>Not used yet</Text>
+            {unused.map((invitation) => (
+              <View key={invitation.id} style={styles.unusedRow}>
+                <View style={styles.grow}>
+                  <Text style={styles.code}>{invitation.code}</Text>
+                  <Text style={styles.dates}>
+                    Made {invitationDay(invitation.created_at)} · lapses {invitationDay(invitation.expires_at)}
+                  </Text>
+                </View>
+                <Pressable onPress={() => copy(invitation)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Copy invitation">
+                  <Text style={styles.rowAction}>{copiedId === invitation.id ? "Copied" : "Copy"}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => confirmCancel(invitation)}
+                  hitSlop={8}
+                  disabled={cancel.isPending}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel invitation"
+                >
+                  <Text style={[styles.rowAction, styles.rowCancel]}>Cancel</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* Who came in through it, newest first: their pages are a tap away. Nothing at all until someone has. */}
         {joined.data && joined.data.length > 0 ? (
@@ -236,67 +241,21 @@ export default function Invitations() {
           </View>
         ) : null}
 
-        {!inviteLinkIsWeb() ? (
-          <Text style={styles.note}>
-            This link opens VINTAGE for anyone who already has it. Once the invitation
-            page is live it will work for people who don't.
-          </Text>
-        ) : null}
-
-        <View style={styles.rule} />
-
-        {editing ? (
-          <>
-            <Text style={styles.sectionLabel}>The address</Text>
-            <TextInput
-              inputAccessoryViewID={KEYBOARD_DONE}
-              value={suffix}
-              onChangeText={(t) => setSuffix(t.replace(/[^A-Za-z0-9-]/g, "").toLowerCase().slice(0, SLUG_MAX))}
-              style={styles.input}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              placeholder="your-name-here"
-              placeholderTextColor={colors.inkFaint}
-            />
-            <Text style={[styles.hint, problem && styles.hintBad]}>
-              {problem ??
-                `${SLUG_MIN} to ${SLUG_MAX} letters, numbers or hyphens. Changing it replaces the address you have given out; everyone who already joined stays yours.`}
+        {/* The link shared before 1.3, while it still lets people in: said once, and closed with a tap. */}
+        {shared ? (
+          <View style={styles.oldLink}>
+            <View style={styles.rule} />
+            <Text style={styles.sectionLabel}>Your old link</Text>
+            <Text style={styles.oldLinkText}>
+              {`${inviteUrlLabel(shared.slug)}, from before invitations were made one at a time, still lets people in ${
+                shared.until ? `until ${invitationDay(shared.until, { utc: true })}` : "for now"
+              }.`}
             </Text>
-            <View style={styles.editorActions}>
-              <Pressable
-                style={[styles.word, (Boolean(problem) || unchanged) && styles.wordOff]}
-                disabled={Boolean(problem) || unchanged || rename.isPending}
-                onPress={() => rename.mutate(suffix.trim().toLowerCase())}
-                accessibilityRole="button"
-              >
-                <Text style={styles.wordText}>Update address</Text>
-                <View style={[styles.wordRule, { width: ruleWidth("Update address") }]} />
-              </Pressable>
-              <Pressable
-                style={styles.cancel}
-                onPress={() => {
-                  setSuffix(slug);
-                  setEditing(false);
-                }}
-              >
-                <Text style={styles.cancelText}>Keep it</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <Pressable style={styles.fold} onPress={() => setEditing(true)}>
-            <View style={styles.foldText}>
-              <Text style={styles.foldTitle}>Change the address</Text>
-              <Text style={styles.foldBody}>{inviteUrlLabel(slug)}</Text>
-            </View>
-            <Feather name="chevron-right" size={16} color={colors.inkFaint} />
-          </Pressable>
-        )}
-
-        <Pressable style={styles.revoke} onPress={confirmRotate} disabled={rotate.isPending}>
-          <Text style={styles.revokeText}>Replace with a new link</Text>
-        </Pressable>
+            <Pressable style={styles.closeLink} onPress={confirmClose} disabled={close.isPending} accessibilityRole="button">
+              <Text style={styles.closeLinkText}>Close it</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -306,11 +265,12 @@ const styles = StyleSheet.create({
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
   // The card a member hands over, printed like the door: the name small in
-  // the corner, the V, the address beneath. It is a card, the thing that is
-  // sent, so it reads as one lying on the page: on a stock a shade brighter
-  // than the paper, with a fine edge and a soft shadow under it, the way a
-  // printed invitation casts one on a desk. (On the dark print the shadow
-  // is lost on black; the raised stock and its edge carry it there.)
+  // the corner, the V, and who it is for beneath. It is a card, the thing
+  // that is sent, so it reads as one lying on the page: on a stock a shade
+  // brighter than the paper, with a fine edge and a soft shadow under it,
+  // the way a printed invitation casts one on a desk. (On the dark print
+  // the shadow is lost on black; the raised stock and its edge carry it
+  // there.)
   card: {
     backgroundColor: colors.paperRaised,
     borderWidth: StyleSheet.hairlineWidth,
@@ -336,7 +296,7 @@ const styles = StyleSheet.create({
     color: colors.inkFaint,
     marginTop: spacing.lg,
   },
-  cardLink: {
+  cardFor: {
     fontFamily: type.mono,
     fontSize: 11,
     letterSpacing: 1.2,
@@ -360,39 +320,29 @@ const styles = StyleSheet.create({
   wordRule: { width: 26, height: 1, backgroundColor: colors.ink, marginTop: 7, opacity: 0.8 },
   pressed: { opacity: 0.75 },
 
+  note: { ...type.caption, marginTop: spacing.md, lineHeight: 19, textAlign: "center" },
+  notReady: { ...type.caption, color: colors.inkSoft, marginTop: spacing.xxl, textAlign: "center", lineHeight: 19 },
+
   grow: { flex: 1 },
-  codeRow: {
+  unused: { marginTop: spacing.xl },
+  unusedRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    marginTop: spacing.lg,
+    gap: spacing.lg,
     paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  codeLabel: {
-    fontFamily: type.mono,
-    fontSize: 10,
-    letterSpacing: 2.4,
-    textTransform: "uppercase",
-    color: colors.inkFaint,
-  },
-  code: { fontFamily: type.mono, fontSize: 18, letterSpacing: 1.5, color: colors.ink, marginTop: 4 },
-  codeCopy: {
+  code: { fontFamily: type.mono, fontSize: 15, letterSpacing: 1.5, color: colors.ink },
+  dates: { ...type.caption, fontSize: 12, color: colors.inkFaint, marginTop: 3 },
+  rowAction: {
     fontFamily: type.mono,
     fontSize: 11,
     letterSpacing: 2,
     textTransform: "uppercase",
     color: colors.accent,
   },
-  allowanceRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm, marginTop: spacing.xl },
-  allowance: { ...type.title, fontSize: 28 },
-  allowanceOf: { ...type.caption, color: colors.inkSoft },
-  allowanceNote: { ...type.caption, marginTop: spacing.xs, lineHeight: 19 },
-  note: { ...type.caption, color: colors.inkFaint, marginTop: spacing.md, lineHeight: 18 },
-
-  rule: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xl },
+  rowCancel: { color: colors.danger },
 
   // The members who joined with it: rows edge to edge, as every list of members is (UserRow keeps its own inset).
   joined: { marginTop: spacing.xl, marginHorizontal: -spacing.lg },
@@ -405,32 +355,10 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     color: colors.inkFaint,
   },
-  input: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 11,
-    fontFamily: type.mono,
-    fontSize: 14,
-    color: colors.ink,
-    backgroundColor: colors.paperRaised,
-  },
-  hint: { ...type.caption, fontSize: 12, color: colors.inkFaint, marginTop: spacing.sm, lineHeight: 17 },
-  hintBad: { color: colors.danger },
-  editorActions: { flexDirection: "row", alignItems: "center", gap: spacing.lg, marginTop: spacing.md },
-  cancel: { paddingVertical: 11 },
-  cancelText: { ...type.caption, color: colors.inkSoft },
-  fold: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  foldText: { flex: 1 },
-  foldTitle: { fontSize: 14, fontWeight: "600", color: colors.ink },
-  foldBody: { fontFamily: type.mono, fontSize: 11, color: colors.inkFaint, marginTop: 2 },
-  revoke: { marginTop: spacing.xl, alignItems: "center" },
-  revokeText: { ...type.caption, color: colors.danger },
+
+  rule: { height: 1, backgroundColor: colors.border, marginBottom: spacing.xl },
+  oldLink: { marginTop: spacing.xl },
+  oldLinkText: { ...type.caption, color: colors.inkSoft, marginTop: spacing.sm, lineHeight: 19 },
+  closeLink: { marginTop: spacing.lg, alignItems: "center" },
+  closeLinkText: { ...type.caption, color: colors.danger },
 });

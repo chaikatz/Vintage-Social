@@ -86,7 +86,8 @@ vi.mock("@/lib/supabase", () => {
           h.attested.push(`${h.session?.user.id} ${args.p_via}`);
           return { data: null, error: null };
         }
-        if (fn === "redeem_invite_link") {
+        // 1.3 takes up an invitation with redeem_invitation (0053); redeem_invite_link is its fallback.
+        if (fn === "redeem_invitation") {
           if (h.failRedeem > 0) {
             h.failRedeem--;
             return { data: null, error: { message: "Network request failed" } };
@@ -362,7 +363,7 @@ describe("the word that the member is 18 or over", () => {
     await joinWithInvite({ email: "bo@example.test", password: "hunter22", adult: true, fullName: "Bo", desiredUsername: "bo", code: "ada-l" });
     expect(h.attested).toEqual(["u1 invite"]);
     expect(h.calls.indexOf("rpc attest_adult")).toBeGreaterThan(h.calls.indexOf("signUp"));
-    expect(h.calls.indexOf("rpc attest_adult")).toBeLessThan(h.calls.indexOf("rpc redeem_invite_link"));
+    expect(h.calls.indexOf("rpc attest_adult")).toBeLessThan(h.calls.indexOf("rpc redeem_invitation"));
   });
 
   it("stops the flow when it does not arrive, and the next try says it again on the same account", async () => {

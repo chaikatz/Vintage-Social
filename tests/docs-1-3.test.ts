@@ -131,22 +131,27 @@ describe("the launch guide for 1.3", () => {
     expect(text.match(/Never run anything against/g)).toHaveLength(1);
   });
 
-  it("runs 1.3 in its order: the website, 0050 to 0052, then 19, 20, 21 and, on a later day, 22", () => {
+  it("runs 1.3 in its order: the website, 0050 to 0053, then 19, 20, 21 and, on later days, 23 and 22", () => {
     const text = flat(release());
     const order = [
       "**The website, with the 1.3 Privacy Policy and Terms.** Production only.",
       "**`0050_one_circle_at_a_time.sql`**",
       "**`0051_a_no_holds_and_admins_delete.sql`**",
       "**`0052_one_notice_of_new_photographs_an_hour.sql`**",
+      "**`0053_one_invitation_one_person.sql`**",
       "`supabase/production/19_reviewer_posts.sql`",
       "`supabase/production/20_invitation_allowance.sql`",
       "`supabase/production/21_release_1_3_verify.sql`",
+      "`supabase/production/23_shared_links_until.sql`",
       "`supabase/production/22_close_founding.sql`",
     ];
     const at = order.map((words) => text.indexOf(words));
     for (const [i, n] of at.entries()) expect(n, order[i]).toBeGreaterThanOrEqual(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(text).toContain("24 rows, every `ok` true");
+    expect(text).toContain("28 rows, every `ok` true");
+    // The shared links close on a day the owner chooses, never before 1.3 is on the App Store.
+    expect(text).toContain("**The day the shared links close:**");
+    expect(text).toContain("never before 1.3 is on the App Store");
     expect(text).toContain("**The day circle two opens:**");
     expect(text).toContain("Founding is unchanged: `select public.founding_member_limit();` as the owner reads 10000.");
     expect(text).toContain("never from the 1.3 branch, which would put the 1.3 text live too early");
@@ -163,7 +168,7 @@ describe("the launch guide for 1.3", () => {
   it("gives each way back, and the words live since item 1 that a way back makes untrue", () => {
     const text = flat(release());
     const back = text.slice(text.indexOf("**Rollbacks.**"));
-    for (const item of ["**0050:**", "**19:**", "**20:**", "**22:**"]) expect(back, item).toContain(item);
+    for (const item of ["**0050:**", "**0053:**", "**19:**", "**20:**", "**23:**", "**22:**"]) expect(back, item).toContain(item);
     const legal = back.slice(back.indexOf("**The text live since item 1.**"));
     expect(legal).toContain('take out the Privacy Policy\'s paragraphs that start "Circles." and "Your first week."');
     expect(PRIVACY_POLICY).toContain("\n\nCircles. ");
@@ -189,7 +194,9 @@ describe("the launch guide for 1.3", () => {
       ...HOUSE_RULES.map((rule, i) => `"${["I", "II", "III"][i]}. ${rule}`),
       '"By accepting you agree to the Terms of Use and Privacy Policy."',
       "Settings → House rules, just above Privacy Policy",
-      '"One is spent when someone joins through your link, not when you send it. Each one is for someone you know."',
+      '"Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days.", and shows no number',
+      '"That invitation has been used. Each one lets in one person: ask the member who sent it for another."',
+      '"Cancel this invitation?"',
       '"Not yet" and "VINTAGE opens one circle at a time, and yours isn’t open yet."',
       'still reads "Not this time"',
       '"Known to @<your username>"',

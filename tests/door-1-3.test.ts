@@ -81,7 +81,7 @@ describe("Invitations", () => {
 
   it("says each one is for someone you know, never as many people as you like", () => {
     expect(invites).toContain(
-      '"One is spent when someone joins through your link, not when you send it. Each one is for someone you know."',
+      '"Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days."',
     );
     expect(invites).not.toMatch(/as many people as you like|whoever they like/);
     expect(readFileSync(path.join(root, "app/invites.tsx"), "utf8")).not.toMatch(/whoever they like/);

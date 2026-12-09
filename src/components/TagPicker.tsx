@@ -4,12 +4,12 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
 import { colors, spacing, type } from "@/theme";
 import { fetchFollowPage, searchProfiles, type FollowCursor } from "@/api/profiles";
-import { fetchInviteLink } from "@/api/membership";
+import { cancelInvitation, makeInvitation } from "@/api/invitations";
 import { useNameFace } from "@/utils/nameFace";
 import { showAlert } from "@/utils/alert";
-import { errorMessage } from "@/utils/errorMessage";
+import { errorMessage, messageOf } from "@/utils/errorMessage";
 import { inviteUrl } from "@/utils/inviteLink";
-import { invitationsSpent, tagInviteContent } from "@/utils/inviteShare";
+import { tagInviteContent } from "@/utils/inviteShare";
 import { Avatar } from "./Avatar";
 import { memberLabel } from "./memberLabel";
 import { LoadFailed } from "./LoadFailed";
@@ -31,6 +31,8 @@ interface Props {
 
 /** How many people one photograph can name. */
 export const MAX_TAGS = 10;
+/** create_invitation's refusal when a member's invitations are all spoken for (migration 0053). */
+const NO_INVITATIONS_LEFT = "You have no invitations left.";
 /** The sheet lists who you follow until two letters are typed. */
 const TAG_SEARCH_FROM = 2;
 
@@ -75,21 +77,31 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
   }, [searching, results.data, following.data, myId]);
 
   const chosen = new Set(selected.map((p) => p.id));
-  // Somebody not in the club yet: the member's own invitation, with a line that says why it came
-  // (src/utils/inviteShare.ts). One sheet per tap: a second tap while the first is on its way does nothing.
+  // Somebody not in the club yet: an invitation made for them, for one person, with a line that says
+  // why it came (src/utils/inviteShare.ts). A sheet put away without sending cancels it, quietly. One
+  // sheet per tap: a second tap while the first is on its way does nothing.
   const inviting = useRef(false);
   const invite = async () => {
     if (inviting.current) return;
     inviting.current = true;
     try {
-      const link = await fetchInviteLink();
-      if (invitationsSpent(link)) {
-        showAlert("No invitations left", "Your invitations have all been taken up.");
+      let made: { id: string; code: string };
+      try {
+        made = await makeInvitation();
+      } catch (err) {
+        if (messageOf(err) === NO_INVITATIONS_LEFT) {
+          showAlert("No invitations left", "You have used every invitation you were given.");
+        } else {
+          showAlert("Couldn’t make an invitation", errorMessage(err, "No invitation was made. Try again in a moment."));
+        }
         return;
       }
-      await Share.share(tagInviteContent(inviteUrl(link.slug), Platform.OS));
-    } catch (err) {
-      showAlert("Couldn’t open sharing", errorMessage(err, "Copy your link from Invitations and send it yourself."));
+      try {
+        const r = await Share.share(tagInviteContent(inviteUrl(made.code), Platform.OS));
+        if (r && r.action === Share.dismissedAction) await cancelInvitation(made.id).catch(() => undefined);
+      } catch {
+        showAlert("Couldn’t open sharing", "Your invitation is made. Copy it from Invitations, under Not used yet, and send it yourself.");
+      }
     } finally {
       inviting.current = false;
     }

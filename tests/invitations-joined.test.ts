@@ -90,7 +90,10 @@ describe("fetchJoinedWithMyInvitation", () => {
   });
 
   it("is a plain read of a table: no database function", () => {
-    const source = code("src/api/invitations.ts");
+    const all = code("src/api/invitations.ts");
+    const start = all.indexOf("export async function fetchJoinedWithMyInvitation(");
+    const source = all.slice(start, all.indexOf("\n}\n", start) + 2);
+    expect(source.length).toBeGreaterThan(100);
     expect(source).not.toMatch(/\.rpc\(/);
     expect(source).toMatch(
       /supabase\s*\.from\("profiles"\)\s*\.select\("id, username, full_name, avatar_url, approved_at"\)\s*\.eq\("invited_by", myId\)\s*\.eq\("status", "approved"\)\s*\.order\("approved_at", \{ ascending: false \}\)\s*\.limit\(50\)/,
@@ -122,12 +125,12 @@ describe("Invitations", () => {
       /const joined = useQuery\(\{\s*queryKey: \["joined-with-my-invitation", myId\],\s*queryFn: \(\) => fetchJoinedWithMyInvitation\(myId\),\s*enabled: Boolean\(myId\),\s*\}\);/,
     );
     // Above the page's loading return, as every hook of the page is.
-    expect(invites.indexOf("const joined = useQuery(")).toBeLessThan(invites.indexOf("if (link.isLoading || !link.data)"));
-    expect(invites.indexOf("const [sent, setSent] = useState(false);")).toBeLessThan(invites.indexOf("if (link.isLoading || !link.data)"));
+    expect(invites.indexOf("const joined = useQuery(")).toBeLessThan(invites.indexOf("if (mine.isLoading || !mine.data)"));
+    expect(invites.indexOf("const [sent, setSent] = useState(false);")).toBeLessThan(invites.indexOf("if (mine.isLoading || !mine.data)"));
   });
 
   it("shows the section only when someone has joined: a face, a name and when, each opening their page", () => {
-    const section = invites.slice(invites.indexOf("{joined.data && joined.data.length > 0 ? ("), invites.indexOf("{!inviteLinkIsWeb() ? ("));
+    const section = invites.slice(invites.indexOf("{joined.data && joined.data.length > 0 ? ("), invites.indexOf("{shared ? ("));
     expect(section).toMatch(/^\{joined\.data && joined\.data\.length > 0 \? \(\s*<View style=\{styles\.joined\}>/);
     expect(section).toMatch(/<Text style=\{\[styles\.sectionLabel, styles\.joinedLabel\]\}>Joined with your invitation<\/Text>/);
     expect(section).toMatch(
@@ -136,9 +139,9 @@ describe("Invitations", () => {
     // Nothing at all otherwise: no heading over an empty list, no "nobody yet".
     expect(section).toMatch(/<\/View>\s*\) : null\}\s*$/);
     expect(invites.match(/Joined with your invitation/g)).toHaveLength(1);
-    // Under the card and its count, never in place of them.
+    // Under the card and what an invitation is, never in place of them.
     expect(invites.indexOf("<View style={styles.card}>")).toBeLessThan(invites.indexOf("{joined.data && joined.data.length > 0 ? ("));
-    expect(invites.indexOf("<View style={styles.allowanceRow}>")).toBeLessThan(invites.indexOf("{joined.data && joined.data.length > 0 ? ("));
+    expect(invites.indexOf("<Text style={styles.note}>")).toBeLessThan(invites.indexOf("{joined.data && joined.data.length > 0 ? ("));
   });
 
   it("keeps the card as it was drawn", () => {
@@ -150,21 +153,32 @@ describe("Invitations", () => {
 describe("the notice offer on Invitations", () => {
   const invites = code("app/invites.tsx");
 
-  it("keeps the send as it was: the link alone, and an alert if the sheet will not open", () => {
-    expect(invites).toMatch(
-      /const send = \(\) =>\n {4}Share\.share\(inviteShareContent\(url, Platform\.OS\)\)\.catch\(\(\) =>\s*showAlert\("Couldn’t open sharing", "Copy the link or the code and send it yourself\."\),\n {4}\);/,
+  it("makes an invitation for one person, then hands its link alone to the sheet, and says so if the sheet will not open", () => {
+    const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
+    expect(send).toMatch(/made = await makeInvitation\(\);/);
+    expect(send).toMatch(/const r = await Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\);/);
+    expect(send.indexOf("makeInvitation()")).toBeLessThan(send.indexOf("Share.share("));
+    expect(send).toMatch(
+      /\} catch \{\s*showAlert\("Couldn’t open sharing", "Your invitation is made\. Copy it under Not used yet and send it yourself\."\);\s*\}/,
+    );
+    expect(send).toMatch(
+      /\} catch \(err\) \{\s*showAlert\("Couldn’t make an invitation", errorMessage\(err, "No invitation was made\. Try again in a moment\."\)\);\s*return;\s*\}/,
     );
   });
 
-  it("is due only once the share sheet says the invitation went somewhere", () => {
-    const then = invites.slice(invites.indexOf("const sendThenOffer = async () =>"), invites.indexOf("const confirmRotate"));
-    expect(then).toMatch(/^const sendThenOffer = async \(\) => \{\s*const r = await send\(\);\s*if \(r && r\.action === Share\.sharedAction\) setSent\(true\);\s*\};\s*$/);
+  it("is due only once the share sheet says the invitation went somewhere; a sheet put away cancels it", () => {
+    const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
+    expect(send).toMatch(/if \(r && r\.action === Share\.sharedAction\) setSent\(true\);/);
+    expect(send).toMatch(
+      /else if \(r && r\.action === Share\.dismissedAction\) await cancelInvitation\(made\.id\)\.catch\(\(\) => undefined\);/,
+    );
     // The one place it is set, and only ever to true.
     expect(invites.match(/setSent\(/g)).toEqual(["setSent("]);
     expect(invites).not.toMatch(/setSent\(false\)/);
     // The button sends through it; nothing else sends.
-    expect(invites).toMatch(/onPress=\{sendThenOffer\} accessibilityRole="button">\s*<Text style=\{styles\.wordText\}>Send invitation<\/Text>/);
-    expect(invites).not.toMatch(/onPress=\{send\}/);
+    expect(invites).toMatch(/onPress=\{sendOne\}/);
+    expect(invites).toMatch(/<Text style=\{styles\.wordText\}>Send an invitation<\/Text>/);
+    expect(invites.match(/Share\.share\(/g)).toHaveLength(1);
   });
 
   it("is drawn directly under the card, for the member signed in, and never as an alert", () => {
@@ -173,9 +187,9 @@ describe("the notice offer on Invitations", () => {
     );
     expect(invites.match(/<NoticeOffer\b/g)).toHaveLength(1);
     expect(invites).toMatch(/^import \{ NoticeOffer \} from "@\/components\/NoticeOffer";$/m);
-    // The send's own alert is its only one: the offer asks nothing by alert.
-    const then = invites.slice(invites.indexOf("const sendThenOffer"), invites.indexOf("const confirmRotate"));
-    expect(then).not.toMatch(/showAlert|Alert\.alert|askForNotices|requestPermissionsAsync/);
+    // The send's alerts are about the invitation: the offer asks nothing by alert.
+    const send = invites.slice(invites.indexOf("const sendOne"), invites.indexOf("const copy = async"));
+    expect(send).not.toMatch(/Alert\.alert|askForNotices|requestPermissionsAsync/);
   });
 
   it("as the share sheet reports it: a share that went out is sharedAction, one put away is not", () => {

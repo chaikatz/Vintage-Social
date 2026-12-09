@@ -6,6 +6,7 @@ import { normalizeUsername } from "@/utils/validation";
 import type { ApplicationRow } from "@/types/db";
 import { asRedeemResult, describeRedeem, type RedeemResult } from "@/utils/invitationReasons";
 import { attestAdult } from "@/api/age";
+import { functionMissing, noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
 
 /**
  * Membership flows. New accounts are created in `applied` status by a
@@ -210,12 +211,25 @@ export { describeRedeem };
 export type { RedeemResult };
 
 /**
- * Take up an invitation with the account you are signed in to. Safe to
+ * Take up an invitation with the account you are signed in to: a
+ * one-person invitation's code, or an old shared link's ending. Safe to
  * call again: a member who already joined is told so and nothing is spent.
+ *
+ * Asks `redeem_invitation` (0053), which gives the true reason when it
+ * cannot (used, cancelled, lapsed, a shared link past its day). A server
+ * without 0053 answers that it has no such function: then the way builds
+ * 1.1 and 1.2 join, `redeem_invite_link`, which takes the same codes and
+ * links, and is not asked again for a while (./rpcMissing).
  */
-export async function redeemInviteLink(slug: string): Promise<RedeemResult> {
-  if (isDemoMode()) return demo.demoRedeemInviteLink(slug);
-  const { data, error } = await supabase.rpc("redeem_invite_link", { p_slug: slug });
+export async function redeemInviteLink(code: string): Promise<RedeemResult> {
+  if (isDemoMode()) return demo.demoRedeemInviteLink(code);
+  if (!rpcKnownMissing("redeem_invitation")) {
+    const { data, error } = await supabase.rpc("redeem_invitation", { p_code: code });
+    if (!error) return asRedeemResult(String(data));
+    if (!functionMissing(error)) throw error;
+    noteRpcMissing("redeem_invitation");
+  }
+  const { data, error } = await supabase.rpc("redeem_invite_link", { p_slug: code });
   if (error) throw error;
   return asRedeemResult(String(data));
 }
@@ -267,44 +281,6 @@ export async function fetchInviteOwner(slug: string): Promise<InviteOwner> {
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   return { inviter: row?.inviter ?? null, open: Boolean(row?.open) };
-}
-
-/** A member's own invitation link, made on first use. */
-export interface InviteLink {
-  slug: string;
-  allowance: number;
-  used: number;
-}
-
-export async function fetchInviteLink(): Promise<InviteLink> {
-  if (isDemoMode()) return demo.demoInviteLink();
-
-  const { data, error } = await supabase.rpc("ensure_invite_link", {});
-  if (error) throw error;
-  const row = Array.isArray(data) ? data[0] : data;
-  return {
-    slug: String(row?.slug ?? ""),
-    allowance: Number(row?.allowance ?? 0),
-    used: Number(row?.used ?? 0),
-  };
-}
-
-/** Give the link a suffix of the member's choosing. */
-export async function setInviteSlug(slug: string): Promise<string> {
-  if (isDemoMode()) return demo.demoSetInviteSlug(slug);
-
-  const { data, error } = await supabase.rpc("set_invite_slug", { p_slug: slug });
-  if (error) throw error;
-  return String(data);
-}
-
-/** Retire the current address and issue a new one. */
-export async function rotateInviteLink(): Promise<string> {
-  if (isDemoMode()) return demo.demoRotateInviteLink();
-
-  const { data, error } = await supabase.rpc("rotate_invite_link", {});
-  if (error) throw error;
-  return String(data);
 }
 
 export async function fetchMyApplication(userId: string): Promise<ApplicationRow | null> {
