@@ -32,7 +32,7 @@ on this path changed for 1.3. A tap opens one of two things.
   `ios.associatedDomains` (and `webcredentials:vintagesocial.app`, so iOS
   offers to fill in and save the password), and the site answers with the
   Apple association file at `/.well-known/apple-app-site-association`
-  (`api/aasa.ts`), naming the app and `/i/*`. The app's route
+  (`api/aasa.ts`), naming the app, `/i/*` and, from 1.3, `/new-password`. The app's route
   `app/i/[slug].tsx` takes the code to the invitation card, filled in.
   The association file answers 404 until `APPLE_TEAM_ID` is set on Vercel,
   on purpose, so Apple never caches a broken association; until then, and
@@ -82,11 +82,11 @@ What a code can come to, and what each build is told:
 | --- | --- | --- |
 | joined, already a member, own | the same | the same |
 | no such invitation | unknown: "That invitation isn’t one we know." | unknown |
-| the member's invitations are all taken up | closed | closed |
+| the member has no invitations left | closed: "… the member who sent it has no invitations left." | closed |
 | someone already joined with it | used: "Each one lets in one person" | closed ("no longer open") |
 | lapsed: nobody used it within 30 days | expired | closed |
-| its member cancelled it | cancelled | unknown ("… may have been replaced by the member who sent it") |
-| an old shared link past its closing day | ended | unknown |
+| cancelled, by its member or by the admins taking an allowance down | cancelled: "That invitation has been cancelled. Ask the member who sent it for another." | unknown ("… may have been replaced by the member who sent it") |
+| an old shared link past its closing day, or closed by its member (0054) | ended | unknown |
 
 1.1 and 1.2 show any answer they do not know as unknown, and their
 sentences are fixed in those builds, so `redeem_invite_link` maps the four
@@ -112,11 +112,17 @@ The allowance is the admins' setting, not the app's: the server gives each
 member `app_settings.default_invite_quota` invitations as they are let in
 (read by `default_invite_quota()`, set in Admin → Invitations per member,
 0016), and no number is written into the app. What a member holds against
-it is the members who joined on their invitations and their unused
-one-person invitations (`private.invitations_held`, 0053): one allowance,
-whichever way someone comes in. From release 1.3 production
-gives every member 50 (`APP_STORE_LAUNCH.md` step 4, "Release 1.3"). The
-number is private: only admins see it; the 1.3 app shows a member none.
+it is the members who joined on their invitations, their unused
+one-person invitations, and any unused code from the first builds
+(`private.invitations_held`, 0053 and 0054): one allowance, whichever way
+someone comes in. From release 1.3 production
+gives every member 50 (`APP_STORE_LAUNCH.md` step 4, "Release 1.3"), but
+the App Review account, which keeps its 5. The number is for admins: the
+1.3 app shows a member none (builds 1.1 and 1.2 still show theirs, and
+Give more tells the member how many more). Until the shared links close
+(below), a member's shared link from before 1.3 lets in as many as their
+allowance, now 50: an admin takes down any member whose link is posted
+where anyone can find it (house rule II) before production's step.
 An admin gives one member more from Admin → Members → Invites, or from
 Admin → Launch → Give more beside a member who has taken up every
 invitation they had (`admin_set_invite_quota`, 0016); the member's
@@ -143,19 +149,29 @@ the App Store. With no day set they stay open. After it:
 - one-person invitations are not touched.
 
 The App Review account's link (the review notes' `REVIEW-CODE`) is kept
-open for good: script 23 lists it in `app_settings('shared_links_kept')`,
-because App Review joins with it, and may join more than once.
+open for good, because App Review joins with it, and may join more than
+once: from 0054 by its username (`private.shared_link_kept`), and script
+23 lists it in `app_settings('shared_links_kept')` too. 1.3's Invitations
+shows that account no old link, and `close_shared_link` refuses it ("This
+link is kept open.").
 
 The 1.3 app never offers a shared link. While a member's still lets people
 in, Invitations shows it under **Your old link**, with the day it closes,
-and **Close it** (`close_shared_link`) closes it at once; everyone who
-joined on it stays theirs.
+and **Close it** (`close_shared_link`) closes it at once, for good, on
+every build; everyone who joined on it stays theirs. From 0054 the link
+is marked closed (`invite_links.closed_at`), never deleted: its member's
+1.1 or 1.2 build is shown the same link with no invitations left, not a
+new one, and cannot rename or replace it ("Your old link is closed."),
+and nobody else can take its name. With no invitations left to send, the
+card says the old link lets no one in, which is true: a shared link
+admits only while the member's allowance has room.
 
 ## The pieces
 
 | Where | What |
 | --- | --- |
 | `supabase/migrations/0053_one_invitation_one_person.sql` | one-person invitations: the table, making, listing, cancelling, joining (`redeem_invitation`), the shared links' closing day, one allowance |
+| `supabase/migrations/0054_a_closed_link_stays_closed.sql` | a closed link stays closed, the App Review account's kept, one person one invitation (the joiner's row held), the old codes in the one allowance |
 | `supabase/production/23_shared_links_until.sql` | the day the shared links close, and the App Review account's kept open (the owner's, run on its own day) |
 | `src/api/invitations.ts` | `fetchMyInvitations`, `makeInvitation`, `cancelInvitation`, `closeSharedLink`, and who joined |
 | `app/invites.tsx` | a member's invitations: Send an invitation, Not used yet (copy, cancel), who joined, the old link (1.3) |
@@ -168,7 +184,7 @@ joined on it stays theirs.
 | `supabase/migrations/0044_invitations_make_a_pair.sql` | `redeem_invite_link` with the pair's follows and the named note |
 | `api/invite.ts` | the web page a stranger lands on, with real link-preview tags, Copy invitation and Get started |
 | `public/invite-card.png` | the 1200×630 card that shows in iMessage — cream, the name in the corner, the V, "By invitation" |
-| `api/aasa.ts` | the Apple association file: `/i/*` and webcredentials, 404 until `APPLE_TEAM_ID` is set |
+| `api/aasa.ts` | the Apple association file: `/i/*`, `/new-password` (1.3) and webcredentials, 404 until `APPLE_TEAM_ID` is set |
 | `app/admin/launch.tsx` | the admins' Launch: members who have taken up every invitation, with Give more (1.3) |
 
 ## Why the page is server-rendered
@@ -193,9 +209,9 @@ it returns exactly two things: the inviter's display name, and whether the
 invitation is still open. No member number, no user id, no email, no post
 count. A live one-person invitation names its member (200). A shared link
 that is still open names its inviter, open or spent (200 either way; a spent
-one says every invitation they were given has since been taken up). A
+one says they have no invitations left now). A
 one-person invitation that is used, cancelled or lapsed, a shared link past
-its closing day, a code nobody has, and an invitation whose member is not
+its closing day or closed by its member, a code nobody has, and an invitation whose member is not
 approved all get the same 404, "This invitation is no longer open.", and no
 name: the page cannot be used to tell a used invitation from one that never
 was. A code is twelve characters of a thirty-two letter alphabet, about
@@ -218,7 +234,7 @@ A short suffix is guessable, and that is the cost of it reading as your own
 name: someone who guessed `/i/chai` could take one of your invitations. The
 quota is what bounds the damage — nobody can admit more people than they were
 given, and you can see who joined on your invitation and replace the link at
-any time. A member who would rather not be guessable can set a longer suffix;
+any time (but not one closed in 1.3: "Your old link is closed."). A member who would rather not be guessable can set a longer suffix;
 the token issued when a name is unavailable is twelve characters of a
 thirty-two letter alphabet, about sixty bits, and is not guessable at all.
 
@@ -255,7 +271,7 @@ thirty-two letter alphabet, about sixty bits, and is not guessable at all.
 5. **Universal links:** set `APPLE_TEAM_ID` on Vercel (and `APPLE_BUNDLE_ID`
    only if the bundle is not `com.vintage.social`), and redeploy, before 1.2
    reaches phones. The association file then answers 200, as
-   application/json, with `/i/*` and webcredentials; 1.2's `app.json`
+   application/json, with `/i/*`, `/new-password` (from 1.3) and webcredentials; 1.2's `app.json`
    already carries the matching `associatedDomains`. Until `APPLE_TEAM_ID`
    is set that route returns 404 on purpose, so Apple never caches a broken
    association.
@@ -267,7 +283,7 @@ curl -sI https://vintagesocial.app/invite-card.png | head -3          # 200, ima
 curl -s  https://vintagesocial.app/i/<your-slug> | grep -o 'og:image[^>]*'
 curl -s -o /dev/null -w '%{http_code}\n' https://vintagesocial.app/i/no-such-link   # 404
 curl -s -o /dev/null -w '%{http_code}\n' https://vintagesocial.app/i/<a-used-code>   # 404, as an unknown one
-curl -s https://vintagesocial.app/.well-known/apple-app-site-association   # 404 until APPLE_TEAM_ID; then /i/* and webcredentials
+curl -s https://vintagesocial.app/.well-known/apple-app-site-association   # 404 until APPLE_TEAM_ID; then /i/*, /new-password (1.3) and webcredentials
 ```
 
 Then make an invitation in 1.3, paste its link into iMessage and look at

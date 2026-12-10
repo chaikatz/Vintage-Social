@@ -149,7 +149,7 @@ export default function Invite() {
           : unknown
             ? "That invitation isn’t open."
             : closed
-              ? "Every invitation behind this link has been taken up."
+              ? "The member behind this link has no invitations left."
               : null),
       username: validateUsername(username),
       email: validateEmail(email),
@@ -225,7 +225,7 @@ export default function Invite() {
               <NamedWords
                 words={
                   closed
-                    ? (name) => `${name} invited you, but every invitation they were given has since been taken up.`
+                    ? (name) => `${name} invited you, but has no invitations left now.`
                     : (name) => `${name} invited you to VINTAGE. Fill this in and you are a member — no queue, no review.`
                 }
                 name={inviter}

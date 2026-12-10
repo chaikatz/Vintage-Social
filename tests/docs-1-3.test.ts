@@ -140,6 +140,7 @@ describe("the launch guide for 1.3", () => {
       "**`0051_a_no_holds_and_admins_delete.sql`**",
       "**`0052_one_notice_of_new_photographs_an_hour.sql`**",
       "**`0053_one_invitation_one_person.sql`**",
+      "**`0054_a_closed_link_stays_closed.sql`**",
       "`supabase/production/19_reviewer_posts.sql`",
       "`supabase/production/20_invitation_allowance.sql`",
       "`supabase/production/21_release_1_3_verify.sql`",
@@ -149,7 +150,7 @@ describe("the launch guide for 1.3", () => {
     const at = order.map((words) => text.indexOf(words));
     for (const [i, n] of at.entries()) expect(n, order[i]).toBeGreaterThanOrEqual(0);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(text).toContain("28 rows, every `ok` true");
+    expect(text).toContain("32 rows, every `ok` true");
     // The shared links close on a day the owner chooses, never before 1.3 is on the App Store.
     expect(text).toContain("**The day the shared links close:**");
     expect(text).toContain("never before 1.3 is on the App Store");
@@ -160,7 +161,13 @@ describe("the launch guide for 1.3", () => {
     expect(text).toContain("Keep the names of people who are not yet members on your own laptop, never on the server");
     // Fifty for every member (20), and no later step down to three.
     expect(text).toContain(
-      "Every member is given 50 invitations: new members from now on, and every approved member who is not a house account and has fewer is raised to 50. Read its second table: members an admin took down (house rule II) are left as they are; decide each in Admin → Members. Nobody is told; the 1.3 app shows members no number.",
+      "Every member is given 50 invitations: new members from now on, and every approved member who is not a house account and has fewer is raised to 50. Read its second table: members an admin took down (house rule II) are left as they are; decide each in Admin → Members. The App Review account keeps its 5. No note is filed, but members still on build 64 (1.1) or 1.2 see their new number on Invitations until they update; the 1.3 app shows none. Until item 12 closes them, a member's shared link from before 1.3 lets in as many as their allowance, now 50: take down any member whose link is posted where anyone can find it (house rule II) before running this.",
+    );
+    expect(text).not.toContain("Nobody is told; the 1.3 app shows members no number.");
+    // The store's description promises no number of invitations.
+    expect(flat(between(guide(), "**Description:**", "**Keywords"))).not.toContain("a few invitations");
+    expect(flat(between(guide(), "**Description:**", "**Keywords"))).toContain(
+      "Every member receives a permanent membership number, and invitations to give to people they know, one person each.",
     );
     expect(text).not.toMatch(/Invitations per member →|circle one is full|circle one joins/);
     expect(text).toContain("**20:** its header's undo: everyone raised goes back to what they had, and the default to 10.");
@@ -197,6 +204,8 @@ describe("the launch guide for 1.3", () => {
       "Settings → House rules, just above Privacy Policy",
       '"Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days.", and shows no number',
       '"That invitation has been used. Each one lets in one person: ask the member who sent it for another."',
+      // A used invitation's link on the card names nobody (invite_link_owner), so the card says it isn't open.
+      'Its link, opened signed out on a second phone or after signing out: the card says "That invitation isn’t open. Check it against what you were sent: each invitation lets in one person, and the member who sent it may have cancelled it." Entered from a waiting applicant\'s screen it says',
       '"Cancel this invitation?"',
       '"Not yet" and "VINTAGE opens one circle at a time, and yours isn’t open yet."',
       'still reads "Not this time"',
@@ -278,7 +287,13 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
     expect(many).toContain("The allowance is the admins' setting, not the app's");
     expect(many).toContain("`app_settings.default_invite_quota`");
     expect(many).toContain("From release 1.3 production gives every member 50");
-    expect(many).toContain("The number is private: only admins see it; the 1.3 app shows a member none.");
+    // Builds 1.1 and 1.2 show their member "N invitations left · X of N taken up": never "only admins see it".
+    expect(many).toContain(
+      "The number is for admins: the 1.3 app shows a member none (builds 1.1 and 1.2 still show theirs, and Give more tells the member how many more).",
+    );
+    expect(many).not.toContain("only admins see it");
+    // Until the shared links close, an old link lets in as many as the allowance.
+    expect(many).toContain("a member's shared link from before 1.3 lets in as many as their allowance, now 50");
     expect(many).not.toMatch(/circle one joins|then 3/);
     expect(many).toContain("(`admin_set_invite_quota`, 0016)");
     expect(invites).toContain("| `app/admin/launch.tsx` |");
@@ -294,9 +309,25 @@ describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
       'Not yet is the answer for anyone whose circle is not open: Waitlist, and their screen says "Not yet. VINTAGE opens one circle at a time, and yours isn’t open yet." Reject, which says "Not this time", is only for an impersonation or spam.',
     );
     expect(duty).toContain(
-      "Someone under 18 is not rejected but deleted: Delete account on their application (or Admin → Members), reason Under 18, confirmed twice. Their account is suspended at once and deleted, with everything of theirs, within a few minutes; the Privacy Policy and the Terms say an under-18 account is suspended and deleted.",
+      "Someone under 18 is not rejected but deleted: Delete account on their application, or for a member already let in, Admin → Members → Suspend, then Delete, reason Under 18, confirmed twice. Their account is suspended at once and deleted, with everything of theirs, within a few minutes; the Privacy Policy and the Terms say an under-18 account is suspended and deleted.",
     );
     expect(duty).not.toMatch(/only for someone under 18/);
     expect(duty).not.toContain("!");
+  });
+});
+
+describe("the email that resets a password, and an iPhone with 1.2", () => {
+  const SENTENCE = "If the link opens VINTAGE without asking for a new password, update VINTAGE from the App Store, or press and hold the link and choose Open in Safari.";
+
+  it("says, in the template, what to do when 1.2 opens at Home", () => {
+    const template = between(guide(), "**Authentication** → **Email Templates** → **Reset password**.", "```\n");
+    const body = between(guide(), "```html", "```\n");
+    expect(template).toContain("Subject `Choose a new password for VINTAGE`.");
+    expect(body).toContain(`<p>${SENTENCE}</p>`);
+    expect(body.indexOf(SENTENCE)).toBeGreaterThan(body.indexOf("Choose a new password</a></p>"));
+  });
+
+  it("and the production README's pointer says the same", () => {
+    expect(flat(read("supabase/production/README.md"))).toContain(`The template's second paragraph says: "${SENTENCE}"`);
   });
 });

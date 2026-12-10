@@ -21,8 +21,10 @@
 -- not touched by the day. Script 23 as committed, with no day, and before
 -- 0053, refuses and writes nothing. A suffix that is a code is taken;
 -- cancelling and closing; who may call what; and the way back
--- (supabase/tests/0053_rollback.sql, run as written, twice), then 0053
--- again. The file is applied once at the start, over itself (every
+-- (supabase/tests/0053_rollback.sql, after 0054's, run as written,
+-- twice), then 0053 again. 0054 restates seven of these functions: this
+-- file applies 0053 over it at the start, so it reads 0053 as 0053 made
+-- it (34 reads 0054). The file is applied once at the start, over itself (every
 -- migration ran before this file). Runs in one transaction and rolls back.
 
 begin;
@@ -501,7 +503,10 @@ create temp table d53_fn as
                                                'invite_slug_status', 'ensure_invite_link', 'invite_link_owner', 'admin_set_invite_quota'))
       or (n.nspname = 'private' and p.proname in ('new_invitation_code', 'invitation_by_code', 'invitations_held',
                                                 'shared_link_open', 'take_up_invitation'));
+-- 0054's way back first, as the guide says (reverse order): 0053's
+-- stops, changing nothing, while 0054 is there (34 checks it).
 \o /dev/null
+\ir 0054_rollback.sql
 \ir 0053_rollback.sql
 \ir 0053_rollback.sql
 \o

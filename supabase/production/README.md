@@ -114,7 +114,7 @@ which carries every migration's rollback too:
 house viewers (0045), who see every house account; its last block does
 that alone for the account as it already is.
 
-## Release 1.3 (migrations 0050-0053)
+## Release 1.3 (migrations 0050-0054)
 
 Release 1.3's scripts run in the order of step 4's "Release 1.3" in
 `APP_STORE_LAUNCH.md`, after every item of "Release 1.2", which carries
@@ -133,6 +133,14 @@ one person: made by a member, spent by the one person who joins with
 it, cancelled by its member while unused, lapsing after 30 days. Builds
 1.1 and 1.2 keep their functions and their answers (`redeem_invite_link`
 maps the new ones); its way back is `supabase/tests/0053_rollback.sql`.
+0054, at once after 0053, keeps a link a member closes closed on every
+build (marked, never deleted), keeps the App Review account's link open
+and out of 1.3's Invitations, holds the joiner's row so one account
+spends one invitation, counts the old codes in the one allowance, counts
+every photograph owed in the combined notice, and has Delete refuse a
+member not suspended first; its way back is
+`supabase/tests/0054_rollback.sql`, run before any other of 1.3's (0053's
+and 0051's files stop, changing nothing, if run out of order).
 1.3 also adds "Forgot your password?" on Sign in, which changes nothing
 in the database: its email needs the dashboard settings under Auth
 settings below, made before 1.3 goes to App Review (step 4's "Release
@@ -150,15 +158,21 @@ settings below, made before 1.3 goes to App Review (step 4's "Release
   new members from now on, and every approved member who is not a house
   account and has fewer is raised to 50. Read its second table: members
   an admin took down (house rule II) are left as they are; decide each in
-  Admin → Members. Nobody is told; the 1.3 app shows members no number.
-  Its header's undo puts everyone raised back to what they had, and the
-  default to 10.
-- `21_release_1_3_verify.sql`, after 0050, 0051, 0052, 0053, 19 and 20:
-  read-only, one table of 28 rows. Every `ok` must read true. Row 14 reads 50.
+  Admin → Members. The App Review account keeps its 5. No note is filed,
+  but members still on build 64 (1.1) or 1.2 see their new number on
+  Invitations until they update; the 1.3 app shows none. Until 23 closes
+  them, a member's shared link from before 1.3 lets in as many as their
+  allowance, now 50: take down any member whose link is posted where
+  anyone can find it first. Its header's undo puts everyone raised back
+  to what they had, cancels the unused invitations beyond that, and puts
+  the default back to 10; members let in since keep 50.
+- `21_release_1_3_verify.sql`, after 0050, 0051, 0052, 0053, 0054, 19 and 20:
+  read-only, one table of 32 rows. Every `ok` must read true. Row 14 reads 50.
   Row 20 counts the deletions an admin asked for over an hour ago that
   push version 6 has not finished; more than 0 means the push function
   is not answering, and those accounts wait suspended. Row 28 reads ok
   with no closing day for the shared links, and once 23 has written one.
+  Rows 29 to 32 read 0054.
 - `23_shared_links_until.sql` is not run with the others either: on a day
   the owner chooses, once most members have 1.3 and never before 1.3 is
   on the App Store, with the day written in place of PASTE_DATE_HERE. At
@@ -257,7 +271,11 @@ Redirect URLs `https://vintagesocial.app/new-password` and
 "Forgot your password?", which sends an email; Supabase's built-in email
 reaches only the team's own addresses, so a custom SMTP provider (with the
 domain's SPF, DKIM and DMARC records) and the Reset password template are
-set before 1.3 goes to App Review.
+set before 1.3 goes to App Review. The template's second paragraph says:
+"If the link opens VINTAGE without asking for a new password, update
+VINTAGE from the App Store, or press and hold the link and choose Open in
+Safari." An iPhone with 1.2 is sent `/new-password` by the association
+file too, and 1.2 has no such page: it opens at Home.
 
 ---
 

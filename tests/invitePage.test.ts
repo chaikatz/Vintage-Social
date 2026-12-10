@@ -199,7 +199,8 @@ describe("the invitation page", () => {
   it("says an invitation is spent and offers the application instead, never the invitation", async () => {
     const { status, body } = await get("spent-invite");
     expect(status).toBe(200);
-    expect(body).toContain("has since been taken up");
+    expect(body).toContain("invited you, but has no invitations left now.");
+    expect(body).not.toContain("taken up");
     expect(body).toContain('<a class="cta" href="/apply">Apply for membership</a>');
     expect(body).toContain('<p class="note">Membership is by application or invitation.</p>');
     expect(body).not.toContain("vintage://invite/");

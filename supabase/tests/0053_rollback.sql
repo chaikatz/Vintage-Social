@@ -20,6 +20,11 @@
 -- undo deletes it). 1.3's Invitations then says invitations aren't ready
 -- on the server, and its joining falls back to redeem_invite_link.
 --
+-- Undo in the reverse of the order applied: 0054 first
+-- (supabase/tests/0054_rollback.sql), which restates seven of the
+-- functions here. While 0054 is there this file stops at its first
+-- statement, changing nothing: "Undo 0054 first".
+--
 -- Paste the whole file into the SQL editor and run it once: one run is
 -- one transaction, and a lock not granted within five seconds stops it
 -- and undoes all of it. Safe to run again. No begin or commit of its own
@@ -28,6 +33,15 @@
 -- so, then applies 0053 again).
 
 set local lock_timeout = '5s';
+
+do $order$
+begin
+  if to_regprocedure('private.shared_link_kept(uuid)') is not null
+     or to_regclass('private.post_notices_owed') is not null then
+    raise exception 'Undo 0054 first: supabase/tests/0054_rollback.sql.';
+  end if;
+end
+$order$;
 
 drop function if exists public.create_invitation();
 drop function if exists public.my_invitations();

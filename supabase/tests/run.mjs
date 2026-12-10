@@ -464,15 +464,15 @@ try {
     }
   }
 
-  // Release 1.3 (0050, 0051, 0052, 0053): their own tests, and 19's over
+  // Release 1.3 (0050, 0051, 0052, 0053, 0054): their own tests, and 19's over
   // the house seed; then script 20, as production runs it before 21
   // (APP_STORE_LAUNCH.md step 4, "Release 1.3"), since 21's row 14 reads
   // the allowance 20 sets (29 ran 20 only inside its own transaction,
-  // which it rolled back); then script 21, which must run clean in 28
+  // which it rolled back); then script 21, which must run clean in 32
   // rows, every one ok; then 21 read as it will be with the review
   // account, in one transaction that is rolled back: a stand-in review
   // account, approved, as the 15 gate makes one, before 19 (row 15 must
-  // read f, every other row t) and after it (all 28 t). 33 runs script 23
+  // read f, every other row t) and after it (all 32 t). 33 runs script 23
   // itself, from a copy with yesterday's date (UTC) in place of
   // PASTE_DATE_HERE, as 16's key is written above; it is handed the copy's
   // path as :links23.
@@ -488,7 +488,7 @@ try {
   }
   if (res.status === 0 && process.exitCode !== 1) {
     console.log("");
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql"]) {
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql", "34_closed_stays_closed_0054.sql"]) {
       if (process.exitCode === 1) break;
       if (!existsSync(join(here, file))) continue;
       process.stdout.write(`· supabase/tests/${file} … `);
@@ -522,7 +522,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 28 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 32 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");
@@ -556,7 +556,7 @@ try {
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
       const beforeOk = before.every((l) => (l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t")));
       const afterOk = withPosts.every((l) => l.endsWith("|t"));
-      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 28 || withPosts.length !== 28 || !beforeOk || !afterOk || errors.length > 0) {
+      if (r.status !== 0 || out.indexOf("with-posts") < 0 || before.length !== 32 || withPosts.length !== 32 || !beforeOk || !afterOk || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(out);
         process.stderr.write(r.stderr ?? "");
@@ -728,7 +728,7 @@ try {
       const rows = (r.stdout ?? "").split("\n").filter((l) => /^\d+\|/.test(l));
       const failing = rows.filter((l) => !l.endsWith("|t"));
       const errors = (r.stderr ?? "").split("\n").filter((l) => /ERROR:/.test(l));
-      if (r.status !== 0 || rows.length !== 28 || failing.length > 0 || errors.length > 0) {
+      if (r.status !== 0 || rows.length !== 32 || failing.length > 0 || errors.length > 0) {
         console.log("FAILED");
         process.stdout.write(r.stdout ?? "");
         process.stderr.write(r.stderr ?? "");

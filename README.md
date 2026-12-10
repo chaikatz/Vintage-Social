@@ -426,11 +426,12 @@ New users never land in the app directly:
    (1.3; `redeem_invite_link` for 1.1 and 1.2, which maps the new answers
    to the five those builds know). What a member holds against their
    allowance is the members who joined on their invitations and their
-   unused ones. The shared link each member had before 1.3
-   (`/i/<ending>`, 3–64 characters) keeps letting people in, within those
-   invitations, until a day the owner sets
-   (`supabase/production/23_shared_links_until.sql`; the App Review
-   account's stays open). From 0044 the inviter and the new member follow
+   unused ones (and, from 0054, any unused code of the first builds). The
+   shared link each member had before 1.3 (`/i/<ending>`, 3–64
+   characters) keeps letting people in, within those invitations, until a
+   day the owner sets (`supabase/production/23_shared_links_until.sql`;
+   the App Review account's stays open), or until its member closes it in
+   1.3's Invitations, which from 0054 closes it on every build. From 0044 the inviter and the new member follow
    each other; if the inviter's account is private, the new member's
    follow is a request the inviter answers. Across a block no follow is
    filed, and the inviter's note names nobody ("Someone joined VINTAGE on
@@ -968,7 +969,9 @@ house account's: Admin → Members → Delete, shown only for an account that
 is not approved (a member is suspended first), or Delete account on an
 application that is not approved. It is asked twice, with why: Under 18,
 Impersonation or spam, or Something else (`src/utils/deleteAccountAsk.ts`).
-`admin_delete_account` (0051) suspends the account at once and records the
+From 0054 the server holds to it too: `admin_delete_account` answers an
+approved account "A member is suspended first, in Members.", whichever
+screen asked. `admin_delete_account` (0051) suspends the account at once and records the
 deletion in `account_deletions`: when, why, which admin, the status it had
 and its membership number, never its name, email or anything it posted.
 Version 6 of the `push` function, through its `purge` door, then removes
@@ -1112,7 +1115,7 @@ these need accounts or values that are intentionally not in this repo:
 - **Migration `0052_one_notice_of_new_photographs_an_hour.sql`** (release 1.3; not applied
   anywhere yet, APP_STORE_LAUNCH.md step 4, "Release 1.3"). `private.post_notices` keeps, for each
   member told of a photograph, when they were last told, up to when, and since when one is owed;
-  nothing else, and it goes with the account. `post_notice_claim` (who of a photograph's followers
+  nothing else, and it goes with the account (0054 adds which photographs are owed, until told). `post_notice_claim` (who of a photograph's followers
   to tell now) and `post_notice_digest` (the combined notices now due) are the service role's
   alone; the push function calls them. The job `vintage-post-digest` asks the push function every
   ten minutes, only when someone is due. Activity is unchanged: a new photograph files no Activity
@@ -1129,6 +1132,20 @@ these need accounts or values that are intentionally not in this repo:
   `supabase/production/23_shared_links_until.sql`; the accounts in `shared_links_kept` (App Review)
   never close. Proven by `supabase/tests/33_one_person_0053.sql`; its way back is
   `supabase/tests/0053_rollback.sql`.
+- **Migration `0054_a_closed_link_stays_closed.sql`** (release 1.3; not applied anywhere yet,
+  APP_STORE_LAUNCH.md step 4, "Release 1.3", item 7). `close_shared_link` marks the link
+  (`invite_links.closed_at`) and never deletes it, so a closed link stays closed on every build:
+  1.1 and 1.2 are shown the same link with none left, `set_invite_slug` and `rotate_invite_link`
+  refuse it, and nobody else can take its name. The App Review account's link is kept open by its
+  username too (`private.shared_link_kept`), never shown to close and never closed. The three ways
+  in hold the joiner's row while they read its status, so one account spends one invitation however
+  many it tries at once. `private.invitations_held` counts the unused codes of the first builds as
+  well. `private.post_notices_owed` keeps which photographs each member is owed a notice of, until
+  that notice is sent (RLS on, nothing for members), so the combined notice counts every one, in
+  whatever order the push function was asked. `admin_delete_account` refuses an approved account.
+  Proven by `supabase/tests/34_closed_stays_closed_0054.sql` (two sessions at one moment among
+  them); its way back is `supabase/tests/0054_rollback.sql`, run before 0053's and 0051's, whose
+  files stop, changing nothing, if run out of order.
 - **iOS delivery needs an APNs key in EAS**: run `npx eas-cli credentials --platform ios` on the Mac,
   choose the production build profile → *Push Notifications* → set up a key. Without it tokens are
   filed but Apple delivers nothing. `expo-notifications` is native, so this is a full EAS build.

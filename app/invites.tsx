@@ -86,9 +86,16 @@ export default function Invitations() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["my-invitations", myId] });
 
+  // False when there was nothing to cancel: someone joined with it a moment
+  // before, or it was cancelled already. Said so, and both lists read again,
+  // so whoever joined shows under "Joined with your invitation".
   const cancel = useMutation({
     mutationFn: cancelInvitation,
-    onSuccess: refresh,
+    onSuccess: (done) => {
+      refresh();
+      queryClient.invalidateQueries({ queryKey: ["joined-with-my-invitation", myId] });
+      if (!done) showAlert("Already used", "Someone joined with that invitation, or it was cancelled already.");
+    },
     onError: (err) => showAlert("Couldn’t cancel it", errorMessage(err, "The invitation is unchanged. Try again in a moment.")),
   });
   const close = useMutation({
@@ -188,11 +195,13 @@ export default function Invitations() {
           </Pressable>
         </View>
 
-        {/* What an invitation is, said the way it behaves. No number: only, when none is left, that none is. */}
+        {/* What an invitation is, said the way it behaves. No number: only, when none is left, that none is, and why. */}
         <Text style={styles.note}>
           {canMake
             ? "Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days."
-            : "You have used every invitation you were given. The admins can give you more."}
+            : unused.length > 0
+              ? "Every invitation you were given is used or waiting under Not used yet. Cancel one to make another, or the admins can give you more."
+              : "You have no invitations to send. The admins can give you more."}
         </Text>
 
         {/* The invitations made and not used yet, newest first: each can be copied again, or cancelled. */}
@@ -247,9 +256,11 @@ export default function Invitations() {
             <View style={styles.rule} />
             <Text style={styles.sectionLabel}>Your old link</Text>
             <Text style={styles.oldLinkText}>
-              {`${inviteUrlLabel(shared.slug)}, from before invitations were made one at a time, still lets people in ${
-                shared.until ? `until ${invitationDay(shared.until, { utc: true })}` : "for now"
-              }.`}
+              {canMake
+                ? `${inviteUrlLabel(shared.slug)}, from before invitations were made one at a time, still lets people in ${
+                    shared.until ? `until ${invitationDay(shared.until, { utc: true })}` : "for now"
+                  }.`
+                : `${inviteUrlLabel(shared.slug)}, from before invitations were made one at a time, lets no one in while you have no invitations to send.`}
             </Text>
             <Pressable style={styles.closeLink} onPress={confirmClose} disabled={close.isPending} accessibilityRole="button">
               <Text style={styles.closeLinkText}>Close it</Text>

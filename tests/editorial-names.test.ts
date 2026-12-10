@@ -1011,7 +1011,7 @@ describe("a username written into a sentence", () => {
     );
     // Who sent an invitation, on its page.
     expect(code("app/(gate)/invite.tsx")).toMatch(
-      /<Text style=\{styles\.blurb\}>\s*\{inviter \? \(\s*<NamedWords\s+words=\{\s*closed\s*\? \(name\) => `\$\{name\} invited you, but every invitation they were given has since been taken up\.`\s*: \(name\) => `\$\{name\} invited you to VINTAGE\. Fill this in and you are a member — no queue, no review\.`\s*\}\s*name=\{inviter\}\s*size=\{15\}\s*\/>\s*\) : unknown \? \(/,
+      /<Text style=\{styles\.blurb\}>\s*\{inviter \? \(\s*<NamedWords\s+words=\{\s*closed\s*\? \(name\) => `\$\{name\} invited you, but has no invitations left now\.`\s*: \(name\) => `\$\{name\} invited you to VINTAGE\. Fill this in and you are a member — no queue, no review\.`\s*\}\s*name=\{inviter\}\s*size=\{15\}\s*\/>\s*\) : unknown \? \(/,
     );
   });
 
@@ -1087,7 +1087,7 @@ describe("a username written into a sentence", () => {
     }
     expect(writers).toEqual({
       "app/(gate)/invite.tsx": [
-        "`${name} invited you, but every invitation they were given has since been taken up.`",
+        "`${name} invited you, but has no invitations left now.`",
         "`${name} invited you to VINTAGE. Fill this in and you are a member — no queue, no review.`",
       ],
       "app/admin/applications.tsx": ["`says they know ${name}`"],

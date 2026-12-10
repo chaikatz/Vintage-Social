@@ -815,7 +815,7 @@ export function demoSubmitApplication(input: {
  * the members let in, and the invitations not used yet.
  */
 const inviteLinks = new Map<string, string>();
-/** Members who closed their old link (close_shared_link). */
+/** Members who closed their old link (close_shared_link): the link keeps its name, and lets no one in (0054). */
 const closedLinks = new Set<string>();
 
 function defaultSlug(username: string): string {
@@ -837,7 +837,8 @@ function slugFor(userId: string): string | null {
  * Whose link is this? Explicit ones first, then the default a member would
  * be given on first use — so every seeded member's link resolves without
  * the store having to walk the whole cast at startup, which is how the
- * database behaves too. A closed link is nobody's.
+ * database behaves too. A closed link is still its member's (it keeps its
+ * name), and lets no one in.
  */
 function ownerOfSlug(slug: string): string | null {
   const wanted = slug.trim().toLowerCase();
@@ -950,11 +951,11 @@ export function demoCancelInvitation(id: string): boolean {
   return true;
 }
 
-/** The demo mirror of close_shared_link. */
+/** The demo mirror of close_shared_link (0054): the link is marked closed, never deleted, so its name is never made again. */
 export function demoCloseSharedLink(): void {
   const me = requireInviter();
+  if (!inviteLinks.has(me.id)) inviteLinks.set(me.id, defaultSlug(me.username));
   closedLinks.add(me.id);
-  inviteLinks.delete(me.id);
   emit();
 }
 
@@ -967,7 +968,7 @@ export function demoInviteOwner(code: string): { inviter: string | null; open: b
   }
   const owner = ownerOfSlug(code);
   const me = owner ? state.profiles.find((p) => p.id === owner) : undefined;
-  if (!owner || !me || me.status !== "approved") return { inviter: null, open: false };
+  if (!owner || !me || me.status !== "approved" || closedLinks.has(owner)) return { inviter: null, open: false };
   return {
     inviter: me.full_name || me.username,
     open: heldBy(owner) < me.invite_quota,
@@ -996,6 +997,7 @@ function invitationFor(code: string, joinerId: string | null): { owner: string; 
   if (owner === joinerId) return "own";
   const host = state.profiles.find((p) => p.id === owner);
   if (!host || host.status !== "approved") return "unknown";
+  if (closedLinks.has(owner)) return "ended";
   if (heldBy(owner) >= host.invite_quota) return "closed";
   return { owner };
 }

@@ -57,6 +57,16 @@ export function resetAppLink(tokenHash: string): string {
 }
 
 /**
+ * Whether the browser is on an iPhone (or an iPad, or an iPod touch), where
+ * VINTAGE may be installed: the only place "Have VINTAGE on this phone?"
+ * is true, and where vintage:// has anything to open. A reset email is
+ * often read on a computer.
+ */
+export function onAnIPhone(userAgent: string | undefined | null): boolean {
+  return /iPhone|iPad|iPod/.test(userAgent ?? "");
+}
+
+/**
  * Ask for the email. Supabase answers the same whether or not an account
  * uses the address, so the page says only that a link is on its way if one
  * does.

@@ -395,7 +395,8 @@ describe("the harness and the owner's check", () => {
     expect(runner).toContain('"29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql"');
     const test = read("supabase/tests/31_refused_and_deleted_0051.sql");
     expect(test.match(/\\ir \.\.\/migrations\/0051_a_no_holds_and_admins_delete\.sql/g)).toHaveLength(3);
-    expect(test.match(/\\ir 0051_rollback\.sql/g)).toHaveLength(2);
+    // Once while 0053 is there (it stops, changing nothing), then twice after 0054's and 0053's ways back.
+    expect(test.match(/\\ir 0051_rollback\.sql/g)).toHaveLength(3);
     expect(test.trim().endsWith("rollback;")).toBe(true);
     expect(test).toContain("checks passed");
     for (const words of [
@@ -456,11 +457,11 @@ describe("the documents", () => {
   it("the Privacy Policy says what an admin's deletion keeps, and the website's copy says the same", async () => {
     const { PRIVACY_POLICY } = await import("@/legal/documents");
     const words =
-      "If the admins delete an account (someone under 18, an impersonation or spam), it is suspended at once and then deleted with everything listed above. We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.";
+      "If the admins delete an account (for example someone under 18, an impersonation, spam, or a member removed for breaking the Terms), it is suspended at once and then deleted with everything listed above. We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.";
     const choices = between(PRIVACY_POLICY, "## Your choices", "## Children");
     expect(choices).toContain(words);
     expect(choices.indexOf(words)).toBeGreaterThan(choices.indexOf("Delete my account on that screen"));
-    expect(read("public/privacy.html")).toContain("If the admins delete an account (someone under 18, an impersonation or spam)");
+    expect(read("public/privacy.html")).toContain("If the admins delete an account (for example someone under 18, an impersonation, spam, or a member removed for breaking the Terms)");
     // Under 18: suspended and deleted, as the Children section and the Terms already said.
     expect(PRIVACY_POLICY).toContain("If we learn that an account belongs to someone under 18, we suspend it and delete it.");
   });
@@ -493,11 +494,11 @@ describe("the documents", () => {
     expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 13)');
   });
 
-  it("the production README names 0051, push version 6 and 21's rows (twenty-eight from 0053)", () => {
+  it("the production README names 0051, push version 6 and 21's rows (thirty-two from 0054)", () => {
     const readme = flat(read("supabase/production/README.md"));
-    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0053)"));
+    const section = readme.slice(readme.indexOf("## Release 1.3 (migrations 0050-0054)"));
     expect(section).toContain("Push function version 6 is deployed before 0051");
     expect(section).toContain("its way back is `supabase/tests/0051_rollback.sql`, once no deletion is waiting.");
-    expect(section).toContain("one table of 28 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
+    expect(section).toContain("one table of 32 rows. Every `ok` must read true. Row 14 reads 50. Row 20 counts the deletions");
   });
 });

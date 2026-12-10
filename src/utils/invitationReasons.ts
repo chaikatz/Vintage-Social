@@ -47,11 +47,11 @@ export function describeRedeem(result: RedeemResult): string | null {
     case "own":
       return "That is your own invitation.";
     case "closed":
-      return "That invitation is no longer open: every invitation the member was given has been taken up.";
+      return "That invitation is no longer open: the member who sent it has no invitations left.";
     case "used":
       return "That invitation has been used. Each one lets in one person: ask the member who sent it for another.";
     case "cancelled":
-      return "The member who sent that invitation has cancelled it.";
+      return "That invitation has been cancelled. Ask the member who sent it for another.";
     case "expired":
       return "That invitation has lapsed: no one used it within 30 days. Ask the member who sent it for another.";
     case "ended":

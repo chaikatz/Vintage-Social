@@ -44,8 +44,9 @@ How to read it:
   yours isn’t open yet." Reject, which says "Not this time", is only for
   an impersonation or spam. A rejected account cannot take up a member's
   invitation either (0051). Someone under 18 is not rejected but deleted:
-  Delete account on their application (or Admin → Members), reason Under
-  18, confirmed twice. Their account is suspended at once and deleted,
+  Delete account on their application, or for a member already let in,
+  Admin → Members → Suspend, then Delete, reason Under 18, confirmed
+  twice. Their account is suspended at once and deleted,
   with everything of theirs, within a few minutes; the Privacy Policy and
   the Terms say an under-18 account is suspended and deleted.
 
@@ -238,7 +239,9 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
   counsel.**
 - Never delete an account in a CyberTipline case until its details are
   saved (above): Delete account on 1.3 removes its email, profile and
-  photographs within minutes, as the member's own deletion does.
+  photographs within minutes, as the member's own deletion does. A member
+  is suspended first (below): Delete refuses a member who is not ("A
+  member is suspended first, in Members.").
 - Suspend the account (Profile → shield → Members → Suspend). Never tell
   the member why, or that a report was made. **Confirm with counsel.**
 - If anyone is in immediate danger, call the police first.

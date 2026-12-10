@@ -1,13 +1,14 @@
 -- VINTAGE · production · verify release 1.3 (0050: one circle at a time;
 -- 0051: a no holds, and admins delete an account; 0052: one notice of new
--- photographs an hour; 0053: an invitation for one person; the review
--- account's photographs; the invitations a new member is given)
+-- photographs an hour; 0053: an invitation for one person; 0054: a closed
+-- link stays closed; the review account's photographs; the invitations a
+-- new member is given)
 --
 -- Run after applying 0050_one_circle_at_a_time.sql,
 -- 0051_a_no_holds_and_admins_delete.sql,
 -- 0052_one_notice_of_new_photographs_an_hour.sql,
--- 0053_one_invitation_one_person.sql, 19_reviewer_posts.sql and
--- 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
+-- 0053_one_invitation_one_person.sql, 0054_a_closed_link_stays_closed.sql,
+-- 19_reviewer_posts.sql and 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
 -- 1.3", item 10). Paste the whole file into the SQL editor and run it once.
 -- Read-only: the three blocks at the start count the marked members who
 -- were never let in, and the account deletions waiting over an hour with
@@ -34,6 +35,7 @@
 -- push function is not answering (its version, or the hook's secret), and
 -- those accounts wait suspended. Row 28 reads ok with no closing day for
 -- the shared links, and once 23_shared_links_until.sql has written one.
+-- Rows 29 to 32 read 0054.
 
 -- Members marked in a circle who were never let in (an applicant, a house
 -- account): 0050's table, read only once it is there. Kept in the setting
@@ -301,5 +303,50 @@ with checks as (
                                else 'not a day: ' || a.value::text end
                      from public.app_settings a where a.key = 'shared_links_until'), 'ok'),
          'ok'
+  union all
+  -- 0054: a closed link stays closed, and five more.
+  select 29, '0054: a closed link stays closed: close_shared_link marks invite_links.closed_at and deletes nothing, and a closed link lets no one in',
+         coalesce((select case when exists (select 1 from information_schema.columns c
+                                             where c.table_schema = 'public' and c.table_name = 'invite_links' and c.column_name = 'closed_at')
+                                and p.prosrc like '%closed_at = coalesce(l.closed_at, now())%'
+                                and p.prosrc not like '%delete from public.invite_links%'
+                                and o.prosrc like '%l.closed_at is not null%' then 'yes' else 'no' end
+                     from pg_proc p, pg_proc o
+                    where p.oid = to_regprocedure('public.close_shared_link()')
+                      and o.oid = to_regprocedure('private.shared_link_open(uuid)')), 'missing'),
+         'yes'
+  union all
+  select 30, '0054: the App Review account''s link is kept (private.shared_link_kept, nobody''s to call): never shown to close, never closed',
+         coalesce((select case when not k.prosecdef and k.proconfig @> array['search_path=""']
+                                and not has_function_privilege('authenticated', k.oid, 'execute')
+                                and not has_function_privilege('anon', k.oid, 'execute')
+                                and k.prosrc like '%app_review%'
+                                and c.prosrc like '%private.shared_link_kept(v_user)%'
+                                and m.prosrc like '%private.shared_link_kept(v_user)%' then 'yes' else 'no' end
+                     from pg_proc k, pg_proc c, pg_proc m
+                    where k.oid = to_regprocedure('private.shared_link_kept(uuid)')
+                      and c.oid = to_regprocedure('public.close_shared_link()')
+                      and m.oid = to_regprocedure('public.my_invitations()')), 'missing'),
+         'yes'
+  union all
+  select 31, '0054: post_notices_owed is in private, out of the API: row-level security on, nothing for members or visitors; the digest counts it',
+         coalesce((select (c.relrowsecurity
+                           and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                           and exists (select 1 from pg_proc d where d.oid = to_regprocedure('public.post_notice_digest(integer)')
+                                         and d.prosrc like '%private.post_notices_owed%'))::text
+                     from pg_class c where c.oid = to_regclass('private.post_notices_owed')), 'missing'),
+         'true'
+  union all
+  select 32, '0054: the three ways in hold the joiner''s row; old codes count in one allowance; admin_delete_account refuses a member',
+         (select count(*)::text from pg_proc p
+           where (p.oid = to_regprocedure('private.take_up_invitation(text)')
+                  and p.prosrc like '%from public.profiles p where p.id = v_user for update;%')
+              or (p.oid in (to_regprocedure('public.join_with_invite(text)'), to_regprocedure('public.redeem_invite(text)'))
+                  and p.prosrc like '%from public.profiles where id = v_user for update;%')
+              or (p.oid = to_regprocedure('private.invitations_held(uuid)') and p.prosrc like '%from public.invites v%')
+              or (p.oid = to_regprocedure('public.admin_delete_account(uuid,text)')
+                  and p.prosrc like '%if v_profile.status = ''approved'' then%')),
+         '5'
 )
 select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;

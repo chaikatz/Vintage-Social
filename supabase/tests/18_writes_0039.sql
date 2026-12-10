@@ -524,13 +524,15 @@ insert into tests.results (name, expected, actual) values
 -- ---------------------------------------------------------------------------
 -- invitations: a suspension stays, and one allowance for links and codes
 -- ---------------------------------------------------------------------------
-update public.profiles set invite_quota = 1 where id = :'ivy';
+update public.profiles set invite_quota = 2 where id = :'ivy';
 insert into tests.results (name, expected, actual) values
   ('Ivy has her link (ensure_invite_link, as before)', 'true',
    tests.w_val(:'ivy', 'select (slug is not null)::text from public.ensure_invite_link()'));
 create temp table w_link as select slug from public.invite_links where owner_id = :'ivy';
 grant select on w_link to authenticated;
 -- An unused code of Ivy's, made before the allowance was counted as one.
+-- From 0054 it holds one of her two places, as an unused one-person
+-- invitation does (one allowance: the joins, and what is not used yet).
 insert into public.invites (code, created_by) values ('W39C-ODE1', :'ivy');
 
 insert into tests.results (name, expected, actual) values
@@ -554,30 +556,31 @@ insert into tests.results (name, expected, actual) values
    || ',' || tests.w_now(format('select count(*)::text from public.activity where recipient_id = %L and actor_id = %L', :'ivy', :'ben'))
    || ',' || tests.w_now('select case when used_by is null and used_at is null then ''unused'' else ''used'' end from public.invites where code = ''W39C-ODE1'''));
 
--- Abe joins on the link: Ivy's one place is taken.
+-- Abe joins on the link: with the code, Ivy's two places are held.
 insert into tests.results (name, expected, actual) values
   ('Abe, at the door, joins on Ivy''s link', 'true',
    tests.w_val(:'abe', format('select public.join_with_invite(%L)::text', (select slug from w_link))));
 insert into tests.results (name, expected, actual) values
   ('so Ivy may make no code (one allowance, link and codes alike)', 'ERROR:You have used all of your invitations',
    tests.w_val(:'ivy', 'select public.create_invite()')),
-  ('and her old code lets nobody else in', 'false',
-   tests.w_val(:'una', 'select public.redeem_invite(''W39C-ODE1'')::text'));
+  ('and her link lets nobody else in: the code holds the last place', 'false',
+   tests.w_val(:'una', format('select public.join_with_invite(%L)::text', (select slug from w_link))));
 insert into tests.results (name, expected, actual) values
   ('Una is still at the door, and the code unused', 'applied,unused',
    tests.w_now(format('select status from public.profiles where id = %L', :'una'))
    || ',' || tests.w_now('select case when used_by is null and used_at is null then ''unused'' else ''used'' end from public.invites where code = ''W39C-ODE1'''));
 
--- With room again (an allowance of 3), the code admits Una once, and Ivy may make one more.
-update public.profiles set invite_quota = 3 where id = :'ivy';
+-- The code's place was held while it waited: it admits its one person.
 insert into tests.results (name, expected, actual) values
-  ('with room again, Una joins with the code', 'true',
+  ('with the code, Una joins', 'true',
    tests.w_val(:'una', 'select public.redeem_invite(''W39C-ODE1'')::text'));
 insert into tests.results (name, expected, actual) values
   ('a member, invited by Ivy, the code spent', 'approved,yes,used',
    tests.w_now(format('select status || '','' || case when invited_by = %L then ''yes'' else ''no'' end from public.profiles where id = %L', :'ivy', :'una'))
    || ',' || tests.w_now('select case when used_by is null and used_at is null then ''unused'' else ''used'' end from public.invites where code = ''W39C-ODE1'''));
 -- A code spent stays spent, even when the account that spent it has gone.
+-- (An allowance of 3 from here: Ivy may make one more.)
+update public.profiles set invite_quota = 3 where id = :'ivy';
 update public.invites set used_by = null where code = 'W39C-ODE1';
 insert into public.invites (code, created_by) values ('W39C-ODE2', :'ivy');
 insert into tests.results (name, expected, actual) values
@@ -751,15 +754,17 @@ insert into tests.results (name, expected, actual) values
 -- 0051 after that: it restates join_with_invite and redeem_invite (a
 -- rejected account refused as a suspended one), so they are as they were;
 -- and 0053: it restates join_with_invite and create_invite (one allowance
--- with one-person invitations, a shared link's closing day).
+-- with one-person invitations, a shared link's closing day); and 0054: it
+-- restates join_with_invite and redeem_invite (the joiner's row held).
 \o /dev/null
 \ir ../migrations/0039_writes_only_what_the_app_writes.sql
 \ir ../migrations/0041_member_number_shown_by_choice.sql
 \ir ../migrations/0051_a_no_holds_and_admins_delete.sql
 \ir ../migrations/0053_one_invitation_one_person.sql
+\ir ../migrations/0054_a_closed_link_stays_closed.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('0039 applied again over its rollback (and 0041, 0051 and 0053 after it): every table''s and column''s privileges as the first time', '0',
+  ('0039 applied again over its rollback (and 0041, 0051, 0053 and 0054 after it): every table''s and column''s privileges as the first time', '0',
    (select count(*)::text from (
       (select * from w_acl
        except
@@ -788,15 +793,16 @@ insert into tests.results (name, expected, actual) values
       and p.pronamespace = 'public'::regnamespace and p.proname in ('join_with_invite', 'redeem_invite', 'create_invite')
      where pg_get_functiondef(p.oid) = f.def and p.proacl::text = f.acl));
 
--- And once more on top of itself (0041, 0051 and 0053 after it again): nothing changes.
+-- And once more on top of itself (0041, 0051, 0053 and 0054 after it again): nothing changes.
 \o /dev/null
 \ir ../migrations/0039_writes_only_what_the_app_writes.sql
 \ir ../migrations/0041_member_number_shown_by_choice.sql
 \ir ../migrations/0051_a_no_holds_and_admins_delete.sql
 \ir ../migrations/0053_one_invitation_one_person.sql
+\ir ../migrations/0054_a_closed_link_stays_closed.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('0039 applied a third time (and 0041, 0051 and 0053 after it) changes nothing', '0,0',
+  ('0039 applied a third time (and 0041, 0051, 0053 and 0054 after it) changes nothing', '0,0',
    (select count(*)::text from (
       select c.oid::regclass::text, c.relacl::text,
              (select string_agg(a.attname || '=' || a.attacl::text, ' ' order by a.attnum)

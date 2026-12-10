@@ -941,10 +941,11 @@ the dashboard.
 #### Release 1.3
 
 Only after you approve it, and only after every item of "Release 1.2"
-above: nothing of 1.3 is applied anywhere yet. 1.3 adds four migrations,
+above: nothing of 1.3 is applied anywhere yet. 1.3 adds five migrations,
 `0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`,
-`0052_one_notice_of_new_photographs_an_hour.sql` and
-`0053_one_invitation_one_person.sql`, version 6 of the `push` function,
+`0052_one_notice_of_new_photographs_an_hour.sql`,
+`0053_one_invitation_one_person.sql` and
+`0054_a_closed_link_stays_closed.sql`, version 6 of the `push` function,
 five scripts in `supabase/production/`, 19 to 23, and the dashboard
 settings for the email that resets a password (item 2). Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
@@ -998,6 +999,7 @@ put the 1.3 text live too early.
       ```html
       <p>Someone asked to choose a new password for the VINTAGE account with this email.</p>
       <p><a href="https://vintagesocial.app/new-password?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
+      <p>If the link opens VINTAGE without asking for a new password, update VINTAGE from the App Store, or press and hold the link and choose Open in Safari.</p>
       <p>The link works once, within the hour. If you didn’t ask, leave this email: your password stays as it is.</p>
       <p>VINTAGE · Members only</p>
       ```
@@ -1005,7 +1007,9 @@ put the 1.3 text live too early.
       The link carries the token's hash, never `{{ .ConfirmationURL }}`:
       opening it spends nothing, so a mail scanner that opens every link
       cannot use it up. The token is checked only when the person saves
-      the new password.
+      the new password. The second paragraph is for an iPhone with 1.2,
+      which the association file also sends `/new-password` to: 1.2 has
+      no such page and opens at Home (`api/aasa.ts`).
    6. **Authentication** → **Providers** → **Email**: **Confirm email
       stays off** (`LAUNCH_READINESS.md` B4: with it on, sign-up
       breaks). Email OTP Expiration stays 3600 (the link's hour).
@@ -1063,7 +1067,18 @@ put the 1.3 text live too early.
    the new functions before the 1.3 app reaches a member; until then
    1.3's Invitations says "Invitations aren’t ready on the server yet.
    Try again later." and its joining asks `redeem_invite_link`, as 1.2
-   does. `select count(*) from public.invitations;` reads 0.
+   does. `select count(*) from public.invitations;` reads 0. Then, at
+   once, **`0054_a_closed_link_stays_closed.sql`**, in the SQL Editor:
+   an old link a member closes in 1.3 stays closed on every build (1.1
+   and 1.2 are shown the same link with none left, and cannot rename
+   it); the App Review account's link cannot be closed, and 1.3 shows it
+   no old link; one account taking up two invitations at once spends
+   one; the unused codes of the first builds count in the allowance; a
+   notice of new photographs counts every photograph owed, whatever
+   order the push function was asked in; and Delete refuses a member who
+   is not suspended first ("A member is suspended first, in Members.").
+   `select count(*) from public.invite_links where closed_at is not null;`
+   reads 0.
 8. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
@@ -1078,9 +1093,14 @@ put the 1.3 text live too early.
    given 50 invitations: new members from now on, and every approved
    member who is not a house account and has fewer is raised to 50. Read
    its second table: members an admin took down (house rule II) are left
-   as they are; decide each in Admin → Members. Nobody is told; the 1.3
-   app shows members no number.
-10. **`supabase/production/21_release_1_3_verify.sql`**: 28 rows, every
+   as they are; decide each in Admin → Members. The App Review account
+   keeps its 5. No note is filed, but members still on build 64 (1.1) or
+   1.2 see their new number on Invitations until they update; the 1.3
+   app shows none. Until item 12 closes them, a member's shared link from
+   before 1.3 lets in as many as their allowance, now 50: take down any
+   member whose link is posted where anyone can find it (house rule II)
+   before running this.
+10. **`supabase/production/21_release_1_3_verify.sql`**: 32 rows, every
     `ok` true. It reads and changes nothing.
 11. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
     circle, "Circle one", with how many people it holds. Mark members by
@@ -1107,8 +1127,15 @@ put the 1.3 text live too early.
 **Rollbacks.** Each file's header has its way back, and the lines below
 say the same; if one ever differs from its header, the header is right.
 
+- **The order:** undo in the reverse of the order applied: 0054 before
+  0053, 0053 before 0051 (0051's file puts back 0044's
+  `redeem_invite_link` and 0039's `join_with_invite`, which would also
+  undo 0053's), and 0052 before push version 6. 0053's and 0051's files
+  stop at their first statement, changing nothing, if 0054 or 0053 is
+  still there.
 - **Push version 6:**
-  1. Stop 0051's job first (its header's first line of SQL): version 5
+  1. Stop 0051's job first
+     (`select cron.unschedule(jobid) from cron.job where jobname = 'vintage-deletion-retry';`): version 5
      answers `purge` with "Unknown kind", so a deletion asked for
      afterwards would wait. Finish any deletion still waiting by hand
      (`select profile_id from public.account_deletions where done_at is null;`,
@@ -1133,7 +1160,16 @@ say the same; if one ever differs from its header, the header is right.
   deletions done goes with it), and puts the three ways in back as 0044
   and 0039 made them: a rejected account can take up an invitation
   again. 1.3's Delete then says it needs migration 0051.
-- **0052:** its header's four lines. They stop the job, drop
+- **0054:** paste `supabase/tests/0054_rollback.sql` whole into the SQL
+  Editor, before any other way back of 1.3's. It puts back the twelve
+  functions 0054 restated as 0051, 0052, 0053, 0012 and 0013 made them,
+  then drops `private.shared_link_kept`, the links members closed (as
+  0053 closed them), `invite_links.closed_at` and
+  `private.post_notices_owed`. A link a member closed then comes back on
+  their 1.1 or 1.2 build, the App Review account's link can be closed
+  again, and an approved member can be deleted without being suspended
+  first.
+- **0052:** after 0054's, its header's four lines. They stop the job, drop
   `post_notice_claim`, `post_notice_digest` and `private.post_notices`:
   push version 6 then tells every follower of every photograph at once
   again, as version 5 did, and the notices owed are dropped.
@@ -1148,7 +1184,9 @@ say the same; if one ever differs from its header, the header is right.
   says invitations aren't ready on the server.
 - **19:** its header's delete of the three photographs.
 - **20:** its header's undo: everyone raised goes back to what they had,
-  and the default to 10.
+  and the default to 10. Unused invitations beyond what each member then
+  has are cancelled; members let in since keep 50 (set them in Admin →
+  Members if wanted).
 - **23:** its header's undo, which opens every shared link again, the
   same day if you can: 1.1 and 1.2 then show their members their
   invitations again.
@@ -1170,10 +1208,15 @@ it untrue is followed the same day by the change below: edit
   that starts "If the admins delete an account". Accounts are deleted
   by hand meanwhile (step 10).
 - **Push version 6 or 0052:** take out of the Privacy Policy's "Device
-  token." paragraph everything from "From version 1.3, notices of new
-  photographs come at most once an hour" to its end. The 1.3 Settings
-  line ("At most one notice an hour.") stays in the build, so treat this
-  way back as short-lived.
+  token." paragraph everything from "Since release 1.3, whichever version
+  of the app you use, notices of new photographs come at most once an
+  hour" to its end. The 1.3 Settings line ("At most one notice an hour.")
+  stays in the build, so treat this way back as short-lived.
+- **0054:** take out of the Privacy Policy's "Device token." paragraph
+  ", with the new photographs it is to count until it is sent", and out
+  of its "Who invited you." paragraph "If you close the link you shared
+  before version 1.3, we keep when you closed it, so that it stays
+  closed. " (its way back deletes those links, as 0053 closed them).
 - **0053:** in the Terms' "Invitations", put back "Members may invite
   others with their invitation link. An invitation is spent when someone
   joins through it." in place of everything from "Members invite others
@@ -1363,9 +1406,8 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
      club's only admin: the club would have no one to let anyone in.
   4. Reply when it is done.
 - Apple's reviewer may join with the review account's invitation code. Each join
-  spends one of the review account's invitations (5 from
-  `10_reviewer_account.sql`, 50 once release 1.3's
-  `20_invitation_allowance.sql` has run) and gives the new account a real
+  spends one of the review account's invitations (5, from
+  `10_reviewer_account.sql`; release 1.3's script 20 leaves it at 5) and gives the new account a real
   membership number, which is never reissued. The 5 are the review
   account's own allowance, set by
   `supabase/production/10_reviewer_account.sql`, not the default a new
@@ -1374,7 +1416,11 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
   the review account also follow each other. Check it has at least 2
   left before submitting 1.2
   (`15_house_reach_check.sql` row 16). Top the invitations up in
-  **Admin → Members** if they run low.
+  **Admin → Members** if they run low. From 0054 the review account's
+  link cannot be closed, and 1.3's Invitations shows it no old link, so a
+  reviewer cannot close `REVIEW-CODE`. If `REVIEW-CODE` stops letting
+  anyone in during review, its invitations have run out: read row 16,
+  and give it more in **Admin → Members**.
 - After approval: **Release This Version** in App Store Connect.
 - Once 1.1 is live on the App Store, and not before: Vercel → project →
   **Settings** → **Environment Variables** → set `VINTAGE_INSTALL_URL`
@@ -1435,11 +1481,17 @@ to is a note an admin makes, not something collected from the phone, and
 a new member's first-week numbers are worked out from follows and posts,
 already listed above (Other User Content, Photos or Videos). Who an
 applicant names under "Who do you know inside?" is an application answer,
-as "Who sent you" was.
+as "Who sent you" was. When a member was last sent a notice of new
+photographs, and which new photographs the next is to count (0052,
+0054), are kept for sending notifications, from follows and posts already
+listed, until that notice is sent.
 
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
-typed places, and places near a point), Vercel (web pages).
+typed places, and places near a point), Vercel (web pages), and the email
+delivery provider (emails that let a member choose a new password, from
+1.3; the address is already on the label as Email Address, so the
+provider changes nothing on it).
 
 ---
 
@@ -1474,8 +1526,8 @@ typed places, and places near a point), Vercel (web pages).
 > photograph in a message. When you want to, share a print outside VINTAGE
 > with a link that shows that one photograph and nothing else.
 >
-> Every member receives a permanent membership number and a few invitations
-> of their own.
+> Every member receives a permanent membership number, and invitations
+> to give to people they know, one person each.
 >
 > No advertising. Nothing is sold. Your photographs stay yours.
 
@@ -1509,12 +1561,12 @@ which also says what a new account sees, the 18 or over box, Paste, when notific
 asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
 `19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
-for one person: it is 3,966 characters with REVIEW-CODE as written, so it fits with a code
-of up to 45 characters. The review code
+for one person (REVIEW-CODE itself is kept open for review, from 0054): it is 3,989 characters
+with REVIEW-CODE as written, so it fits with a code of up to 22 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,967; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,990; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
-text, 3,991 characters, is this file as it was at `7fd2fd0`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `a565ee9`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
@@ -1568,7 +1620,7 @@ to check)
 > the waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
-> REVIEW-CODE, a name, a new username, any new email and a password →
+> REVIEW-CODE (kept open for review), a name, a new username, any new email and a password →
 > tick “I am 18 or over” → "Accept the invitation" (the line beneath
 > says that accepting agrees to the Terms of Use and Privacy Policy,
 > both links). That account is approved at once; it and the review
@@ -1860,11 +1912,14 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     yet. Send one to yourself in Notes: it is under Not used yet, with the
     day it was made and the day it lapses. Join with it on a throwaway
     account: it leaves Not used yet, and the account is under Joined with
-    your invitation. Its link on a second throwaway says "That invitation
-    has been used. Each one lets in one person: ask the member who sent
-    it for another." Make one more and Cancel it ("Cancel this
-    invitation?"): its link's page says "This invitation is no longer
-    open."
+    your invitation. Its link, opened signed out on a second phone or
+    after signing out: the card says "That invitation isn’t open. Check
+    it against what you were sent: each invitation lets in one person,
+    and the member who sent it may have cancelled it." Entered from a
+    waiting applicant's screen it says "That invitation has been used.
+    Each one lets in one person: ask the member who sent it for
+    another." Make one more and Cancel it ("Cancel this invitation?"):
+    its link's page says "This invitation is no longer open."
 41. Not yet. Apply with a throwaway email, and Waitlist it from your own
     phone: the applicant's screen reads "Not yet" and "VINTAGE opens one
     circle at a time, and yours isn’t open yet.", with Already know a

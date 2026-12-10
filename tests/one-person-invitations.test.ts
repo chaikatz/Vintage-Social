@@ -82,11 +82,12 @@ describe("what taking up an invitation came to", () => {
     expect(describeRedeem("already_member")).toBeNull();
     expect(describeRedeem("unknown")).toBe("That invitation isn’t one we know. Check it against what you were sent.");
     expect(describeRedeem("own")).toBe("That is your own invitation.");
-    expect(describeRedeem("closed")).toBe("That invitation is no longer open: every invitation the member was given has been taken up.");
+    expect(describeRedeem("closed")).toBe("That invitation is no longer open: the member who sent it has no invitations left.");
     expect(describeRedeem("used")).toBe(
       "That invitation has been used. Each one lets in one person: ask the member who sent it for another.",
     );
-    expect(describeRedeem("cancelled")).toBe("The member who sent that invitation has cancelled it.");
+    // Cancelled by its member, or by the admins taking an allowance down (admin_set_invite_quota): it blames nobody.
+    expect(describeRedeem("cancelled")).toBe("That invitation has been cancelled. Ask the member who sent it for another.");
     expect(describeRedeem("expired")).toBe(
       "That invitation has lapsed: no one used it within 30 days. Ask the member who sent it for another.",
     );
@@ -186,6 +187,11 @@ describe("a member's own invitations (src/api/invitations.ts)", () => {
     await expect(closeSharedLink()).resolves.toBeUndefined();
     expect(h.calls).toEqual([["cancel_invitation", { p_id: "i1" }], ["close_shared_link"]]);
   });
+
+  it("says false when there was nothing to cancel: used a moment before, or cancelled already", async () => {
+    h.answers.cancel_invitation = { data: false, error: null };
+    await expect(cancelInvitation("i1")).resolves.toBe(false);
+  });
 });
 
 describe("in the demo, as the database does it", () => {
@@ -243,7 +249,7 @@ describe("in the demo, as the database does it", () => {
     await expect(redeemInviteLink(made.code.replace(/-/g, "").toUpperCase())).resolves.toBe("joined");
   });
 
-  it("an old shared link still lets people in, and once closed, nobody", async () => {
+  it("an old shared link still lets people in, and once closed, nobody: ended, as 0054 answers it", async () => {
     demo.demoSignIn("elena@example.com");
     const mine = await fetchMyInvitations();
     expect(mine.shared?.slug).toBe("elena-marchetti");
@@ -251,7 +257,7 @@ describe("in the demo, as the database does it", () => {
     expect((await fetchMyInvitations()).shared).toBeNull();
     expect(demo.demoInviteOwner("elena-marchetti")).toEqual({ inviter: null, open: false });
     applicant("Fifth Person");
-    await expect(redeemInviteLink("elena-marchetti")).resolves.toBe("unknown");
+    await expect(redeemInviteLink("elena-marchetti")).resolves.toBe("ended");
   });
 
   it("with none left, it says so and makes nothing", async () => {
@@ -358,12 +364,28 @@ describe("Invitations (app/invites.tsx)", () => {
     expect(invites).toContain(
       '"Each invitation lets one person in. Make one for someone you know, and send it to them. One nobody uses lapses after 30 days."',
     );
-    expect(invites).toContain('"You have used every invitation you were given. The admins can give you more."');
+    // None to send: said truly, whether the places are waiting under Not used yet or there are none.
+    expect(invites).toMatch(
+      /: unused\.length > 0\s*\? "Every invitation you were given is used or waiting under Not used yet\. Cancel one to make another, or the admins can give you more\."\s*: "You have no invitations to send\. The admins can give you more\."/,
+    );
+    expect(invites).not.toContain("You have used every invitation you were given");
   });
 
   it("the card is for one person, with no address on it", () => {
     expect(invites).toMatch(/<Text style=\{styles\.cardEyebrow\}>By invitation<\/Text>\s*<Text style=\{styles\.cardFor\}>For one person you know\.<\/Text>/);
     expect(invites).not.toMatch(/styles\.cardLink/);
+  });
+
+  it("says so when there was nothing to cancel, and reads who joined again", () => {
+    expect(invites).toMatch(
+      /onSuccess: \(done\) => \{\s*refresh\(\);\s*queryClient\.invalidateQueries\(\{ queryKey: \["joined-with-my-invitation", myId\] \}\);\s*if \(!done\) showAlert\("Already used", "Someone joined with that invitation, or it was cancelled already\."\);\s*\},/,
+    );
+  });
+
+  it("tells an admin that a lower allowance cancels invitations not used yet", () => {
+    expect(code("app/admin/members.tsx")).toContain(
+      "`They have ${member.invite_quota} now. Enter the new total. A lower one cancels their newest invitations not used yet.`",
+    );
   });
 
   it("Send an invitation is off when none is left, and makes one per tap", () => {
@@ -385,6 +407,11 @@ describe("Invitations (app/invites.tsx)", () => {
     expect(invites).toMatch(/\{shared \? \(\s*<View style=\{styles\.oldLink\}>/);
     expect(invites).toContain("from before invitations were made one at a time, still lets people in");
     expect(invites).toContain('shared.until ? `until ${invitationDay(shared.until, { utc: true })}` : "for now"');
+    // With none to send, the old link lets no one in (take_up_invitation answers closed), and says so.
+    expect(invites).toMatch(
+      /\{canMake\s*\? `\$\{inviteUrlLabel\(shared\.slug\)\}, from before invitations were made one at a time, still lets people in/,
+    );
+    expect(invites).toContain(": `${inviteUrlLabel(shared.slug)}, from before invitations were made one at a time, lets no one in while you have no invitations to send.`}");
     expect(invites).toMatch(
       /showAlert\("Close your old link\?", "No one else can join through it\. Everyone who already joined stays yours\.", \[\s*\{ text: "Keep it", style: "cancel" \},\s*\{ text: "Close it", style: "destructive", onPress: \(\) => close\.mutate\(\) \},\s*\]\)/,
     );
@@ -609,7 +636,7 @@ describe("the owner's checks read 0053", () => {
       expect(rewrite, fn).toContain(fn);
     }
     expect(read("supabase/tests/10_rollback_0023.sql")).toContain(
-      "invitation_by_code,invitations_held,new_invitation_code,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock,shared_link_open,take_up_invitation",
+      "invitation_by_code,invitations_held,new_invitation_code,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock,shared_link_kept,shared_link_open,take_up_invitation",
     );
   });
 

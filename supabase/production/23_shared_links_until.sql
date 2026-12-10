@@ -10,8 +10,10 @@
 --
 -- It stops, writing nothing, if the day is not written as a day, or if
 -- 0053_one_invitation_one_person.sql has not been applied. The last table
--- reads the day, how many members still have a shared link, and whether
--- the App Review account's is kept open (no such account: none to keep).
+-- reads the day, how many members still have a shared link (not closed
+-- by its member, 0054), and whether the App Review account's is kept open
+-- (no such account: none to keep; from 0054 it is kept by its username
+-- too, this list or not).
 
 do $until$
 declare
@@ -47,7 +49,7 @@ end
 $until$;
 
 select (select a.value #>> '{}' from public.app_settings a where a.key = 'shared_links_until') as shared_links_close_at,
-       (select count(*) from public.invite_links) as members_with_a_shared_link,
+       (select count(*) from public.invite_links l where to_jsonb(l) ->> 'closed_at' is null) as members_with_a_shared_link,
        coalesce((select case when exists (select 1 from public.app_settings a
                                            where a.key = 'shared_links_kept' and a.value ? r.id::text)
                              then 'yes' else 'no' end

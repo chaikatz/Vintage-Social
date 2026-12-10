@@ -9,6 +9,7 @@ import {
   LINK_SPENT,
   leaveAfterNewPassword,
   linkSpent,
+  onAnIPhone,
   resetAppLink,
   resetLinkParams,
   setNewPassword,
@@ -39,6 +40,8 @@ export default function NewPassword() {
   const router = useRouter();
   const tokenHash = resetLinkParams(useLocalSearchParams());
   const web = Platform.OS === "web";
+  // The hand-off to the app is offered only on a phone that may have it: on a computer it would be untrue, and fail.
+  const phone = web && typeof navigator !== "undefined" && onAnIPhone(navigator.userAgent);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [errors, setErrors] = useState<{ password?: string | null; again?: string | null }>({});
@@ -105,9 +108,9 @@ export default function NewPassword() {
     <GateLayout>
       <GateHeading eyebrow="Members" title="Choose a new password" blurb="At least 8 characters." />
 
-      {/* The website only: the same link, in the app, for a phone that has it
-          (the small page that hands the link to the app). */}
-      {web ? (
+      {/* The website on an iPhone only: the same link, in the app, for a phone that has it
+          (the small page that hands the link to the app). Never on a computer. */}
+      {phone ? (
         <Text style={styles.handoff}>
           Have VINTAGE on this phone?{" "}
           <Text

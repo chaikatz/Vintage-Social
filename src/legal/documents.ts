@@ -47,7 +47,7 @@ Account details. Your email address and a password (stored as a hash by our auth
 
 Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, and who sent you or, from version 1.3, who you know inside — are read by a person who decides on your membership. From version 1.3, where you name members by their usernames, that person also sees which of the names are members’ usernames; the app does not tell those members that you named them. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.
 
-Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club; the app shows it only to the two of you. You and the member who invited you follow each other, unless that member’s account is private, when your follow is a request they answer. Either of you can unfollow. From version 1.3 each invitation is for one person: we keep, with your account, the invitations you make, when, and whether and by whom each was used, or when it was cancelled or lapsed. Nothing about the person you send it to is kept unless they join.
+Who invited you. If you join on a member’s invitation, who invited you is part of your membership record in the club; the app shows it only to the two of you. You and the member who invited you follow each other, unless that member’s account is private, when your follow is a request they answer. Either of you can unfollow. From version 1.3 each invitation is for one person: we keep, with your account, the invitations you make, when, and whether and by whom each was used, or when it was cancelled or lapsed. If you close the link you shared before version 1.3, we keep when you closed it, so that it stays closed. Nothing about the person you send it to is kept unless they join.
 
 Circles. VINTAGE opens to one circle of friends at a time. From version 1.3, admins may note against a member’s account which circle they belong to. Only admins see it, and it is deleted with your account. Nothing about circles is kept about anyone who is not a member.
 
@@ -61,7 +61,7 @@ Your photo library, in the Memory Room and on the Post tab. If you allow it, the
 
 On this day reminders. From version 1.2, if you turn on “On this day from this iPhone” in Settings and allow notifications, VINTAGE looks in your photo library on this iPhone, when you open the app, for photographs taken on the coming days in earlier years, by their dates, leaving out screenshots, and asks iOS to remind you on those days. It needs full access to your library and is off until you turn it on. A reminder says how many photographs there are and from which years, and shows none of them. Nothing about your library is sent to us or to anyone else to make it. The counts, and their years, are kept on this iPhone, so that it need not count them again. Turning it off, or signing out, cancels the reminders already set and deletes the counts.
 
-Device token. If you allow notifications, a token that lets us send them to your phone, and the phone’s make and model. It is deleted when you sign out. From version 1.3, notices of new photographs come at most once an hour: the first at once, and the rest together in one notice an hour later. For this we keep, with your account, when you were last sent one, up to when it told you, and since when another has been waiting, and nothing else. These are deleted with your account.
+Device token. If you allow notifications, a token that lets us send them to your phone, and the phone’s make and model. It is deleted when you sign out. Since release 1.3, whichever version of the app you use, notices of new photographs come at most once an hour: the first at once, and the rest together in one notice an hour later. For this we keep, with your account, when you were last sent one, up to when it told you, and since when another has been waiting, with the new photographs it is to count until it is sent, and nothing else. These are deleted with your account.
 
 Sharing outside VINTAGE. When you share a photograph outside the app, we note that you began a share or made a link, and the format and paper you chose, and we note when someone opens the link’s page or asks to join from it. Only admins see these notes; they tell the club whether prints sent out bring anyone to the door.
 
@@ -97,7 +97,7 @@ Photographs the admins removed are one exception: see “Who can see what”. Th
 
 If your application is still waiting or was not accepted, or your membership is suspended, the app opens on a screen that says so. Delete my account on that screen, confirmed twice, deletes your account and everything listed above with it. You can also write to the support address from your account’s email and we will delete your account for you.
 
-If the admins delete an account (someone under 18, an impersonation or spam), it is suspended at once and then deleted with everything listed above. We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.
+If the admins delete an account (for example someone under 18, an impersonation, spam, or a member removed for breaking the Terms), it is suspended at once and then deleted with everything listed above. We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.
 
 ## Children
 
@@ -151,7 +151,7 @@ If you believe something on VINTAGE infringes your copyright, send a notice at v
 
 ## Invitations
 
-Members invite others one person at a time: each invitation is made for one person you know and lets one person in. An unused one can be cancelled, and lapses after 30 days. An invitation is spent when someone joins with it. Links shared before version 1.3 keep working until a day the club announces. When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow. How many invitations a member has is set by the admins. They may give a member more, and may withdraw the invitations of a link posted where anyone can find it (house rule II).
+Members invite others one person at a time: each invitation is made for one person you know and lets one person in. An unused one can be cancelled, and lapses after 30 days. An invitation is spent when someone joins with it. Links from earlier versions of the app keep working until a day the club announces. When someone joins on your invitation, you and they follow each other, unless your account is private, when their follow is a request you answer. Either of you can unfollow. How many invitations a member has is set by the admins. They may give a member more, and may withdraw the invitations of a link posted where anyone can find it (house rule II).
 
 ## The service
 

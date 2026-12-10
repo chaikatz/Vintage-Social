@@ -109,7 +109,7 @@ export default function AdminMembers() {
   const promptQuota = (member: ProfileRow) => {
     showPrompt(
       `Invitations for ${member.username}`,
-      `They have ${member.invite_quota} now. Enter the new total.`,
+      `They have ${member.invite_quota} now. Enter the new total. A lower one cancels their newest invitations not used yet.`,
       (value) => {
         const n = Number.parseInt((value ?? "").trim(), 10);
         if (!Number.isInteger(n) || n < 0 || n > 1000) {

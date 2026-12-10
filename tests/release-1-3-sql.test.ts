@@ -283,7 +283,14 @@ describe("the invitations each member is given (20) and closing founding (22)", 
     const body = code(t);
     expect(t.split("\n")[0]).toBe("-- VINTAGE · production · invitations per member (release 1.3)");
     expect(flat(t)).toContain("Nobody is taken down: a member an admin gave more keeps more.");
-    expect(t).toContain("-- Nobody is told: no Activity note is filed.");
+    expect(t).toContain("-- No Activity note is filed.");
+    // Builds 1.1 and 1.2 show their member the number: the header never says only admins see it.
+    const words = flat(t.replace(/^--[ \t]?/gm, ""));
+    expect(words).toContain('builds 1.1 and 1.2 show their member "N invitations left · X of N taken up" until they update');
+    expect(t).not.toMatch(/admins only, never to members|Nobody is told/);
+    // The App Review account keeps its 5, and the shared links' fifty until they close are said.
+    expect(words).toContain("and the App Review account, which keeps its own 5 (10_reviewer_account.sql)");
+    expect(words).toContain("lets in as many as their allowance, now 50.");
     expect(body).not.toMatch(/^\s*(begin|commit)\s*;/im);
     expect(body).not.toMatch(/public\.activity/);
     expect(body).toContain("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(50), now())");
@@ -295,7 +302,8 @@ describe("the invitations each member is given (20) and closing founding (22)", 
     expect(body).toContain("on conflict (key) do update set value = excluded.value || public.app_settings.value;");
     // Only ever up to 50: one assignment, and only of members below it, approved, not house accounts.
     expect(body.match(/set invite_quota\s*=/g)).toHaveLength(1);
-    expect(flat(body.slice(raise))).toMatch(/^update public\.profiles p set invite_quota = 50 where p\.status = 'approved' and not p\.is_house and p\.invite_quota < 50 and not coalesce\(/);
+    expect(flat(body.slice(raise))).toMatch(/^update public\.profiles p set invite_quota = 50 where p\.status = 'approved' and not p\.is_house and p\.username <> 'app_review' and p\.invite_quota < 50 and not coalesce\(/);
+    expect(body.match(/p\.username <> 'app_review'/g)).toHaveLength(3);
     // Left as they are: a member whose allowance an admin last took down (0050's Launch test, word for word), in both places.
     const withdrawn = "regexp_match(ma.note, '^Invitations set to ([0-9]+) \\(was ([0-9]+)\\)\\.$')";
     expect(read(MIGRATION)).toContain(withdrawn);
@@ -310,10 +318,13 @@ describe("the invitations each member is given (20) and closing founding (22)", 
       if (!line.startsWith("--   ")) break;
       undo.push(line.replace(/^--\s+/, ""));
     }
-    expect(undo).toHaveLength(5);
+    expect(undo).toHaveLength(6);
     expect(undo[0]).toBe("update public.profiles p set invite_quota = (b.value ->> p.id::text)::integer");
-    expect(undo[2]).toBe("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(10), now())");
-    expect(undo[4]).toBe("delete from public.app_settings where key = 'invite_quota_before_50';");
+    // Unused invitations beyond what each member then has, cancelled as admin_set_invite_quota cancels them.
+    expect(undo[2]).toMatch(/^update public\.invitations set cancelled_at = now\(\) where id in \(/);
+    expect(undo[2]).toContain("private.invitations_held(i.created_by) - p.invite_quota as over");
+    expect(undo[3]).toBe("insert into public.app_settings (key, value, updated_at) values ('default_invite_quota', to_jsonb(10), now())");
+    expect(undo[5]).toBe("delete from public.app_settings where key = 'invite_quota_before_50';");
     expect(flat(read("supabase/tests/29_one_circle_0050.sql"))).toContain(flat(undo.join(" ")));
   });
 
@@ -334,8 +345,8 @@ describe("verify 21", () => {
   const text = () => read("supabase/production/21_release_1_3_verify.sql");
   const rows = () => [...code(text()).matchAll(/select (\d+)(?: as n)?, '((?:[^']|'')*)'/g)].map((m) => [Number(m[1]), m[2]] as const);
 
-  it("numbers its 28 rows, one each, in order, and reads only", () => {
-    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 28 }, (_, i) => i + 1));
+  it("numbers its 32 rows, one each, in order, and reads only", () => {
+    expect(rows().map(([n]) => n)).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
     expect(code(text())).not.toMatch(/\b(insert|update|delete)\b\s+(into\s+)?public\./i);
     expect(code(text())).toContain("select n, what, found, expected, coalesce(found = expected, false) as ok from checks order by n;");
   });
@@ -357,15 +368,15 @@ describe("verify 21", () => {
 describe("the harness runs them", () => {
   const runner = () => read("supabase/tests/run.mjs");
 
-  it("runs 29, 30, 31, 32 and 33, then 21 in 28 rows, after Release 1.2's block and before the staging runbook", () => {
+  it("runs 29, 30, 31, 32, 33 and 34, then 21 in 32 rows, after Release 1.2's block and before the staging runbook", () => {
     const r = runner();
     const at = r.indexOf('"29_one_circle_0050.sql"');
     expect(at).toBeGreaterThan(r.indexOf('const gate = join(dir, "15_house_reach_gate.sql");'));
     expect(at).toBeLessThan(r.indexOf("The staging runbook"));
     expect(r.slice(at)).toMatch(
-      /^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql", "32_post_notices_0052\.sql", "33_one_person_0053\.sql"\]\) \{/,
+      /^"29_one_circle_0050\.sql", "30_reviewer_posts_19\.sql", "31_refused_and_deleted_0051\.sql", "32_post_notices_0052\.sql", "33_one_person_0053\.sql", "34_closed_stays_closed_0054\.sql"\]\) \{/,
     );
-    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql"]) {
+    for (const file of ["29_one_circle_0050.sql", "30_reviewer_posts_19.sql", "31_refused_and_deleted_0051.sql", "32_post_notices_0052.sql", "33_one_person_0053.sql", "34_closed_stays_closed_0054.sql"]) {
       const t = read(`supabase/tests/${file}`);
       expect(t.trim().endsWith("rollback;"), file).toBe(true);
       expect(t, file).toContain("checks passed");
@@ -375,14 +386,14 @@ describe("the harness runs them", () => {
     expect(read("supabase/tests/29_one_circle_0050.sql")).toContain("\\ir ../production/22_close_founding.sql");
     expect(read("supabase/tests/30_reviewer_posts_19.sql")).toContain("\\ir ../production/19_reviewer_posts.sql");
     // 21 in both databases, every row ok; and with the review account, before 19 (row 15 f) and after it.
-    expect(r.match(/rows\.length !== 28 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
+    expect(r.match(/rows\.length !== 32 \|\| failing\.length > 0 \|\| errors\.length > 0/g)).toHaveLength(2);
     expect(r).toContain('(l.startsWith("15|") ? l.endsWith("|f") : l.endsWith("|t"))');
-    expect(r).toContain("before.length !== 28 || withPosts.length !== 28 || !beforeOk || !afterOk || errors.length > 0");
+    expect(r).toContain("before.length !== 32 || withPosts.length !== 32 || !beforeOk || !afterOk || errors.length > 0");
     const second = r.slice(r.indexOf('const alone = "vintage_0038_first";'));
     expect(second).toMatch(/psqlOn\(alone, \["-U", "vintage_owner", "-A", "-F", "\|", "-f", release13Verify\]/);
     // 20 before 21 in both databases, as production runs them (21's row 14 reads what 20 sets).
     expect(r).toContain('const allowance = join(here, "..", "production", "20_invitation_allowance.sql");');
-    const main = r.slice(r.indexOf('"33_one_person_0053.sql"]) {'), r.indexOf("The staging runbook"));
+    const main = r.slice(r.indexOf('"34_closed_stays_closed_0054.sql"]) {'), r.indexOf("The staging runbook"));
     const mainTwenty = main.indexOf('psql(["-U", "vintage_owner", "-q", "-f", allowance]');
     expect(mainTwenty).toBeGreaterThan(0);
     expect(mainTwenty).toBeLessThan(main.indexOf('psql(["-U", "vintage_owner", "-A", "-F", "|", "-f", release13Verify]'));
@@ -405,7 +416,7 @@ describe("the harness runs them", () => {
   it("the production README names 1.3's scripts after its opening, which keeps its one exception", () => {
     const readme = flat(read("supabase/production/README.md"));
     expect(readme.slice(0, 600)).toContain("with one exception: `13_restore_unsplash_house_photos.sql` is not a step.");
-    const at = readme.indexOf("## Release 1.3 (migrations 0050-0053)");
+    const at = readme.indexOf("## Release 1.3 (migrations 0050-0054)");
     expect(at).toBeGreaterThan(readme.indexOf("## Release 1.2 (migrations 0044-0049)"));
     const section = readme.slice(at);
     expect(section).toContain("Release 1.3's scripts run in the order of step 4's \"Release 1.3\" in `APP_STORE_LAUNCH.md`");
@@ -566,11 +577,14 @@ describe("0052, one notice of new photographs an hour, as every migration is wri
   it("the Privacy Policy says what is kept, and the website's copy says the same", async () => {
     const { PRIVACY_POLICY } = await import("@/legal/documents");
     const words =
-      "From version 1.3, notices of new photographs come at most once an hour: the first at once, and the rest together in one notice an hour later. For this we keep, with your account, when you were last sent one, up to when it told you, and since when another has been waiting, and nothing else. These are deleted with your account.";
+      "Since release 1.3, whichever version of the app you use, notices of new photographs come at most once an hour: the first at once, and the rest together in one notice an hour later. For this we keep, with your account, when you were last sent one, up to when it told you, and since when another has been waiting, with the new photographs it is to count until it is sent, and nothing else. These are deleted with your account.";
     const token = PRIVACY_POLICY.slice(PRIVACY_POLICY.indexOf("\n\nDevice token. "), PRIVACY_POLICY.indexOf("\n\nSharing outside VINTAGE. "));
     expect(token).toContain("It is deleted when you sign out. " + words);
-    expect(read("public/privacy.html")).toContain("since when another has been waiting, and nothing else. These are deleted with your account.");
+    expect(read("public/privacy.html")).toContain("since when another has been waiting, with the new photographs it is to count until it is sent, and nothing else. These are deleted with your account.");
+    // The notices are the server's, on every build: never "from version 1.3", which means the 1.3 app alone.
+    expect(token).not.toContain("From version 1.3, notices");
     const guide = flat(read("APP_STORE_LAUNCH.md"));
-    expect(guide).toContain('take out of the Privacy Policy\'s "Device token." paragraph everything from "From version 1.3, notices of new photographs come at most once an hour" to its end.');
+    expect(guide).toContain('take out of the Privacy Policy\'s "Device token." paragraph everything from "Since release 1.3, whichever version of the app you use, notices of new photographs come at most once an hour" to its end.');
+    expect(guide).toContain('**0054:** take out of the Privacy Policy\'s "Device token." paragraph ", with the new photographs it is to count until it is sent", and out');
   });
 });

@@ -90,7 +90,7 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
         made = await makeInvitation();
       } catch (err) {
         if (messageOf(err) === NO_INVITATIONS_LEFT) {
-          showAlert("No invitations left", "You have used every invitation you were given.");
+          showAlert("No invitations left", "You have none to send just now. Any not used yet are in Invitations, where one can be cancelled.");
         } else {
           showAlert("Couldn’t make an invitation", errorMessage(err, "No invitation was made. Try again in a moment."));
         }

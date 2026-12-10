@@ -71,7 +71,9 @@
 -- Version 6 then tells every follower of every photograph at once again
 -- (its fallback), as version 5 did. The notices owed are dropped. Run it
 -- before version 5 is ever deployed again (APP_STORE_LAUNCH.md step 4,
--- "Release 1.3", the way back for push version 6).
+-- "Release 1.3", the way back for push version 6), and after 0054's way
+-- back (supabase/tests/0054_rollback.sql), which puts this file's two
+-- functions back as they are here.
 
 set local lock_timeout = '5s';
 

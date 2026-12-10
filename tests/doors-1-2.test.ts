@@ -89,7 +89,7 @@ describe("the invitation card's Accept", () => {
 
   it("makes no account for an invitation it already knows is unknown or spent", () => {
     expect(submit).toMatch(
-      /code:\s*describeSlugProblem\(slugFromInput\(code\)\) \?\?\s*\(!code\.trim\(\)\s*\? "Enter your invitation\."\s*: unknown\s*\? "That invitation isn’t open\."\s*: closed\s*\? "Every invitation behind this link has been taken up\."\s*: null\),/,
+      /code:\s*describeSlugProblem\(slugFromInput\(code\)\) \?\?\s*\(!code\.trim\(\)\s*\? "Enter your invitation\."\s*: unknown\s*\? "That invitation isn’t open\."\s*: closed\s*\? "The member behind this link has no invitations left\."\s*: null\),/,
     );
     expect(submit).toMatch(/if \(Object\.values\(next\)\.some\(Boolean\)\) return;\s*$/);
   });

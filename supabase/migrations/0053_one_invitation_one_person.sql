@@ -31,6 +31,10 @@
 -- ensure_invite_link hands 1.1 and 1.2 an allowance equal to what is used,
 -- so those builds stop offering a link that lets no one in. The 1.3 app
 -- never offers a shared link; it lets a member close their old one.
+-- (0054 closes it by marking it, invite_links.closed_at, not by deleting
+-- it as close_shared_link does here, so it stays closed on every build;
+-- and keeps the App Review account's link open by its username too, out
+-- of reach of Close it.)
 --
 -- One allowance. private.invitations_held(member) = the members who
 -- joined on their invitations + their live unused one-person invitations
@@ -80,7 +84,9 @@
 -- table and its indexes if missing, every function replaced.
 --
 -- Rollback. supabase/tests/0053_rollback.sql, pasted whole into the SQL
--- editor (one run, one transaction, safe to run again). It runs:
+-- editor (one run, one transaction, safe to run again), after 0054's
+-- (supabase/tests/0054_rollback.sql): while 0054 is there it stops at its
+-- first statement, changing nothing. It runs:
 --   drop function if exists public.create_invitation();
 --   drop function if exists public.my_invitations();
 --   drop function if exists public.cancel_invitation(uuid);

@@ -54,7 +54,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-const { LINK_SPENT, RESET_REDIRECT, linkSpent, resetAppLink, resetLinkParams, sendPasswordReset, setNewPassword, leaveAfterNewPassword } =
+const { LINK_SPENT, RESET_REDIRECT, linkSpent, onAnIPhone, resetAppLink, resetLinkParams, sendPasswordReset, setNewPassword, leaveAfterNewPassword } =
   await import("@/api/password");
 const { errorMessage } = await import("@/utils/errorMessage");
 
@@ -94,6 +94,15 @@ describe("the link in the email", () => {
 
   it("is handed to the app as its own scheme, with the same token", () => {
     expect(resetAppLink(HASH)).toBe(`vintage://new-password?token_hash=${HASH}&type=recovery`);
+  });
+
+  it("is offered to the app only on an iPhone (or an iPad), never on a computer", () => {
+    expect(onAnIPhone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")).toBe(true);
+    expect(onAnIPhone("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148")).toBe(true);
+    expect(onAnIPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15")).toBe(false);
+    expect(onAnIPhone("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")).toBe(false);
+    expect(onAnIPhone(undefined)).toBe(false);
+    expect(onAnIPhone(null)).toBe(false);
   });
 });
 
@@ -217,9 +226,10 @@ describe("the screens", () => {
     expect(next).toContain('blurb="Your password is changed. Sign in with it in VINTAGE."');
   });
 
-  it("offers the app, on the website only, with the same link", () => {
+  it("offers the app, on the website on an iPhone only, with the same link", () => {
+    expect(next).toContain('const phone = web && typeof navigator !== "undefined" && onAnIPhone(navigator.userAgent);');
     expect(next).toMatch(
-      /\{web \? \(\s*<Text style=\{styles\.handoff\}>\s*Have VINTAGE on this phone\?\{" "\}\s*<Text\s+style=\{styles\.handoffLink\}\s+accessibilityRole="link"\s+onPress=\{\(\) => window\.location\.assign\(resetAppLink\(tokenHash\)\)\}\s*>\s*Open it there\.\s*<\/Text>\s*<\/Text>\s*\) : null\}/,
+      /\{phone \? \(\s*<Text style=\{styles\.handoff\}>\s*Have VINTAGE on this phone\?\{" "\}\s*<Text\s+style=\{styles\.handoffLink\}\s+accessibilityRole="link"\s+onPress=\{\(\) => window\.location\.assign\(resetAppLink\(tokenHash\)\)\}\s*>\s*Open it there\.\s*<\/Text>\s*<\/Text>\s*\) : null\}/,
     );
   });
 

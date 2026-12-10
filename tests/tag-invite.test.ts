@@ -79,7 +79,7 @@ describe("Who was there", () => {
   it("with every invitation spoken for, says so and sends nothing", () => {
     expect(picker).toMatch(/const NO_INVITATIONS_LEFT = "You have no invitations left\.";/);
     expect(invite).toMatch(
-      /if \(messageOf\(err\) === NO_INVITATIONS_LEFT\) \{\s*showAlert\("No invitations left", "You have used every invitation you were given\."\);\s*\} else \{\s*showAlert\("Couldn’t make an invitation", errorMessage\(err, "No invitation was made\. Try again in a moment\."\)\);\s*\}\s*return;/,
+      /if \(messageOf\(err\) === NO_INVITATIONS_LEFT\) \{\s*showAlert\("No invitations left", "You have none to send just now\. Any not used yet are in Invitations, where one can be cancelled\."\);\s*\} else \{\s*showAlert\("Couldn’t make an invitation", errorMessage\(err, "No invitation was made\. Try again in a moment\."\)\);\s*\}\s*return;/,
     );
     // The words are the database's own refusal (0053).
     expect(read("supabase/migrations/0053_one_invitation_one_person.sql")).toContain("raise exception 'You have no invitations left.';");

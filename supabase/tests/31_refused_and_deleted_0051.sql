@@ -13,8 +13,9 @@
 -- for an account never asked about, the account and its files' rows gone
 -- for the one asked, nothing more after, and a refusal once the account
 -- has become an admin's. Then the retry job, run as pg_cron runs it, who
--- may call what, and the way back (supabase/tests/0051_rollback.sql, run
--- as written, twice): a rejected account joins again. The file is applied
+-- may call what, and the way back (supabase/tests/0051_rollback.sql): while
+-- 0053 is there it stops and changes nothing; after 0054's and 0053's ways
+-- back, run as written, twice: a rejected account joins again. The file is applied
 -- once at the start, again over itself, and once more after its way back.
 -- Runs in one transaction and rolls back.
 
@@ -346,7 +347,28 @@ insert into tests.results (name, expected, actual) values
    (select count(*)::text from public.account_deletions where profile_id = :'ned'));
 delete from public.account_deletions where profile_id = :'ned';
 
+-- While 0053 is there, its way back stops at its first statement and
+-- changes nothing: in the SQL editor the whole paste is one transaction,
+-- which the first error undoes; here, a savepoint, every statement after
+-- the first refused, and the savepoint undone.
+savepoint d51_order;
+\set ON_ERROR_STOP 0
 \o /dev/null
+\ir 0051_rollback.sql
+\o
+\set ON_ERROR_STOP 1
+rollback to savepoint d51_order;
+insert into tests.results (name, expected, actual) values
+  ('while 0053 is there, its way back stops at once and changes nothing: the job, the table, both functions, the ways in as they were', '1|account_deletions|2|5',
+   (select count(*)::text from cron.job where jobname = 'vintage-deletion-retry') || '|' ||
+   coalesce(to_regclass('public.account_deletions')::text, '-') || '|' ||
+   (select count(*)::text from pg_proc p where p.oid in (to_regprocedure('public.admin_delete_account(uuid,text)'), to_regprocedure('public.finish_account_deletion(uuid)'))) || '|' ||
+   (select count(*)::text from d51_fn f join pg_proc p on p.oid = f.sig::regprocedure where md5(p.prosrc) = f.src and p.proacl::text = f.acl));
+
+-- So 0054's and 0053's ways back first, as the guide says (reverse order).
+\o /dev/null
+\ir 0054_rollback.sql
+\ir 0053_rollback.sql
 \ir 0051_rollback.sql
 \ir 0051_rollback.sql
 \o

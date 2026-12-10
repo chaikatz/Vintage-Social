@@ -93,7 +93,11 @@
 -- grants. A rejected account can then take up an invitation again, and
 -- the record of the deletions done goes with the table (copy it first if
 -- it is wanted: select * from public.account_deletions;). 1.3's Delete
--- then says it needs migration 0051.
+-- then says it needs migration 0051. Undo in the reverse of the order
+-- applied: 0054 and 0053 before 0051 (this file's way back puts back
+-- 0044's redeem_invite_link and 0039's join_with_invite, which would also
+-- undo 0053's), and 0052 before push version 6. The rollback file stops
+-- at its first statement, changing nothing, while 0053 is there.
 
 set local lock_timeout = '5s';
 

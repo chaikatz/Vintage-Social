@@ -97,7 +97,7 @@ describe("the card", () => {
     expect(PRIVACY_POLICY).toContain("admins may note against a member’s account which circle they belong to. Only admins see it,");
     expect(PRIVACY_POLICY).toContain("never from the days you open the app, or from what you look at.");
     expect(PRIVACY_POLICY).toContain("From version 1.3 each invitation is for one person: we keep, with your account, the invitations you make, when, and whether and by whom each was used");
-    expect(PRIVACY_POLICY).toContain("From version 1.3, notices of new photographs come at most once an hour");
+    expect(PRIVACY_POLICY).toContain("Since release 1.3, whichever version of the app you use, notices of new photographs come at most once an hour");
     expect(PRIVACY_POLICY).toContain("We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.");
     expect(PRIVACY_POLICY).toMatch(/Emails that let you choose a new password are sent through [^.]*our email delivery provider/);
     // The card counts nothing it might leave out.

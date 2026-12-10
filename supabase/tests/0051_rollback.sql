@@ -14,6 +14,13 @@
 -- APP_STORE_LAUNCH.md step 10 says, and its done_at set; dropped while it
 -- waits, the account stays suspended, and nothing asks for its files.
 --
+-- Undo in the reverse of the order applied: 0054 and 0053 first
+-- (supabase/tests/0054_rollback.sql, then supabase/tests/0053_rollback.sql).
+-- This file puts back 0044's redeem_invite_link and 0039's
+-- join_with_invite, which would undo 0053's way in for builds 1.1 and 1.2
+-- too, so while 0053 is there it stops at its first statement, changing
+-- nothing: "Undo 0053 first".
+--
 -- Paste the whole file into the SQL editor and run it once: one run is
 -- one transaction, and a lock not granted within five seconds stops it
 -- and undoes all of it. Safe to run again: a job already gone is skipped.
@@ -22,6 +29,14 @@
 -- checks it leaves things so, then applies 0051 again).
 
 set local lock_timeout = '5s';
+
+do $order$
+begin
+  if to_regclass('public.invitations') is not null then
+    raise exception 'Undo 0053 first: supabase/tests/0053_rollback.sql.';
+  end if;
+end
+$order$;
 
 select cron.unschedule(jobid) from cron.job where jobname = 'vintage-deletion-retry';
 drop function if exists public.admin_delete_account(uuid, text);

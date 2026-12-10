@@ -193,7 +193,7 @@ function page({
   const description = known
     ? open
       ? "A members' club for photographs. Someone put your name forward."
-      : "Every invitation they were given has since been taken up."
+      : "They have no invitations left now."
     : "A members' club for photographs, by invitation only.";
 
   const heading = unavailable
@@ -201,7 +201,7 @@ function page({
     : known
       ? open
         ? `${escapeHtml(inviter!)} invited you to VINTAGE.`
-        : `${escapeHtml(inviter!)} invited you — but every invitation they were given has since been taken up.`
+        : `${escapeHtml(inviter!)} invited you, but has no invitations left now.`
       : "This invitation is no longer open.";
 
   // The app's own scheme, so someone who already has VINTAGE lands straight
