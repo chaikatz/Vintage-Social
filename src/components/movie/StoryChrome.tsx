@@ -143,6 +143,8 @@ export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZo
           accessibilityRole="adjustable"
           accessibilityLabel={stage.label}
           accessibilityValue={{ text: stage.value }}
+          // The browser's readers take the same words from here.
+          aria-valuetext={stage.value}
           accessibilityHint={stage.hint}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]}
           onAccessibilityAction={(e) => {
