@@ -1,0 +1,295 @@
+import { NO_EDITS, dated, editEras, type EraEdits } from "@/utils/eraEdits";
+import { eraSpan } from "@/components/eraBook";
+import { GAP_MIN_DAYS, gapLabel } from "@/utils/timeline";
+import { signatureDate } from "@/utils/time";
+import type { PostRow } from "@/types/db";
+
+/**
+ * Year in Film: a few cards about what a member posted in a year, shown to
+ * them alone, on their own Movie, in December and January. Every card is
+ * worked out on the phone from the photographs the profile already holds
+ * and the eras as the member arranged them. Nothing is recorded to make
+ * it, and nothing about it is kept.
+ *
+ * Only what those rows can say truthfully: how many, which chapters, which
+ * places, the oldest photograph posted, and the day photographed most
+ * (from the capture dates already on the photographs). Not who was
+ * photographed most (tags across a member's photographs are read nowhere,
+ * and the card would be about other members), and not the day the Memory
+ * Room went back to most (how often it opens on a day is not recorded, and
+ * must not be: the Privacy Policy says the app does not note what you look
+ * at).
+ */
+
+/** Fewer posted in the year than this: no Year in Film. */
+export const YEAR_MIN_POSTS = 3;
+/** A day needs this many photographs to be "the day you photographed most". */
+export const DAY_MIN = 3;
+/** Chapters listed on the chapters card. */
+export const LIST_MOST = 4;
+/** Places named in the places headline. */
+export const PLACES_NAMED = 3;
+/** Posted at least this long after the shutter to be "the oldest photograph you posted": the timeline's own gap. */
+export const OLDEST_MIN_DAYS = GAP_MIN_DAYS;
+
+const DAY_MS = 86_400_000;
+
+export type YearRow = Pick<PostRow, "id" | "taken_at" | "created_at" | "location" | "media_type">;
+
+export type YearCard<T> =
+  | { kind: "count"; photographs: number; films: number; earlier: number; total: number; picture: T }
+  | { kind: "chapters"; chapters: { key: string; title: string; span: string; added: number }[]; total: number; picture: T }
+  | { kind: "places"; places: { name: string; count: number }[]; total: number; repeated: number; picture: T }
+  | { kind: "oldest"; post: T; days: number }
+  | { kind: "day"; day: { year: number; month: number; date: number }; count: number; picture: T };
+
+export interface YearInFilm<T> {
+  year: number;
+  cards: YearCard<T>[];
+}
+
+/** The year Year in Film is about now: this one in December, the one just ended in January, and none otherwise. */
+export function yearInFilmYear(now: Date): number | null {
+  const month = now.getMonth();
+  if (month === 11) return now.getFullYear();
+  if (month === 0) return now.getFullYear() - 1;
+  return null;
+}
+
+function time(iso: string): number {
+  const t = new Date(iso).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/** The newest posted of `posts` (ties: the first given). */
+function newestPosted<T extends YearRow>(posts: readonly T[]): T {
+  return posts.reduce((best, p) => (p.created_at > best.created_at ? p : best));
+}
+
+/** The newest-posted photograph, or a film when there is no photograph. */
+function pictureOf<T extends YearRow>(posts: readonly T[]): T {
+  const photographs = posts.filter((p) => p.media_type !== "video");
+  return newestPosted(photographs.length > 0 ? photographs : posts);
+}
+
+/**
+ * The year's cards, from the member's own rows as the profile read them
+ * and their eras as they arranged them; null when they posted fewer than
+ * YEAR_MIN_POSTS in it. A photograph belongs to the year it was posted in,
+ * on the phone's calendar.
+ */
+export function yearInFilm<T extends YearRow>(posts: readonly T[], edits: EraEdits | undefined, year: number): YearInFilm<T> | null {
+  const mine = posts.filter((p) => {
+    const t = new Date(p.created_at);
+    return !Number.isNaN(t.getTime()) && t.getFullYear() === year;
+  });
+  if (mine.length < YEAR_MIN_POSTS) return null;
+  const ids = new Set(mine.map((p) => p.id));
+  const cards: YearCard<T>[] = [];
+
+  // How many.
+  const films = mine.filter((p) => p.media_type === "video").length;
+  const earlier = mine.filter((p) => dated(p) && new Date(p.taken_at!).getFullYear() < year).length;
+  cards.push({ kind: "count", photographs: mine.length - films, films, earlier, total: mine.length, picture: pictureOf(mine) });
+
+  // The chapters added to: the Eras view's own eras, over all of the member's rows.
+  const added = editEras([...posts], edits ?? NO_EDITS)
+    .map((era) => ({ era, added: era.posts.filter((p) => ids.has(p.id)) }))
+    .filter((e) => e.added.length > 0)
+    .sort((a, b) => b.added.length - a.added.length || b.era.latest.getTime() - a.era.latest.getTime());
+  if (added.length > 0) {
+    cards.push({
+      kind: "chapters",
+      chapters: added.map(({ era, added: these }) => ({ key: era.key, title: era.title, span: eraSpan(era), added: these.length })),
+      total: added.length,
+      picture: pictureOf(added[0].added),
+    });
+  }
+
+  // The places, merged however they were written, named as most lately written.
+  const places = new Map<string, T[]>();
+  for (const p of mine) {
+    const place = p.location?.trim();
+    if (!place) continue;
+    const key = place.toLocaleLowerCase();
+    const list = places.get(key);
+    if (list) list.push(p);
+    else places.set(key, [p]);
+  }
+  if (places.size > 0) {
+    const named = [...places.values()]
+      .map((list) => ({ name: newestPosted(list).location!.trim(), count: list.length, list }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    cards.push({
+      kind: "places",
+      places: named.map(({ name, count }) => ({ name, count })),
+      total: named.length,
+      repeated: named.filter((p) => p.count >= 2).length,
+      picture: pictureOf(named[0].list),
+    });
+  }
+
+  // The oldest photograph posted: taken in an earlier year, and posted well after.
+  let oldest: { post: T; taken: number; days: number } | null = null;
+  for (const p of mine) {
+    if (!dated(p)) continue;
+    const taken = new Date(p.taken_at!);
+    if (taken.getFullYear() >= year) continue;
+    const days = (time(p.created_at) - taken.getTime()) / DAY_MS;
+    if (days < OLDEST_MIN_DAYS) continue;
+    const t = taken.getTime();
+    if (!oldest || t < oldest.taken || (t === oldest.taken && p.created_at < oldest.post.created_at)) oldest = { post: p, taken: t, days };
+  }
+  if (oldest) cards.push({ kind: "oldest", post: oldest.post, days: oldest.days });
+
+  // The day photographed most, by the capture dates on the photographs.
+  const days = new Map<string, { day: { year: number; month: number; date: number }; posts: T[] }>();
+  for (const p of mine) {
+    if (!dated(p)) continue;
+    const taken = new Date(p.taken_at!);
+    const day = { year: taken.getFullYear(), month: taken.getMonth(), date: taken.getDate() };
+    const key = `${day.year}-${day.month}-${day.date}`;
+    const entry = days.get(key);
+    if (entry) entry.posts.push(p);
+    else days.set(key, { day, posts: [p] });
+  }
+  let most: { day: { year: number; month: number; date: number }; posts: T[] } | null = null;
+  const order = (d: { year: number; month: number; date: number }) => d.year * 10_000 + d.month * 100 + d.date;
+  for (const entry of days.values()) {
+    if (!most || entry.posts.length > most.posts.length || (entry.posts.length === most.posts.length && order(entry.day) > order(most.day))) most = entry;
+  }
+  if (most && most.posts.length >= DAY_MIN) {
+    const latest = most.posts.reduce((best, p) => (time(p.taken_at!) > time(best.taken_at!) ? p : best));
+    cards.push({ kind: "day", day: most.day, count: most.posts.length, picture: latest });
+  }
+
+  return { year, cards };
+}
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const MONTHS_LONG = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/** One to nine in words, as the app writes small numbers in a sentence; the rest in figures. */
+export function spelled(n: number): string {
+  return Number.isInteger(n) && n >= 1 && n <= 9 ? SMALL[n] : String(n);
+}
+
+/** The same, at the start of a sentence. */
+export function Spelled(n: number): string {
+  const s = spelled(n);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** `this year`, or `in 2026` once that year is over. */
+export function yearWhen(year: number, now: Date): string {
+  return now.getFullYear() === year ? "this year" : `in ${year}`;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}
+
+function monthYear(iso: string): string {
+  const d = new Date(iso);
+  return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Sentences joined as VoiceOver reads them, each ending once. */
+function sentences(parts: (string | null | undefined)[]): string {
+  return parts
+    .map((p) => p?.trim())
+    .filter((p): p is string => Boolean(p))
+    .map((p) => (/[.!?…]$/.test(p) ? p : `${p}.`))
+    .join(" ");
+}
+
+/** A card's words: its kicker, headline, a line under it, its list, and what VoiceOver says. */
+export function yearCardWords(
+  card: YearCard<YearRow & { caption?: string }>,
+  year: number,
+  now: Date,
+): { kicker: string; headline: string; body: string | null; list: { left: string; right: string }[]; spoken: string } {
+  const when = yearWhen(year, now);
+  let kicker: string;
+  let headline: string;
+  let body: string | null = null;
+  const list: { left: string; right: string }[] = [];
+  switch (card.kind) {
+    case "count": {
+      const p = card.photographs;
+      const f = card.films;
+      kicker = `Your ${year}, in film`;
+      headline =
+        p > 0 && f > 0
+          ? `${Spelled(p)} ${plural(p, "photograph", "photographs")} and ${spelled(f)} ${plural(f, "film", "films")}.`
+          : p > 0
+            ? `${Spelled(p)} ${plural(p, "photograph", "photographs")}.`
+            : `${Spelled(f)} ${plural(f, "film", "films")}.`;
+      const k = card.earlier;
+      if (k > 0 && k === card.total) body = `All of them were taken before ${year}.`;
+      else if (k > 0) body = `${Spelled(k)} of them ${k === 1 ? "was" : "were"} taken before ${year}.`;
+      break;
+    }
+    case "chapters": {
+      const n = card.total;
+      kicker = "Your chapters";
+      headline = `You added to ${spelled(n)} ${plural(n, "chapter", "chapters")} ${when}.`;
+      for (const ch of card.chapters.slice(0, LIST_MOST)) list.push({ left: ch.title, right: ch.span });
+      if (n > LIST_MOST) list.push({ left: `and ${n - LIST_MOST} more`, right: "" });
+      break;
+    }
+    case "places": {
+      const names = card.places.map((p) => p.name);
+      const n = names.length;
+      kicker = "Your places";
+      headline =
+        n === 1
+          ? `${names[0]}.`
+          : n === 2
+            ? `${names[0]} and ${names[1]}.`
+            : n === 3
+              ? `${names[0]}, ${names[1]} and ${names[2]}.`
+              : `${names.slice(0, PLACES_NAMED).join(", ")} and ${n - PLACES_NAMED} more.`;
+      if (n === 1) {
+        const c = card.places[0].count;
+        body = `${Spelled(c)} ${plural(c, "photograph", "photographs")} from there.`;
+      } else if (card.repeated === 0) body = `${Spelled(n)} places, each once.`;
+      else if (card.repeated === n) body = `${Spelled(n)} places, every one more than once.`;
+      else body = `${Spelled(n)} places, ${spelled(card.repeated)} of them more than once.`;
+      break;
+    }
+    case "oldest": {
+      const place = card.post.location?.trim();
+      const taken = monthYear(card.post.taken_at!);
+      kicker = "The oldest photograph you posted";
+      headline = place ? `${place}, ${taken}.` : `${taken}.`;
+      body = `You posted it in ${MONTHS_LONG[new Date(card.post.created_at).getMonth()]}, ${gapLabel(card.days)} after it was taken.`;
+      break;
+    }
+    case "day": {
+      const { year: y, month, date } = card.day;
+      kicker = "The day you photographed most";
+      headline = `${signatureDate(new Date(y, month, date, 12).toISOString())}.`;
+      body = `${Spelled(card.count)} of the photographs you posted ${when} are from that day.`;
+      break;
+    }
+  }
+  const spoken = sentences([kicker, headline, body, ...list.map((row) => (row.right ? `${row.left}, ${row.right}` : row.left))]);
+  return { kicker, headline, body, list, spoken };
+}
+
+/** The banner on your own Movie that opens the year. */
+export function yearBannerWords(year: number, cards: number): { title: string; action: string; hint: string } {
+  return {
+    title: `Your ${year}, in film`,
+    action: "Open",
+    hint: `Opens ${spelled(cards)} ${plural(cards, "card", "cards")} about what you posted in ${year}.`,
+  };
+}
