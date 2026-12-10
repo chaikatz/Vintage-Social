@@ -34,6 +34,15 @@ interface Props {
   zones: Zone[];
   /** Hidden where the stage has a control of its own across it (the film's end card). */
   showZones?: boolean;
+  /**
+   * The zones under the stage instead of over it, for a stage with words
+   * that scroll (Year in Film): a touch on the words is theirs, and one
+   * anywhere else falls through to the zones. The stage's own content
+   * lets touches through wherever it has nothing to scroll or press.
+   */
+  zonesUnder?: boolean;
+  /** Whether a swipe down may close the story now; without it, it always may. */
+  swipeCloses?: () => boolean;
   /** Pressed, held or dragged: the film waits while it is. */
   onHold?: (held: boolean) => void;
   /** The stage as VoiceOver has it: one adjustable element, swiped up and down. */
@@ -54,7 +63,22 @@ interface Props {
  * and the stage between them as VoiceOver reads it. The dark room in
  * either print.
  */
-export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZones = true, onHold, stage, keys, children, overlay, foreground }: Props) {
+export function StoryChrome({
+  bars,
+  progress,
+  closeLabel,
+  onClose,
+  zones,
+  showZones = true,
+  zonesUnder = false,
+  swipeCloses,
+  onHold,
+  stage,
+  keys,
+  children,
+  overlay,
+  foreground,
+}: Props) {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const [drag] = useState(() => new Animated.Value(0));
@@ -78,12 +102,26 @@ export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZo
   close.current = onClose;
   const stillRef = useRef(still);
   stillRef.current = still;
+  const mayClose = useRef(swipeCloses);
+  mayClose.current = swipeCloses;
+
+  // A quick tap's press-out comes a moment after its press (Pressability
+  // holds it to a least press time), and a zone taken away in between
+  // (Next on the last scene brings the end card, which has no zones) never
+  // sends it. So the zones going lets go of the press they held: Watch
+  // again never starts on a film still held.
+  useEffect(() => {
+    if (showZones || !touch.current.pressing) return;
+    touch.current.pressing = false;
+    hold.current?.(touch.current.dragging);
+  }, [showZones]);
 
   // Swipe down to close: the stage follows the finger (not under Reduce Motion), and goes back if let go short.
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_e, g) => g.dy > 10 && Math.abs(g.dy) > 1.5 * Math.abs(g.dx),
+        onMoveShouldSetPanResponderCapture: (_e, g) =>
+          g.dy > 10 && Math.abs(g.dy) > 1.5 * Math.abs(g.dx) && (mayClose.current?.() ?? true),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => dragRef.current(true),
         onPanResponderMove: (_e, g) => {
@@ -132,13 +170,33 @@ export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZo
 
   const top = insets.top + BAR_TOP;
   const dim = drag.interpolate({ inputRange: [0, 320], outputRange: [1, 0.55], extrapolate: "clamp" });
+  const zoneRow = showZones ? (
+    <View style={[styles.zones, { top: top + CHROME_TOP - BAR_TOP }]}>
+      {zones.map((z, i) => (
+        <Pressable
+          key={i}
+          style={{ flex: z.flex }}
+          onPress={z.onPress}
+          onPressIn={() => press(true)}
+          onPressOut={() => press(false)}
+          // Held past this, it was a hold, not a tap: nothing moves on when it is let go.
+          onLongPress={() => undefined}
+          delayLongPress={HOLD_MS}
+          accessibilityRole="button"
+          accessibilityLabel={z.label}
+        />
+      ))}
+    </View>
+  ) : null;
 
   return (
     <View style={styles.root}>
       <Animated.View style={[styles.root, { opacity: dim, transform: [{ translateY: drag }] }]} {...pan.panHandlers}>
         <View style={{ height: top + CHROME_TOP - BAR_TOP }} />
+        {zonesUnder ? zoneRow : null}
         <View
           style={styles.stage}
+          pointerEvents={zonesUnder ? "box-none" : "auto"}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={stage.label}
@@ -156,24 +214,7 @@ export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZo
           {children}
         </View>
         {overlay}
-        {showZones ? (
-          <View style={[styles.zones, { top: top + CHROME_TOP - BAR_TOP }]}>
-            {zones.map((z, i) => (
-              <Pressable
-                key={i}
-                style={{ flex: z.flex }}
-                onPress={z.onPress}
-                onPressIn={() => press(true)}
-                onPressOut={() => press(false)}
-                // Held past this, it was a hold, not a tap: nothing moves on when it is let go.
-                onLongPress={() => undefined}
-                delayLongPress={HOLD_MS}
-                accessibilityRole="button"
-                accessibilityLabel={z.label}
-              />
-            ))}
-          </View>
-        ) : null}
+        {zonesUnder ? null : zoneRow}
         {foreground}
         <StoryBars bars={bars} progress={progress} top={top} />
         <Pressable

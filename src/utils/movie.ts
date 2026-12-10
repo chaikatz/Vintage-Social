@@ -247,6 +247,55 @@ export function reelBars(reel: Reel<unknown>, index: number): Bars {
   return { count, fills, current: { segment, from, to: (passed + 1) / size } };
 }
 
+// ---------------------------------------------------------------------------
+// A scene on the stage
+// ---------------------------------------------------------------------------
+
+/**
+ * A scene's words as MovieScene sets them: the dateline over the frame
+ * (Courier, a 15 pt line, two lines at most, growing with the text size
+ * to twice its size) and the caption under it (Georgia, a 26 pt line,
+ * four lines at most, to 1.6 times), each with its gap to the frame. iOS
+ * grows a line's height with its text.
+ */
+export const SCENE_WORDS = {
+  dateline: { line: 15, lines: 2, most: 2, gap: 12 },
+  caption: { line: 26, lines: 4, most: 1.6, gap: 16 },
+} as const;
+/** The frame is never taller than this share of the stage. */
+export const MAX_FRAME = 0.62;
+
+/**
+ * The most height a scene's words can take at the text size `fontScale`:
+ * the dateline and the caption at their most lines (one line where there
+ * is none, as the scene keeps the room), and the two gaps.
+ */
+export function sceneWordsRoom(fontScale: number, words: { dateline: boolean; caption: boolean }): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const { dateline, caption } = SCENE_WORDS;
+  const datelineLine = Math.ceil(dateline.line * Math.min(scale, dateline.most));
+  const captionLine = Math.ceil(caption.line * Math.min(scale, caption.most));
+  return datelineLine * (words.dateline ? dateline.lines : 1) + dateline.gap + captionLine * (words.caption ? caption.lines : 1) + caption.gap;
+}
+
+/**
+ * The frame a photograph is shown in on a stage of `stage`: its own
+ * (clamped) proportions `ratio`, `inset` from the sides, never taller than
+ * MAX_FRAME of the stage, and never so tall that the words round it
+ * (`words` high, sceneWordsRoom) would run off the stage. At the largest
+ * text sizes the photograph gives way, not the words.
+ */
+export function sceneFrame(ratio: number, stage: { width: number; height: number }, inset: number, words: number): { width: number; height: number } {
+  let width = Math.max(0, stage.width - inset * 2);
+  let height = width / ratio;
+  const most = Math.max(0, Math.min(stage.height * MAX_FRAME, stage.height - words));
+  if (height > most) {
+    height = most;
+    width = height * ratio;
+  }
+  return { width: Math.floor(width), height: Math.floor(height) };
+}
+
 /** A slow move over a photograph: scale and drift (as fractions of the frame) at its start and end. */
 export interface Pan {
   fromScale: number;
@@ -320,6 +369,15 @@ export function posterMeta(reel: Reel<unknown>): string {
   if (eras > 0) parts.push(counted(eras, "chapter", "chapters"));
   if (reel.scenes.length > 0) parts.push(counted(reel.scenes.length, "scene", "scenes"));
   return parts.filter(Boolean).join(" · ");
+}
+
+/** The poster's line as VoiceOver says it: `2019 to 2026, 5 chapters, 15 scenes`. */
+export function posterSpoken(reel: Reel<unknown>): string {
+  const eras = eraChapters(reel);
+  const parts = [reelYearsSpoken(reel)];
+  if (eras > 0) parts.push(counted(eras, "chapter", "chapters"));
+  if (reel.scenes.length > 0) parts.push(counted(reel.scenes.length, "scene", "scenes"));
+  return parts.filter(Boolean).join(", ");
 }
 
 /** What the view says about how fresh the film is: it is cut again with every post, and when the newest went up. */

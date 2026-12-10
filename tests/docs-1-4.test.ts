@@ -38,11 +38,20 @@ describe("the README for 1.4", () => {
   });
 
   it("names Year in Film's five cards and the two that are not built", () => {
-    for (const card of ["how many you posted", "the chapters you added to", "your places", "the oldest photograph you posted", "the day you photographed most"]) {
+    for (const card of ["how many you posted", "the chapters you added to", "your places", "the oldest photograph you posted that year", "the day you posted most from"]) {
       expect(movie, card).toContain(card);
     }
+    // What the rows cannot say is never claimed: the day photographed most would need the photographs never posted.
+    expect(movie).toContain("so it is not called the day you photographed most");
+    expect(movie).toContain("Photographs and films are counted apart on every card.");
     expect(movie).toContain('"Who you photographed most" is not there');
     expect(movie).toContain('"the day you went back to most"');
+  });
+
+  it("says the grain loops on the driver, and the words win at the largest text sizes", () => {
+    expect(movie).toContain("the grain's flicker is one timing the driver loops itself");
+    expect(movie).toContain("a scene's photograph gets smaller so its words stay on the stage");
+    expect(movie).toContain("Year in Film's words scroll (its tap zones lie under them)");
   });
 
   it("names the tests", () => {
@@ -72,12 +81,27 @@ describe("the launch guide for 1.4", () => {
       '"VINTAGE presents", "Chapter 1"',
       '"Paused"',
       '"To be continued." and Watch again. No sound at any point.',
+      "tap Watch again: the countdown runs at once, with no tap to start it.",
       '"Close the movie"',
       '"Your 2026, in film"',
       '"Scene 3 of 12. Photograph, …"',
     ]) {
       expect(phone, words).toContain(words);
     }
+  });
+
+  it("asks only what a working build does", () => {
+    // An era is a place and a year (or a season and a year), by the date taken: a post shares both to join one.
+    expect(phone).toContain("Post a photograph taken in the same place and the same year as one of your eras");
+    expect(phone).toContain('plays in that year\'s "Interlude" instead');
+    expect(phone).toContain('"Chapter 1" (or "Interlude", when your oldest photographs are in no era)');
+    // Year in Film is about the year the banner names, and needs three posts in it.
+    expect(phone).toContain("with three or more posts in that year");
+    expect(phone).toContain("Check the counts against your own posts in the year the banner names");
+    expect(phone).not.toContain("your own posts this year");
+    // The movie's cards fit; Year in Film's words scroll.
+    expect(phone).not.toContain("still read whole (they scroll)");
+    expect(phone).toContain("drag them to scroll; a tap on them still goes on (right) or back (left).");
   });
 
   it("comes after 1.3's checks, in section 6", () => {

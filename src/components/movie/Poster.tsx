@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { colors, radii, spacing, type } from "@/theme";
-import { posterMeta, type Reel } from "@/utils/movie";
+import { posterMeta, posterSpoken, type Reel } from "@/utils/movie";
 import { PhotoTile } from "../PhotoGrid";
 import type { PostRow } from "@/types/db";
 
@@ -34,6 +34,7 @@ export function Poster({
   const { width } = useWindowDimensions();
   const [tall, setTall] = useState(MIN_TALL);
   const label = own ? "Play your movie" : `Play ${member ?? name}’s movie`;
+  const said = posterSpoken(reel);
   return (
     <Pressable
       onPress={onPlay}
@@ -41,7 +42,8 @@ export function Poster({
       style={({ pressed }) => [styles.poster, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={`${name}. A life in photographs. ${posterMeta(reel)}.`}
+      // Said as words: "2019 to 2026, 5 chapters", not the dots and the dash the line is set in.
+      accessibilityHint={[`${name}. A life in photographs.`, said ? `${said}.` : ""].filter(Boolean).join(" ")}
     >
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {reel.newest ? <PhotoTile post={reel.newest} size={width - MARGIN * 2} height={tall} full onPress={() => undefined} /> : null}

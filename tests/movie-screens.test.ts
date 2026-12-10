@@ -140,6 +140,25 @@ describe("movement", () => {
     // The bars are moved in, never scaled about an origin the browser draws differently.
     expect(movie.StoryChrome).not.toMatch(/transformOrigin|scaleX/);
   });
+
+  it("gives each item a value of its own, at 0 from its first drawing, so a bar never shows the last item's end", () => {
+    const clock = movie.useReelClock;
+    expect(clock).toMatch(
+      /if \(place\.current == null \|\| place\.current\.key !== itemKey\) \{\s*place\.current = \{ key: itemKey, at: 0, run: \(place\.current\?\.run \?\? 0\) \+ 1, progress: new Animated\.Value\(0\) \};/,
+    );
+    expect(clock).toMatch(/const \{ progress \} = place\.current;/);
+    expect(clock).not.toMatch(/useState/);
+    // The item left behind is let go where it stands.
+    expect(clock).toMatch(/if \(place\.current !== here\) \{\s*progress\.stopAnimation\(\);\s*return;/);
+  });
+
+  it("flickers the grain on the native driver's own loop: one timing, never a sequence", () => {
+    expect(movie.Grain).not.toMatch(/Animated\.sequence/);
+    expect(movie.Grain).toMatch(
+      /jump\.setValue\(0\);\s*const flicker = Animated\.loop\(\s*Animated\.timing\(jump, \{ toValue: 1, duration: 2 \* FLICKER_MS, easing: thereAndBack, useNativeDriver: true \}\),\s*\);/,
+    );
+    expect(movie.Grain).toMatch(/function thereAndBack\(t: number\): number \{\s*return t < 0\.5 \? 0 : 1;/);
+  });
 });
 
 describe("a film in the movie", () => {
@@ -232,15 +251,57 @@ describe("for VoiceOver", () => {
     expect(movie.Poster).toMatch(/own \? "Play your movie" : `Play \$\{member \?\? name\}’s movie`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
+    // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
+    expect(movie.Poster).toMatch(/const said = posterSpoken\(reel\);/);
+    expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\. A life in photographs\.`, said \? `\$\{said\}\.` : ""\]/);
+    expect(movie.Poster).not.toMatch(/accessibilityHint=\{[^}]*posterMeta/);
     expect(movie.MovieView).toMatch(/accessibilityLabel=\{banner\.title\}\s+accessibilityHint=\{banner\.hint\}/);
   });
 
   it("lets the words grow with Dynamic Type, within bounds", () => {
     expect(movie.MovieCards).toMatch(/maxFontSizeMultiplier=\{1\.3\} adjustsFontSizeToFit numberOfLines=\{3\}/);
-    expect(movie.MovieScene).toMatch(/numberOfLines=\{4\} maxFontSizeMultiplier=\{1\.6\}/);
-    expect(movie.YearInFilm).toMatch(/<ScrollView style=\{styles\.words\}/);
+    expect(movie.MovieScene).toMatch(/numberOfLines=\{CAPTION\.lines\} maxFontSizeMultiplier=\{CAPTION\.most\}/);
+    expect(movie.MovieScene).toMatch(/maxFontSizeMultiplier=\{DATELINE\.most\} numberOfLines=\{DATELINE\.lines\}/);
+    // The frame gives way to the words at the reader's text size (the sizes themselves: movie-reel).
+    expect(movie.MovieScene).toMatch(/const \{ fontScale \} = useWindowDimensions\(\);/);
+    expect(movie.MovieScene).toMatch(
+      /const words = sceneWordsRoom\(fontScale, \{ dateline: Boolean\(dateline\), caption: Boolean\(caption\) \}\);\s*const frame = sceneFrame\(aspectRatio\(post\.width, post\.height\), stage, INSET, words\);/,
+    );
+    expect(movie.MovieScene).toMatch(/lineHeight: DATELINE\.line,[\s\S]*?marginBottom: DATELINE\.gap,/);
+    expect(movie.MovieScene).toMatch(/lineHeight: CAPTION\.line,[\s\S]*?marginTop: CAPTION\.gap,/);
+    expect(movie.MovieScene).not.toMatch(/MAX_FRAME|<Text style=\{styles\.caption\}> <\/Text>/);
+    expect(movie.YearInFilm).toMatch(/<ScrollView\s+style=\{styles\.words\}/);
     expect(movie.YearInFilm).toMatch(/room\.height >= PICTURE_MIN/);
     expect(movie.Poster).toMatch(/minHeight: MIN_TALL/);
+  });
+});
+
+describe("the tap zones", () => {
+  it("let go of a press when they are taken away, so Watch again never starts held", () => {
+    // A quick tap's press-out is held back, and never comes if its zone goes first (Next on the last scene).
+    expect(movie.StoryChrome).toMatch(
+      /useEffect\(\(\) => \{\s*if \(showZones \|\| !touch\.current\.pressing\) return;\s*touch\.current\.pressing = false;\s*hold\.current\?\.\(touch\.current\.dragging\);\s*\}, \[showZones\]\);/,
+    );
+    expect(movie.MoviePlayer).toMatch(/showZones=\{!ending\}/);
+    expect(movie.MoviePlayer).toMatch(/onHold=\{setHeld\}/);
+  });
+
+  it("lie over the film, and under Year in Film's words, which scroll", () => {
+    const chrome = movie.StoryChrome;
+    expect(chrome).toMatch(/\{zonesUnder \? zoneRow : null\}\s*<View\s+style=\{styles\.stage\}\s+pointerEvents=\{zonesUnder \? "box-none" : "auto"\}/);
+    expect(chrome).toMatch(/\{overlay\}\s*\{zonesUnder \? null : zoneRow\}/);
+    expect(chrome).toMatch(/g\.dy > 10 && Math\.abs\(g\.dy\) > 1\.5 \* Math\.abs\(g\.dx\) && \(mayClose\.current\?\.\(\) \?\? true\)/);
+    expect(movie.MoviePlayer).not.toMatch(/zonesUnder|swipeCloses/);
+    const year = movie.YearInFilm;
+    expect(year).toMatch(/zonesUnder\s+swipeCloses=\{\(\) => !scrolled\.current\}/);
+    expect(year).toMatch(/scrolled\.current = e\.nativeEvent\.contentOffset\.y > 0\.5;/);
+    expect(year).toMatch(/bounces=\{false\}/);
+    // Everything on the card but the words lets a touch through to the zones; the words take a tap by its side.
+    expect(year).toMatch(/<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\} pointerEvents="box-none">/);
+    expect(year).toMatch(/<View style=\{\[styles\.sheet, \{ marginBottom: insets\.bottom \+ spacing\.xxl \}\]\} pointerEvents="box-none">/);
+    expect(year).toMatch(/style=\{styles\.picture\}[\s\S]{0,200}pointerEvents="none"/);
+    expect(year).toMatch(/const tapWords = \(e: GestureResponderEvent\) => \(e\.nativeEvent\.pageX < width \/ 2 \? back\(\) : next\(\)\);/);
+    expect(year).toMatch(/<ScrollView[\s\S]*?<Pressable onPress=\{tapWords\} accessible=\{false\} focusable=\{false\}[\s\S]*?<\/Pressable>\s*<\/ScrollView>/);
   });
 });
 

@@ -1989,18 +1989,25 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     photographs", the years and the counts; "Re-cut with every post ·
     newest …"; your eras as strips, oldest first, under the names you
     gave them; photographs in no era under "Interlude".
-48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1", then each
+48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1" (or
+    "Interlude", when your oldest photographs are in no era), then each
     photograph moving slowly, its place above and caption below, the
     amber stamp only where the post has one. Tap the right side: the
     next; the left: back; the middle: "Paused", again to go on; hold: it
     waits while you hold. Swipe down closes; so does the ×. At the end,
-    "To be continued." and Watch again. No sound at any point.
+    "To be continued." and Watch again. No sound at any point. Play
+    again and, on the last photograph, tap the right side quickly; then
+    tap Watch again: the countdown runs at once, with no tap to start it.
 49. A film in the movie plays without sound, and the movie moves on
     after a few seconds. In Airplane Mode its first frame shows and the
     movie still moves on.
-50. Post a photograph with the same place as one of your eras: on Movie
-    it is in that chapter's strip with an amber edge, and the count is
-    one more. Delete it: it is gone from the strip and the movie.
+50. Post a photograph taken in the same place and the same year as one
+    of your eras (with its place and the date it was taken, as the
+    era's own photographs have): on Movie it is in that chapter's strip
+    with an amber edge, and the count is one more. A photograph with no
+    date taken, or the only one of its place and year, plays in that
+    year's "Interlude" instead. Delete it: it is gone from the strip and
+    the movie.
 51. From the second account's profile → Movie: only its own photographs,
     not the ones it was tagged in. Report one: it leaves Movie at once.
     Block the account: its Movie is gone with the rest. A private account
@@ -2009,11 +2016,18 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     countdown has no sweeping hand.
 53. VoiceOver on: Play. The movie does not move on by itself; swipe up
     and down to go scene to scene, each read as "Scene 3 of 12.
-    Photograph, …"; the × reads "Close the movie". At the largest text
-    size the cards and Year in Film still read whole (they scroll).
-54. In December or January: Movie → "Your 2026, in film" → Open. Up to
-    five cards; tap right and left; the last closes. Check the counts
-    against your own posts this year.
+    Photograph, …"; the × reads "Close the movie". Then VoiceOver off,
+    and Settings → Accessibility → Display & Text Size → Larger Text at
+    the largest: in the movie a scene's place and caption stay on the
+    screen, clear of the bars and the × (the photograph gets smaller),
+    and the cards between scenes fit, a long title set smaller. In Year
+    in Film the words read whole: where they run long, drag them to
+    scroll; a tap on them still goes on (right) or back (left).
+54. In December or January, with three or more posts in that year:
+    Movie → "Your 2026, in film" → Open (in January the banner names the
+    year just ended). Up to five cards; tap right and left; the last
+    closes. Check the counts against your own posts in the year the
+    banner names, photographs and films counted apart.
 55. Settings → Appearance → Dark: Movie is in the black print; the
     player is the same dark room either way.
 56. On an account with hundreds of photographs, Play and tap through 30

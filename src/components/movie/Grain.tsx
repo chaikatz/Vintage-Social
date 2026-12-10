@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Animated, Easing, Image, StyleSheet } from "react-native";
+import { Animated, Image, StyleSheet } from "react-native";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 
 const GRAIN = require("../../../assets/movie/grain.png");
@@ -11,11 +11,21 @@ const FLICKER_MS = 220;
 /** The tile is drawn this far past the top and left, so the jump never shows an edge. */
 const BLEED = 64;
 
+/** The first half of each loop in one place, the second in the other; each loop starts again from the first. */
+function thereAndBack(t: number): number {
+  return t < 0.5 ? 0 : 1;
+}
+
 /**
  * Film grain over the stage: a small tile of specks (assets/movie/grain.png,
  * scripts/build-grain.mjs) repeated across it, faint, jumping between two
- * places as a projector's grain does. On the native driver. Under Reduce
- * Motion it stands still. Never touched, never read.
+ * places as a projector's grain does. Under Reduce Motion it stands
+ * still. Never touched, never read.
+ *
+ * One timing, there and back, looped by the native driver itself: the
+ * jump and the jump back are the two halves of its easing. (A loop of a
+ * sequence would be restarted from JavaScript at every step, and stop
+ * whenever JavaScript was busy.)
  */
 export function Grain() {
   const still = useReducedMotion();
@@ -25,11 +35,10 @@ export function Grain() {
       jump.setValue(0);
       return;
     }
+    // Each loop starts again from where this one starts: always the first place.
+    jump.setValue(0);
     const flicker = Animated.loop(
-      Animated.sequence([
-        Animated.timing(jump, { toValue: 1, duration: FLICKER_MS, easing: Easing.step0, useNativeDriver: true }),
-        Animated.timing(jump, { toValue: 0, duration: FLICKER_MS, easing: Easing.step0, useNativeDriver: true }),
-      ]),
+      Animated.timing(jump, { toValue: 1, duration: 2 * FLICKER_MS, easing: thereAndBack, useNativeDriver: true }),
     );
     flicker.start();
     return () => flicker.stop();

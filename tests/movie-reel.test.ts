@@ -4,10 +4,12 @@ import {
   INTERLUDE,
   LEADER_MS,
   MAX_BARS,
+  MAX_FRAME,
   NO_REEL,
   PANS,
   PHOTO_SCENE_MS,
   SCENE_MAX_MS,
+  SCENE_WORDS,
   TITLE_MS,
   cardWords,
   chapterHeading,
@@ -19,13 +21,16 @@ import {
   panFor,
   posterMeta,
   posterName,
+  posterSpoken,
   reelBars,
   reelYears,
   reelYearsSpoken,
   sceneDateline,
+  sceneFrame,
   sceneIndex,
   sceneLabel,
   sceneMs,
+  sceneWordsRoom,
   stepIndex,
   stripLabel,
   updatedLine,
@@ -330,6 +335,13 @@ describe("the words", () => {
     expect(posterName({ full_name: "  ", username: "elena" })).toBe("elena");
   });
 
+  it("on the poster, as VoiceOver says it: words, not the dots and the dash", () => {
+    expect(posterSpoken(reel)).toBe("2019 to 2024, 3 chapters, 9 scenes");
+    expect(posterSpoken(composeReel([paris]))).toBe("2021, 1 scene");
+    expect(posterSpoken(composeReel(milan))).toBe("2023, 1 chapter, 2 scenes");
+    expect(posterSpoken(NO_REEL)).toBe("");
+  });
+
   it("on how fresh it is", () => {
     expect(updatedLine("2026-12-08T12:00:00", now)).toEqual({
       text: "Re-cut with every post · newest 2d ago",
@@ -414,5 +426,52 @@ describe("a long film", () => {
     expect(reel.scenes).toHaveLength(2000);
     expect(new Set(reel.scenes.map((p) => p.id)).size).toBe(2000);
     expect(reelBars(reel, 2).count).toBeLessThanOrEqual(MAX_BARS);
+  });
+});
+
+describe("a scene on the stage", () => {
+  // An iPhone SE: 667 pt tall, 20 pt of status bar, and 56 pt of bars and close control above the stage.
+  const se = { width: 375, height: 667 - 20 - 56 };
+  const inset = 16;
+  const portrait = 4 / 5;
+  const both = { dateline: true, caption: true };
+
+  it("keeps the frame to its share of the stage at the usual text sizes", () => {
+    expect(MAX_FRAME).toBe(0.62);
+    const words = sceneWordsRoom(1, both);
+    expect(words).toBe(2 * 15 + 12 + 4 * 26 + 16);
+    const frame = sceneFrame(portrait, se, inset, words);
+    expect(frame.height).toBe(Math.floor(se.height * MAX_FRAME));
+    expect(frame.width).toBe(Math.floor(se.height * MAX_FRAME * portrait));
+    // A landscape photograph is as wide as the stage allows.
+    expect(sceneFrame(3 / 2, se, inset, words)).toEqual({ width: 343, height: Math.floor(343 / 1.5) });
+  });
+
+  it("gives way to the words at the largest text sizes, so they never leave the stage", () => {
+    for (const fontScale of [1, 1.353, 1.786, 2, 2.643, 3.12, 3.571]) {
+      for (const words of [both, { dateline: false, caption: true }, { dateline: true, caption: false }, { dateline: false, caption: false }]) {
+        const room = sceneWordsRoom(fontScale, words);
+        for (const ratio of [portrait, 1, 1.91]) {
+          for (const stage of [se, { width: 375, height: 812 - 50 - 56 }, { width: 430, height: 932 - 59 - 56 }]) {
+            const frame = sceneFrame(ratio, stage, inset, room);
+            expect(frame.height + room, `${fontScale} ${JSON.stringify(words)} ${ratio}`).toBeLessThanOrEqual(stage.height);
+            expect(frame.width).toBeLessThanOrEqual(stage.width - inset * 2);
+          }
+        }
+      }
+    }
+    // The reviewer's case: AX sizes, a two-line dateline and a four-line caption on an SE.
+    const ax = sceneWordsRoom(2, both);
+    expect(ax).toBe(2 * 30 + 12 + 4 * Math.ceil(26 * 1.6) + 16);
+    expect(sceneFrame(portrait, se, inset, ax).height).toBe(se.height - ax);
+    // Past each cap the words grow no further.
+    expect(sceneWordsRoom(3.571, both)).toBe(ax);
+    expect(SCENE_WORDS.dateline.most).toBe(2);
+    expect(SCENE_WORDS.caption.most).toBe(1.6);
+  });
+
+  it("reads an unknown text size as the usual one", () => {
+    expect(sceneWordsRoom(Number.NaN, both)).toBe(sceneWordsRoom(1, both));
+    expect(sceneWordsRoom(0, both)).toBe(sceneWordsRoom(1, both));
   });
 });

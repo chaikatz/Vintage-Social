@@ -1033,19 +1033,27 @@ A film plays muted and looping over its poster, on the scene's own clock
 
 Year in Film (your own profile, December and January): up to five cards,
 all worked out from the same rows: how many you posted, the chapters you
-added to, your places, the oldest photograph you posted, and the day you
-photographed most. "Who you photographed most" is not there (tags across
-a member's photographs are read nowhere, and it would be about other
-members), and neither is "the day you went back to most" (how often the
-Memory Room opens on a day is not recorded, and the Privacy Policy says
-what you look at is not noted).
+added to, your places, the oldest photograph you posted that year (the
+first taken, with a card only if it went up 45 days or more after it was
+taken), and the day you posted most from (the capture day the most of the
+year's posts share; how many were taken that day and never posted is not
+known, so it is not called the day you photographed most). Photographs
+and films are counted apart on every card. "Who you photographed most" is
+not there (tags across a member's photographs are read nowhere, and it
+would be about other members), and neither is "the day you went back to
+most" (how often the Memory Room opens on a day is not recorded, and the
+Privacy Policy says what you look at is not noted).
 
-Every movement is React Native's `Animated` on the native driver; the
-scenes draw the feed's 1440 px copy over the grid's copy, kept on disk
-only, with the next scenes fetched ahead; Reduce Motion stops the pans,
-the leader's hand and the grain; VoiceOver hears the film as one
-adjustable element, swiped up and down, and it moves on by itself only
-once asked to play.
+Every movement is React Native's `Animated` on the native driver (the
+grain's flicker is one timing the driver loops itself, and each item's
+clock is a value of its own, so a bar never starts full); the scenes draw
+the feed's 1440 px copy over the grid's copy, kept on disk only, with the
+next scenes fetched ahead; Reduce Motion stops the pans, the leader's hand
+and the grain; at the largest text sizes a scene's photograph gets smaller
+so its words stay on the stage, and Year in Film's words scroll (its tap
+zones lie under them); VoiceOver hears the film as one adjustable
+element, swiped up and down, and it moves on by itself only once asked to
+play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
 `tests/movie-screens.test.ts`.
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { colors, spacing, type } from "@/theme";
 import { mediaUrl } from "@/api/media";
@@ -8,7 +8,7 @@ import { cssFilterFor } from "@/filters/cssFilter";
 import { needsDisplayFilter } from "@/utils/displayFilter";
 import { useImageRetry } from "@/media/imageRetry";
 import { useReducedMotion } from "@/utils/useReducedMotion";
-import { panFor, sceneDateline } from "@/utils/movie";
+import { SCENE_WORDS, panFor, sceneDateline, sceneFrame, sceneWordsRoom } from "@/utils/movie";
 import { DateStamp } from "../DateStamp";
 import { FilterOverlay } from "../FilterOverlay";
 import { aspectRatio } from "../PostMedia";
@@ -17,20 +17,7 @@ import type { PostRow } from "@/types/db";
 
 /** The frame's inset from the sides of the screen. */
 const INSET = spacing.lg;
-/** The frame is never taller than this share of the stage, so the words above and below it always have room. */
-const MAX_FRAME = 0.62;
-
-/** The frame a photograph is shown in on a stage of `stage`: its own clamped proportions, inset, never too tall. */
-export function sceneFrame(ratio: number, stage: { width: number; height: number }): { width: number; height: number } {
-  let width = Math.max(0, stage.width - INSET * 2);
-  let height = width / ratio;
-  const most = stage.height * MAX_FRAME;
-  if (height > most) {
-    height = most;
-    width = height * ratio;
-  }
-  return { width: Math.round(width), height: Math.round(height) };
-}
+const { dateline: DATELINE, caption: CAPTION } = SCENE_WORDS;
 
 /**
  * One photograph, as a scene: where and when it was taken above it, its
@@ -45,6 +32,11 @@ export function sceneFrame(ratio: number, stage: { width: number; height: number
  * The amber stamp is the post's own choice, as everywhere in the app. A
  * film plays silent in the frame, and does not move (SceneFilm). Under
  * Reduce Motion nothing moves at all.
+ *
+ * The frame is sized from the room the words can take at the reader's
+ * text size (sceneFrame, sceneWordsRoom), so at the largest sizes the
+ * photograph gets smaller and the words stay on the stage, clear of the
+ * bars and the close control.
  */
 export function MovieScene({
   post,
@@ -58,10 +50,12 @@ export function MovieScene({
   stage: { width: number; height: number };
 }) {
   const still = useReducedMotion();
+  const { fontScale } = useWindowDimensions();
   const isFilm = post.media_type === "video";
-  const frame = sceneFrame(aspectRatio(post.width, post.height), stage);
   const dateline = sceneDateline(post);
   const caption = post.caption?.trim();
+  const words = sceneWordsRoom(fontScale, { dateline: Boolean(dateline), caption: Boolean(caption) });
+  const frame = sceneFrame(aspectRatio(post.width, post.height), stage, INSET, words);
   const filter = getFilter(post.filter_id);
   const live = needsDisplayFilter(post) ? cssFilterFor(filter) : null;
 
@@ -84,7 +78,7 @@ export function MovieScene({
   return (
     <View style={styles.scene}>
       <View style={{ width: frame.width }}>
-      <Text style={styles.dateline} maxFontSizeMultiplier={2} numberOfLines={2}>
+      <Text style={styles.dateline} maxFontSizeMultiplier={DATELINE.most} numberOfLines={DATELINE.lines}>
         {dateline ?? " "}
       </Text>
       <View style={[styles.frame, { width: frame.width, height: frame.height }]}>
@@ -112,11 +106,13 @@ export function MovieScene({
         {post.show_date_stamp ? <DateStamp iso={post.taken_at ?? post.created_at} /> : null}
       </View>
       {caption ? (
-        <Text style={styles.caption} numberOfLines={4} maxFontSizeMultiplier={1.6}>
+        <Text style={styles.caption} numberOfLines={CAPTION.lines} maxFontSizeMultiplier={CAPTION.most}>
           {caption}
         </Text>
       ) : (
-        <Text style={styles.caption}> </Text>
+        <Text style={styles.caption} maxFontSizeMultiplier={CAPTION.most}>
+          {" "}
+        </Text>
       )}
       </View>
     </View>
@@ -128,19 +124,19 @@ const styles = StyleSheet.create({
   dateline: {
     fontFamily: type.mono,
     fontSize: 11,
-    lineHeight: 15,
+    lineHeight: DATELINE.line,
     letterSpacing: 1.6,
     textTransform: "uppercase",
     color: colors.gold,
-    marginBottom: spacing.md,
+    marginBottom: DATELINE.gap,
   },
   frame: { overflow: "hidden", backgroundColor: "#000000" },
   caption: {
     fontFamily: type.serif,
     fontStyle: "italic",
     fontSize: 19,
-    lineHeight: 26,
+    lineHeight: CAPTION.line,
     color: colors.onCamera,
-    marginTop: spacing.lg,
+    marginTop: CAPTION.gap,
   },
 });

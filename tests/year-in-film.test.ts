@@ -125,7 +125,8 @@ describe("the chapters", () => {
       { left: "Lisbon 2026", right: "Mar 2026" },
       { left: "Kyoto, at last", right: "Jul 2025" },
     ]);
-    expect(w.spoken).toBe("Your chapters. You added to two chapters this year. Lisbon 2026, Mar 2026. Kyoto, at last, Jul 2025.");
+    // Heard in words, not in the abbreviations the list is set in.
+    expect(w.spoken).toBe("Your chapters. You added to two chapters this year. Lisbon 2026, March 2026. Kyoto, at last, July 2025.");
     expect(words(c, 2026, JAN).headline).toBe("You added to two chapters in 2026.");
   });
 
@@ -139,6 +140,9 @@ describe("the chapters", () => {
     expect(w.headline).toBe("You added to six chapters this year.");
     expect(w.list).toHaveLength(LIST_MOST + 1);
     expect(w.list.at(-1)).toEqual({ left: "and 2 more", right: "" });
+    expect(w.spoken).toBe(
+      "Your chapters. You added to six chapters this year. Town 5 2026, June 2026. Town 4 2026, May 2026. Town 3 2026, April 2026. Town 2 2026, March 2026. And 2 more.",
+    );
   });
 
   it("is left out when the year added to no era", () => {
@@ -158,8 +162,8 @@ describe("the places", () => {
     ];
     const c = card(yearInFilm(rows, undefined, 2026), "places");
     expect(c.places).toEqual([
-      { name: "Milan", count: 3 },
-      { name: "Athens", count: 1 },
+      { name: "Milan", count: 3, films: 0 },
+      { name: "Athens", count: 1, films: 0 },
     ]);
     expect(c.repeated).toBe(1);
     expect(c.picture.id).toBe("last-milan");
@@ -203,9 +207,23 @@ describe("the oldest photograph posted", () => {
     const c = card(yearInFilm(rows, undefined, 2026), "oldest");
     expect(c.post.id).toBe("tram");
     const w = words(c);
-    expect(w.kicker).toBe("The oldest photograph you posted");
+    expect(w.kicker).toBe("The oldest photograph you posted this year");
     expect(w.headline).toBe("Lisbon, June 2019.");
     expect(w.body).toBe("You posted it in March, 7 years after it was taken.");
+    // In January the year it is about is named.
+    expect(words(c, 2026, JAN).kicker).toBe("The oldest photograph you posted in 2026");
+  });
+
+  it("is the oldest of the year's, chosen before the 45 days are asked, so a newer one is never called the oldest", () => {
+    // Porto went up 34 days after it was taken; Lisbon, taken later, went up months after.
+    const porto = row("2025-12-02T09:00:00", "Porto", "2026-01-05T10:00:00", { id: "porto" });
+    const lisbon = row("2025-12-28T09:00:00", "Lisbon", "2026-03-01T10:00:00", { id: "lisbon" });
+    const rome = row("2026-06-10T09:00:00", "Rome", "2026-06-12T10:00:00");
+    expect(kinds(yearInFilm([porto, lisbon, rome], undefined, 2026))).not.toContain("oldest");
+    // Without Porto, Lisbon is the oldest, and has its card.
+    const w = words(card(yearInFilm([lisbon, rome, row(null, null, "2026-07-01T10:00:00")], undefined, 2026), "oldest"));
+    expect(w.headline).toBe("Lisbon, December 2025.");
+    expect(w.body).toBe("You posted it in March, 2 months after it was taken.");
   });
 
   it("says only the month and year when there is no place", () => {
@@ -225,7 +243,7 @@ describe("the oldest photograph posted", () => {
   });
 });
 
-describe("the day photographed most", () => {
+describe("the day you posted most from", () => {
   it("is a day with three or more, the latest of those tied", () => {
     expect(DAY_MIN).toBe(3);
     const rows = [
@@ -242,7 +260,8 @@ describe("the day photographed most", () => {
     expect(c.count).toBe(3);
     expect(c.picture.id).toBe("night");
     const w = words(c);
-    expect(w.kicker).toBe("The day you photographed most");
+    // What the rows can say: the day the most of the year's posts were taken on, not the day the most were taken.
+    expect(w.kicker).toBe("The day you posted most from");
     expect(w.headline).toBe("August 1, 2026.");
     expect(w.body).toBe("Three of the photographs you posted this year are from that day.");
   });
@@ -250,6 +269,47 @@ describe("the day photographed most", () => {
   it("is left out below three", () => {
     const rows = [row("2019-06-14T09:00:00", null, "2026-01-01T10:00:00"), row("2019-06-14T12:00:00", null, "2026-01-02T10:00:00"), row(null, null, "2026-03-01T10:00:00")];
     expect(kinds(yearInFilm(rows, undefined, 2026))).not.toContain("day");
+  });
+});
+
+describe("a year of photographs and films", () => {
+  const film = (taken: string | null, place: string | null, created: string, id?: string) =>
+    row(taken, place, created, { media_type: "video", ...(id ? { id } : {}) });
+
+  it("counts them apart on every card, as the first card does", () => {
+    const rows = [
+      row("2026-05-01T09:00:00", "Milan", "2026-05-02T10:00:00"),
+      row("2026-05-01T10:00:00", "Milan", "2026-05-03T10:00:00"),
+      row("2026-05-01T11:00:00", "Milan", "2026-05-04T10:00:00"),
+      film("2026-05-01T12:00:00", "Milan", "2026-05-05T10:00:00"),
+    ];
+    const y = yearInFilm(rows, undefined, 2026);
+    expect(words(card(y, "count")).headline).toBe("Three photographs and one film.");
+    const places = words(card(y, "places"));
+    expect(places.headline).toBe("Milan.");
+    expect(places.body).toBe("Three photographs and one film from there.");
+    const day = words(card(y, "day"));
+    expect(day.headline).toBe("May 1, 2026.");
+    expect(day.body).toBe("Three photographs and one film you posted this year are from that day.");
+    for (const c of y!.cards) expect(words(c as YearCard<Row>).spoken, c.kind).not.toMatch(/Four photographs|Four of the photographs/);
+  });
+
+  it("calls a film a film", () => {
+    const rows = [
+      film("2019-03-01T09:00:00", "Rome", "2026-02-01T10:00:00", "reel"),
+      row("2020-04-01T09:00:00", "Oslo", "2026-03-01T10:00:00"),
+      row(null, null, "2026-04-01T10:00:00"),
+    ];
+    const y = yearInFilm(rows, undefined, 2026);
+    expect(words(card(y, "count")).headline).toBe("Two photographs and one film.");
+    const oldest = card(y, "oldest");
+    expect(oldest.post.id).toBe("reel");
+    expect(words(oldest).kicker).toBe("The oldest film you posted this year");
+    expect(words(oldest).headline).toBe("Rome, March 2019.");
+    const films = [film(null, "Rome", "2026-01-01T10:00:00"), film(null, "Rome", "2026-02-01T10:00:00"), row(null, "Oslo", "2026-03-01T10:00:00")];
+    expect(card(yearInFilm(films, undefined, 2026), "places").places[0]).toEqual({ name: "Rome", count: 2, films: 2 });
+    const one = [film(null, "Rome", "2026-01-01T10:00:00"), film(null, "Rome", "2026-02-01T10:00:00"), film(null, "Rome", "2026-03-01T10:00:00")];
+    expect(words(card(yearInFilm(one, undefined, 2026), "places")).body).toBe("Three films from there.");
   });
 });
 
