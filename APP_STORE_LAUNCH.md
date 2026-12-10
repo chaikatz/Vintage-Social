@@ -196,7 +196,8 @@ anywhere yet. Before 1.2 is submitted:
   outside VINTAGE).
 - App Privacy: no new data type. Product Interaction (Analytics, linked,
   not used for tracking) now also covers the date a member first opens
-  the app each day (section 3). Answer the age rating again (section 4)
+  the app each day (section 3). Answer the age rating again (section 4):
+  parental controls and age assurance **No**, Age Suitability URL empty,
   and keep 18+.
 - The review account has at least 2 invitations left
   (`15_house_reach_check.sql` row 16).
@@ -1540,14 +1541,15 @@ questionnaire honestly: user-generated content **Yes**; messaging and chat
 **Yes**; advertising **No**; unrestricted web access **No**; parental
 controls **No**; every content category (violence, sexual content,
 profanity, drugs, gambling, horror, medical) **None**, because the Terms
-forbid it and reports remove it. For 1.2, answer the question about age
-checks (age assurance) again, by Apple's own definition, the one App
-Store Connect shows beside the question: from 1.2 everyone joining ticks
-"I am 18 or over" and the server keeps that they did, and when, but
-nothing is checked (no document, no estimate, no one else asked). If
-Apple's definition counts a box the person ticks themselves, answer Yes;
-if it asks for a check, answer No; if it is unclear, ask counsel
-(`SAFETY_OPERATIONS.md`). The Privacy Policy says members must be **18
+forbid it and reports remove it. Age assurance **No** as well, in 1.2
+and every later version. Build 64 was rejected on 9 December 2026
+(Guideline 2.3.6, Accurate Metadata): App Review read the age rating as
+claiming in-app controls, found neither parental controls nor age
+assurance, and asked for **No** to both. The "I am 18 or over" box (from
+1.2) is ticked by the person themselves and checks nothing (no document,
+no estimate, no one else asked), so it is not age assurance. Leave **Age
+Suitability URL** empty: it is for apps that have those controls. The
+Privacy Policy says members must be **18
 or over** (since 8 November), and the 1.2 Terms say so too. Where App
 Store Connect offers to set a higher rating than the one it calculated,
 choose **18+**, so the store and the documents say the same age. Never
@@ -1566,7 +1568,7 @@ with REVIEW-CODE as written, so it fits with a code of up to 22 characters. The 
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
 notes as pasted are 3,990; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
-text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `a565ee9`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
@@ -1597,8 +1599,8 @@ to check)
 > approves; members
 > accept the Terms of Use (no tolerance for objectionable content or
 > abuse) when they apply or accept an invitation. VINTAGE is for people
-> aged 18 and over: the Terms say so, both ways in ask each person to
-> confirm it, and the age rating is 18+. A photograph a member reports
+> aged 18 and over: the Terms say so, both ways in have an “I am 18 or
+> over” box, and the age rating is 18+. A photograph a member reports
 > leaves that member's Home, Search and grids at once, for good. Reports
 > go to an in-app queue, where admins remove content and warn or suspend
 > members; every report is read by a person and acted on within 24
