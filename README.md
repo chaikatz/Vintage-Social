@@ -1002,6 +1002,53 @@ each member who joined in the last 30 days, with three numbers from their
 first seven days, worked out from follows and posts, never from opening
 days or anything a member looks at.
 
+## Movie (1.4)
+
+Movie is the sixth way a profile reads, and the last on the toggle:
+Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
+1.4; the taken order lives on where it is used (the gallery's
+`sort=taken`, an era's gallery, the eras' fallback, old links).
+
+The view is a poster (the newest photograph, the member's name, "A life in
+photographs", the years and the counts, one Play button), "Re-cut with
+every post · newest …", and the chapters as strips of film, oldest first,
+with this week's frames edged in amber; a tap on a frame plays from there.
+The player is full screen in the dark room: a 3-2-1 leader, a title card,
+a card for each chapter, then each photograph as a scene with a slow pan,
+its place above, its caption below, the amber stamp only where the post
+has one, film grain and story bars. Tap right for the next, left for the
+one before, the middle to pause; hold to wait; swipe down or the × to
+leave. "To be continued." and Watch again at the end. Silent, on purpose.
+
+It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
+the rows the grid already holds, the chapters being the eras as `editEras`
+arranges them (the author's names and moves), every time they change. The
+photographs no era holds (undated, or alone in their place or season and
+year) play in an Interlude, one per year, placed in time among the
+chapters. Nothing is stored and there is no query of its own, so a report,
+a block or a delete leaves Movie as it leaves the grid, a locked page shows
+none, and a photograph you were tagged in stays in its author's gallery.
+A film plays muted and looping over its poster, on the scene's own clock
+(3 to 6 s), so a slow clip can never hold the film up.
+
+Year in Film (your own profile, December and January): up to five cards,
+all worked out from the same rows: how many you posted, the chapters you
+added to, your places, the oldest photograph you posted, and the day you
+photographed most. "Who you photographed most" is not there (tags across
+a member's photographs are read nowhere, and it would be about other
+members), and neither is "the day you went back to most" (how often the
+Memory Room opens on a day is not recorded, and the Privacy Policy says
+what you look at is not noted).
+
+Every movement is React Native's `Animated` on the native driver; the
+scenes draw the feed's 1440 px copy over the grid's copy, kept on disk
+only, with the next scenes fetched ahead; Reduce Motion stops the pans,
+the leader's hand and the grain; VoiceOver hears the film as one
+adjustable element, swiped up and down, and it moves on by itself only
+once asked to play.
+Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
+`tests/movie-screens.test.ts`.
+
 ## Requires credentials / external configuration
 
 The launch checklist, with every step only the owner can take, is

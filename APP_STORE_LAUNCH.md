@@ -1500,6 +1500,10 @@ photographs, and which new photographs the next is to count (0052,
 0054), are kept for sending notifications, from follows and posts already
 listed, until that notice is sent.
 
+Release 1.4 changes nothing on this label either: Movie and Year in Film
+are worked out on the phone from the photographs and eras already read,
+and keep nothing.
+
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
 typed places, and places near a point), Vercel (web pages), and the email
@@ -1752,7 +1756,8 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     you choose Save Image or Save Video in the share sheet, VINTAGE adds
     that print to your library…". Allow; it is in Photos. Copy the link
     instead and open it in Safari: the page and the photograph show.
-12. Profile → Posted, Taken, Timeline, Eras, Map, Places all open. On a
+12. Profile → Posted, Taken, Timeline, Eras, Map, Places all open (from
+    1.4: Posted, Timeline, Eras, Map, Places, Movie; check 46). On a
     day you posted from in an earlier year, ON THIS DAY stands above them
     ("1 year ago today…"); a tap opens On this day (a build from round 27
     on; on other days the line is not there).
@@ -1975,6 +1980,45 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     the same link again and Save another: "That link has expired or has
     already been used. Ask for a new one: Sign in, then Forgot your
     password?" Sign in with the new password.
+
+**Release 1.4 (1.4 only)**
+46. Profile: the views read Posted · Timeline · Eras · Map · Places ·
+    Movie, and Taken is gone. Eras → a print still opens the gallery in
+    the order the photographs were taken.
+47. Movie, on your own profile: the poster with your name, "A life in
+    photographs", the years and the counts; "Re-cut with every post ·
+    newest …"; your eras as strips, oldest first, under the names you
+    gave them; photographs in no era under "Interlude".
+48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1", then each
+    photograph moving slowly, its place above and caption below, the
+    amber stamp only where the post has one. Tap the right side: the
+    next; the left: back; the middle: "Paused", again to go on; hold: it
+    waits while you hold. Swipe down closes; so does the ×. At the end,
+    "To be continued." and Watch again. No sound at any point.
+49. A film in the movie plays without sound, and the movie moves on
+    after a few seconds. In Airplane Mode its first frame shows and the
+    movie still moves on.
+50. Post a photograph with the same place as one of your eras: on Movie
+    it is in that chapter's strip with an amber edge, and the count is
+    one more. Delete it: it is gone from the strip and the movie.
+51. From the second account's profile → Movie: only its own photographs,
+    not the ones it was tagged in. Report one: it leaves Movie at once.
+    Block the account: its Movie is gone with the rest. A private account
+    you don't follow shows no Movie.
+52. Reduce Motion on: Play: no pan or zoom, the scenes fade in, the
+    countdown has no sweeping hand.
+53. VoiceOver on: Play. The movie does not move on by itself; swipe up
+    and down to go scene to scene, each read as "Scene 3 of 12.
+    Photograph, …"; the × reads "Close the movie". At the largest text
+    size the cards and Year in Film still read whole (they scroll).
+54. In December or January: Movie → "Your 2026, in film" → Open. Up to
+    five cards; tap right and left; the last closes. Check the counts
+    against your own posts this year.
+55. Settings → Appearance → Dark: Movie is in the black print; the
+    player is the same dark room either way.
+56. On an account with hundreds of photographs, Play and tap through 30
+    scenes quickly: each photograph is there at once or within a moment,
+    and nothing stutters.
 
 ---
 

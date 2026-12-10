@@ -194,7 +194,8 @@ describe("the launch guide for 1.3", () => {
   });
 
   it("checks the 1.3 build on the phone, in the app's words", () => {
-    const phone = flat(between(guide(), '**Release 1.3 (1.3 only, after step 4\'s "Release 1.3")**', "\n---\n"));
+    // 1.3's checks end where 1.4's begin (tests/docs-1-4.test.ts).
+    const phone = flat(between(guide(), '**Release 1.3 (1.3 only, after step 4\'s "Release 1.3")**', "\n**Release 1.4"));
     expect(phone).toMatch(/^\*\*Release 1\.3[^*]*\*\* 38\. /);
     for (const words of [
       '"Who do you know inside?"',
