@@ -33,7 +33,7 @@ import { seedAuthor, seedPost } from "@/utils/profileSeed";
 import { opensGallery } from "@/utils/profileViews";
 import { profileTie } from "@/utils/profileTie";
 import { clipTiming } from "@/utils/videoTiming";
-import { composeReel, posterName } from "@/utils/movie";
+import { NO_REEL, composeReel, posterName } from "@/utils/movie";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEdits } from "@/hooks/useEraEdits";
@@ -108,8 +108,12 @@ export default function UserProfile() {
   usePlaceWarmup(postsQ.data ?? []);
   // Their eras as they arranged them: read here, changed only on their own page.
   const eraEdits = useEraEdits(profile?.id, !locked);
-  // Their movie: their own photographs as their Eras arrange them, and nothing while the page is locked.
-  const reel = useMemo(() => composeReel(locked ? [] : postsQ.data ?? [], eraEdits.data?.edits), [locked, postsQ.data, eraEdits.data]);
+  // Their movie: their own photographs as their Eras arrange them, cut only while Movie is the view, and
+  // nothing while the page is locked.
+  const reel = useMemo(
+    () => (view === "movie" && !locked ? composeReel(postsQ.data ?? [], eraEdits.data?.edits) : NO_REEL),
+    [view, locked, postsQ.data, eraEdits.data],
+  );
   const [playing, setPlaying] = useState<{ from: string | null } | null>(null);
   // A magnified timeline is dragged with one finger; while it is, the
   // stack's back swipe waits, as the tab pager does on your own profile.

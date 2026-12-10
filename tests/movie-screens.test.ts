@@ -27,9 +27,11 @@ const branch = (src: string, condition: string, tag: string) =>
   src.match(new RegExp(`${condition.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\? \\(\\s*(?://[^\\n]*\\s*)*<${tag}[\\s\\S]*?\\/>`))?.[0] ?? "";
 
 describe("Movie on your own profile", () => {
-  it("is cut from your own photographs as your Eras arrange them, before the page's first return", () => {
-    expect(own).toMatch(/const reel = useMemo\(\(\) => composeReel\(posts\.data \?\? \[\], eraEdits\.data\?\.edits\), \[posts\.data, eraEdits\.data\]\);/);
-    expect(own).toMatch(/return y == null \? null : yearInFilm\(posts\.data \?\? \[\], eraEdits\.data\?\.edits, y\);/);
+  it("is cut from your own photographs as your Eras arrange them, only while it is the view, before the page's first return", () => {
+    expect(own).toMatch(
+      /const reel = useMemo\(\s*\(\) => \(view === "movie" \? composeReel\(posts\.data \?\? \[\], eraEdits\.data\?\.edits\) : NO_REEL\),\s*\[view, posts\.data, eraEdits\.data\],\s*\);/,
+    );
+    expect(own).toMatch(/return y == null \|\| view !== "movie" \? null : yearInFilm\(posts\.data \?\? \[\], eraEdits\.data\?\.edits, y\);/);
     const firstReturn = own.indexOf("if (!profile) {");
     expect(firstReturn).toBeGreaterThan(0);
     for (const hook of ["const reel = useMemo(", "const year = useMemo(", "const [playing, setPlaying] = useState<", "const [yearOpen, setYearOpen] = useState("]) {
@@ -43,7 +45,8 @@ describe("Movie on your own profile", () => {
     expect(view).toMatch(/reel=\{reel\}/);
     expect(view).toMatch(/loading=\{eraRead === "waiting"\}/);
     expect(view).not.toMatch(/\brows\b|tagged/);
-    expect(own.indexOf('view === "movie"')).toBeGreaterThan(own.indexOf("<EraList"));
+    expect(own.indexOf('view === "movie" && eraRead === "failed"')).toBeGreaterThan(own.indexOf("<EraList"));
+    expect(member.indexOf('view === "movie" && !locked && eraRead === "failed"')).toBeGreaterThan(member.indexOf("<EraList"));
     expect(own).toMatch(
       /view === "movie" && eraRead === "failed" \? \(\s*<PhotoGrid\s+posts=\{\[\]\}\s+onOpenPost=\{openPost\}\s+header=\{header\}\s+empty=\{\s*<LoadFailed\s+what="your movie"/,
     );
@@ -55,7 +58,7 @@ describe("Movie on your own profile", () => {
 describe("Movie on a member's profile", () => {
   it("is cut from their own photographs, and from nothing while the page is locked", () => {
     expect(member).toMatch(
-      /const reel = useMemo\(\(\) => composeReel\(locked \? \[\] : postsQ\.data \?\? \[\], eraEdits\.data\?\.edits\), \[locked, postsQ\.data, eraEdits\.data\]\);/,
+      /const reel = useMemo\(\s*\(\) => \(view === "movie" && !locked \? composeReel\(postsQ\.data \?\? \[\], eraEdits\.data\?\.edits\) : NO_REEL\),\s*\[view, locked, postsQ\.data, eraEdits\.data\],\s*\);/,
     );
     const firstReturn = member.indexOf("if (!profile) {");
     expect(member.indexOf("const reel = useMemo(")).toBeLessThan(firstReturn);

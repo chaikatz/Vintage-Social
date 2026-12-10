@@ -84,6 +84,9 @@ export interface Reel<T> {
 
 const EMPTY: Reel<never> = { chapters: [], items: [], scenes: [], years: null, newest: null };
 
+/** No film: what a profile holds while it is read some other way, so the film is cut only when it is watched. */
+export const NO_REEL: Reel<never> = EMPTY;
+
 /** Oldest first by placedAt, then by when posted, then by id: the same order whatever order the rows came in. */
 function oldestFirst<T extends Pick<PostRow, "id" | "taken_at" | "created_at">>(posts: readonly T[]): T[] {
   return posts

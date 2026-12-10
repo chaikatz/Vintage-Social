@@ -29,7 +29,7 @@ import { seedAuthor, seedPost } from "@/utils/profileSeed";
 import { opensGallery } from "@/utils/profileViews";
 import { onThisDay } from "@/utils/memories";
 import { clipTiming } from "@/utils/videoTiming";
-import { composeReel, posterName } from "@/utils/movie";
+import { NO_REEL, composeReel, posterName } from "@/utils/movie";
 import { yearInFilm, yearInFilmYear } from "@/utils/yearInFilm";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
@@ -78,13 +78,17 @@ export default function OwnProfile() {
   // Your own posts from this date in earlier years, from the posts already here: On this day's way in.
   const today = new Date().toDateString();
   const memories = useMemo(() => onThisDay(posts.data ?? [], new Date(today)), [posts.data, today]);
-  // Your movie: your own photographs, as your Eras arrange them, cut afresh whenever they change. Nothing is kept.
-  const reel = useMemo(() => composeReel(posts.data ?? [], eraEdits.data?.edits), [posts.data, eraEdits.data]);
+  // Your movie: your own photographs, as your Eras arrange them, cut afresh whenever they change while
+  // Movie is the view (and not at all otherwise). Nothing is kept.
+  const reel = useMemo(
+    () => (view === "movie" ? composeReel(posts.data ?? [], eraEdits.data?.edits) : NO_REEL),
+    [view, posts.data, eraEdits.data],
+  );
   // Year in Film, in December and January, from the same photographs.
   const year = useMemo(() => {
     const y = yearInFilmYear(new Date(today));
-    return y == null ? null : yearInFilm(posts.data ?? [], eraEdits.data?.edits, y);
-  }, [posts.data, eraEdits.data, today]);
+    return y == null || view !== "movie" ? null : yearInFilm(posts.data ?? [], eraEdits.data?.edits, y);
+  }, [view, posts.data, eraEdits.data, today]);
   const [playing, setPlaying] = useState<{ from: string | null } | null>(null);
   const [yearOpen, setYearOpen] = useState(false);
   // A new member's first three, in place of "No photographs yet" while it is due.

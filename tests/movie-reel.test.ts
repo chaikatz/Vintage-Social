@@ -4,6 +4,7 @@ import {
   INTERLUDE,
   LEADER_MS,
   MAX_BARS,
+  NO_REEL,
   PANS,
   PHOTO_SCENE_MS,
   SCENE_MAX_MS,
@@ -86,6 +87,8 @@ describe("an empty profile", () => {
     expect(reel.newest).toBeNull();
     expect(posterMeta(reel)).toBe("");
     expect(reelYears(reel)).toBe("");
+    // What a profile holds while it is read some other way.
+    expect(NO_REEL).toEqual(reel);
   });
 });
 
