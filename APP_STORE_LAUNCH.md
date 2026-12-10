@@ -1216,9 +1216,10 @@ build 62 on 3 December was shortened by hand to 3,963. The text below is the one
 which also says what a new account sees, the 18 or over box, Paste, when notifications are
 asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account starts with none of its
-own): it is 3,991 characters with REVIEW-CODE as written, so it fits with a code of up to 20
-characters. The review code `10_reviewer_account.sql` draws
-(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,992; a code
+own): it is 3,949 characters with REVIEW-CODE as written, so it fits with a code of up to 62
+characters. It carries build 64's fixes: how content is filtered, Search, Share the print or
+film, and the 18 and over sentence. The review code `10_reviewer_account.sql` draws
+(`random_invite_slug()`, 0012) is 12 characters, so the notes as pasted are 3,950; a code
 renamed in the app can be up to 64, so check its length if it was (the 1.1 text, 3,926
 characters, is this file as it was at `08077c1`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1244,25 +1245,25 @@ to check)
 > library leaves the phone unless you post it). Profile shows your
 > photographs by date, as a Timeline, as Eras, on a Map and by Places.
 >
-> Safety (Guideline 1.2). How objectionable content is filtered: by
-> admission first. Nobody can post, comment or message without being let
-> in: by a member's invitation (each member has only a few, and an
-> invitation is tied to the member who sent it) or by an application a
-> person approves. After that, by people: every report goes to a human
-> queue and is acted on within 24 hours; admins remove content and warn
-> or suspend members, and any member can block another. A reported
-> photograph leaves the reporter's feed, Explore and grids at once, for
-> good. There is no automatic content filter. Members accept the Terms
-> of Use (no tolerance for objectionable content or abuse) when they
-> apply or accept an invitation. Every photograph and profile has a "…"
-> menu with Report; to report a comment, press and hold it. A message
-> thread's "…" menu shows the other member's profile and lets you report
-> or block them. A profile's "…" menu also has Block member, which hides
-> each member's content from the other; Settings → Blocked members
-> unblocks. A block also tells the admins: it files a report about the
-> blocked member in their queue. Support: Profile → Settings → Support,
-> and https://vintagesocial.app/support.html. Anyone, member or not, can
-> ask for a removal at https://vintagesocial.app/takedown, and a person
+> Safety (Guideline 1.2). Filtering: only people let in can post,
+> comment or message, by a member's invitation (each one tied to the
+> member who sent it) or by an application a person approves; members
+> accept the Terms of Use (no tolerance for objectionable content or
+> abuse) when they apply or accept an invitation. VINTAGE is for people
+> aged 18 and over: the Terms say so, both ways in ask each person to
+> confirm it, and the age rating is 18+. A photograph a member reports
+> leaves that member's Home, Search and grids at once, for good. Reports
+> go to an in-app queue, where admins remove content and warn or suspend
+> members; every report is read by a person and acted on within 24
+> hours. Every photograph and profile has a "…" menu with Report; to
+> report a comment, press and hold it. A message thread's "…" menu shows
+> the other member's profile and lets you report or block them. A
+> profile's "…" menu also has Block member, which hides each member's
+> content from the other and files a report about the blocked member in
+> the admins' queue; Settings → Blocked members unblocks. Support:
+> Profile → Settings → Support, and
+> https://vintagesocial.app/support.html. Anyone, member or not, can ask
+> for a removal at https://vintagesocial.app/takedown, and a person
 > reads it.
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete
@@ -1289,7 +1290,7 @@ to check)
 > them, such as Continue on a card or Tell me when I’m in; optional). The
 > add-to-Photos prompt appears only on Save Image or Save Video for a
 > photograph you posted (paper plane → Share outside VINTAGE → Share the
-> print).
+> print or film).
 > Location is never used in the background or kept; only the chosen
 > place is saved with the post, which is why the label lists Precise
 > Location. No purchases, subscriptions, advertising or tracking. iPhone

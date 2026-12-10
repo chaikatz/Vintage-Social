@@ -172,10 +172,14 @@ the closing assertion is a second line of defence that should never fire.
 
 In the dashboard, **Authentication → Providers → Email**:
 
-- **Confirm email: OFF.** `submitApplication` and `joinWithInvite` both call
-  `signUp` and use the returned user immediately. With confirmations on,
-  Supabase returns no user and the flow fails with "Sign-up did not return a
-  user." This is a hard requirement, not a preference.
+- **Confirm email: OFF.** `submitApplication` and `joinWithInvite` call
+  `signUp` and go straight on as the new account. With confirmations on,
+  Supabase returns the new user but no session, so the next request is made
+  signed out and refused: on 1.2 Apply says "Your application didn’t reach
+  us. Check your connection and try again." and the invitation "Check your
+  connection and try again."; on build 64 Apply says "This email already has
+  an account. Sign in instead." Nothing says why. This is a hard
+  requirement, not a preference.
 - Leave every other provider off. VINTAGE has one way in.
 
 **Authentication → URL Configuration**: no redirect URLs are needed. The app

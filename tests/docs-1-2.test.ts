@@ -172,6 +172,16 @@ describe("the review notes for 1.2", () => {
     expect(notes).toContain("they are not people, they cannot sign in, only accounts that follow them see them,");
     expect(notes).toContain("Anyone, member or not, can ask for a removal at https://vintagesocial.app/takedown, and a person reads it.");
     expect(notes).toContain("On this day reminders if turned on in Settings, worked out on the phone");
+    // Build 64's fixes, carried in: the tab is Search, a film is shared as a film, and the age is said once.
+    expect(notes).toContain("Home, Search and grids");
+    expect(notes).not.toContain("Explore");
+    expect(notes).toContain("Share the print or film");
+    expect(notes).toContain(
+      "VINTAGE is for people aged 18 and over: the Terms say so, both ways in ask each person to confirm it, and the age rating is 18+.",
+    );
+    // Fifty invitations each is not "only a few", and the notes give no number.
+    expect(notes).not.toContain("only a few");
+    expect(notes).toContain("by a member's invitation (each one tied to the member who sent it)");
     // The three sentences taken out to make room.
     expect(notes).not.toContain('"Memory Room", beside "Recent" at the top');
     expect(notes).not.toContain("LIBRARY opens the system picker");
@@ -569,5 +579,11 @@ describe("the 1.2 documents, held to the merged code", () => {
     const pasted = notes.replace("REVIEW-CODE", "x".repeat(12));
     expect(pasted.length).toBeLessThanOrEqual(4000);
     expect(flat(guide())).toContain(`so the notes as pasted are ${pasted.length.toLocaleString("en-US")}`);
+    // The longest code that still fits, as the guide gives it.
+    const room = 4000 - (notes.length - "REVIEW-CODE".length);
+    expect(flat(guide())).toContain(`so it fits with a code of up to ${room} characters`);
+    expect(flat(guide())).toContain(
+      "It carries build 64's fixes: how content is filtered, Search, Share the print or film, and the 18 and over sentence.",
+    );
   });
 });

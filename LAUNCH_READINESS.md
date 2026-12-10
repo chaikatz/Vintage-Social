@@ -55,10 +55,16 @@ project, those accounts take founding numbers 1–11 and your first real member
 becomes no. 12. Apply migrations only.
 
 **B4. Email confirmation must be off, or sign-up breaks.** `submitApplication`
-and `joinWithInvite` both call `supabase.auth.signUp` and then immediately use
-the returned user. With confirmations on, Supabase returns no user and the
-flow throws "Sign-up did not return a user." Turn confirmations off for the
-founding cohort, or the door does not open.
+and `joinWithInvite` call `supabase.auth.signUp` and go straight on as the new
+account. With confirmations on, Supabase returns the new user but no session,
+so the next request is made signed out and refused. On 1.2 that request is
+the 18-or-over record (`attest_adult`), and people see "Application failed:
+Your application didn’t reach us. Check your connection and try again." on
+Apply, or "Couldn’t join: Check your connection and try again." on the
+invitation. On build 64 Apply says "This email already has an account. Sign
+in instead.", and the invitation "Check your connection and try again."
+Nothing says why. Turn confirmations off for the founding cohort, or the door
+does not open.
 
 **B5. There is no admin until you make one.** `is_admin()` gates the entire
 moderation surface, and nothing in the app can promote anyone. Without the SQL

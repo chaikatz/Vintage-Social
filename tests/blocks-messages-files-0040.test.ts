@@ -164,7 +164,9 @@ describe("0040: a block reaches the admins", () => {
 
   it("is said to App Review, on the support page and in the Privacy Policy", async () => {
     const notes = read("APP_STORE_LAUNCH.md").replace(/\n> /g, " ");
-    expect(notes).toContain("A block also tells the admins: it files a report about the blocked member in their queue.");
+    expect(notes).toContain(
+      "Block member, which hides each member's content from the other and files a report about the blocked member in the admins' queue;",
+    );
     expect(read("scripts/build-legal.mjs")).toContain("A block also tells the admins, as a report about that member.");
     expect(read("public/support.html")).toContain("A block also tells the admins, as a report about that member.");
     const { PRIVACY_POLICY } = await import("@/legal/documents");
