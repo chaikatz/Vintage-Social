@@ -5,8 +5,8 @@ import { sortByTaken, takenDate } from "./memories";
  * A profile read as a timeline: one line down the page, and every
  * photograph branching off it at the point in time it was taken.
  *
- * The order is the date the shutter fired, newest at the top — the same
- * order the "Taken" grid uses, so the two views agree. Between two
+ * The order is the date the shutter fired, newest at the top — the taken
+ * order the gallery uses, so the two agree. Between two
  * photographs far apart in time the line is marked with how long passed,
  * so a gap reads as a gap rather than as two neighbours; and a new year
  * gets its number on the line, the way a family album has a year written

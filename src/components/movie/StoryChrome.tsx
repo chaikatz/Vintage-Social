@@ -1,0 +1,234 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Feather from "@expo/vector-icons/Feather";
+import { colors, spacing } from "@/theme";
+import { useReducedMotion } from "@/utils/useReducedMotion";
+import type { Bars } from "@/utils/movie";
+
+/** Between two bars. */
+const BAR_GAP = 4;
+/** From the top of the safe area to the bars, and the room the bars and the close control take below it. */
+const BAR_TOP = spacing.sm;
+export const CHROME_TOP = 56;
+/** Past this far down, or this fast, a swipe closes. */
+const CLOSE_DY = 120;
+const CLOSE_VY = 1;
+/** Held this long, a press in a zone only holds the film: let go, it goes on, and nothing else happens. */
+const HOLD_MS = 350;
+
+export interface Zone {
+  /** Its share of the width (1fr 2fr 1fr in the film, 1fr 1fr in Year in Film). */
+  flex: number;
+  label: string;
+  onPress: () => void;
+}
+
+interface Props {
+  bars: Bars;
+  /** The current item's clock, which runs the current bar from `from` to `to`; without it the bars stand. */
+  progress?: Animated.Value;
+  closeLabel: string;
+  onClose: () => void;
+  /** Tap zones, left to right, under the bars. */
+  zones: Zone[];
+  /** Hidden where the stage has a control of its own across it (the film's end card). */
+  showZones?: boolean;
+  /** Pressed, held or dragged: the film waits while it is. */
+  onHold?: (held: boolean) => void;
+  /** The stage as VoiceOver has it: one adjustable element, swiped up and down. */
+  stage: { label: string; value: string; hint: string; onIncrement: () => void; onDecrement: () => void; onActivate?: () => void };
+  /** On the web: → next, ← back, Space pause. Escape closes. */
+  keys?: { next?: () => void; back?: () => void; pause?: () => void };
+  /** What the stage shows. */
+  children: React.ReactNode;
+  /** Over the stage, under the zones: the grain, the paused mark. Never touched. */
+  overlay?: React.ReactNode;
+  /** Over everything on the stage, its own controls (Watch again). */
+  foreground?: React.ReactNode;
+}
+
+/**
+ * The frame round a story, shared by the film and Year in Film: the bars
+ * across the top, a close control, the tap zones, a swipe down to close,
+ * and the stage between them as VoiceOver reads it. The dark room in
+ * either print.
+ */
+export function StoryChrome({ bars, progress, closeLabel, onClose, zones, showZones = true, onHold, stage, keys, children, overlay, foreground }: Props) {
+  const insets = useSafeAreaInsets();
+  const still = useReducedMotion();
+  const [drag] = useState(() => new Animated.Value(0));
+  const hold = useRef(onHold);
+  hold.current = onHold;
+  // A finger on a zone and a finger dragging the stage are told apart, so
+  // the one taking over from the other never lets the film go on between.
+  const touch = useRef({ pressing: false, dragging: false });
+  const report = () => hold.current?.(touch.current.pressing || touch.current.dragging);
+  const press = (on: boolean) => {
+    touch.current.pressing = on;
+    report();
+  };
+  const dragging = (on: boolean) => {
+    touch.current.dragging = on;
+    report();
+  };
+  const dragRef = useRef(dragging);
+  dragRef.current = dragging;
+  const close = useRef(onClose);
+  close.current = onClose;
+  const stillRef = useRef(still);
+  stillRef.current = still;
+
+  // Swipe down to close: the stage follows the finger (not under Reduce Motion), and goes back if let go short.
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_e, g) => g.dy > 10 && Math.abs(g.dy) > 1.5 * Math.abs(g.dx),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => dragRef.current(true),
+        onPanResponderMove: (_e, g) => {
+          if (!stillRef.current) drag.setValue(Math.max(0, g.dy));
+        },
+        onPanResponderRelease: (_e, g) => {
+          if (g.dy > CLOSE_DY || g.vy > CLOSE_VY) {
+            dragRef.current(false);
+            close.current();
+            return;
+          }
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 240 }).start();
+          dragRef.current(false);
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 240 }).start();
+          dragRef.current(false);
+        },
+      }),
+    [drag],
+  );
+
+  // The keyboard, in the browser.
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    // Caught on the way down, before a focused zone can take the same key as a
+    // tap of its own (Space on "Previous" would go back instead of pausing).
+    // Without a pause (the end card), Space and Enter are the focused control's.
+    const onKey = (e: KeyboardEvent) => {
+      const k = keysRef.current;
+      let act: (() => void) | undefined;
+      if (e.key === "ArrowRight") act = k?.next;
+      else if (e.key === "ArrowLeft") act = k?.back;
+      else if (e.key === " ") act = k?.pause;
+      else if (e.key === "Escape") act = close.current;
+      if (!act) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  const top = insets.top + BAR_TOP;
+  const dim = drag.interpolate({ inputRange: [0, 320], outputRange: [1, 0.55], extrapolate: "clamp" });
+
+  return (
+    <View style={styles.root}>
+      <Animated.View style={[styles.root, { opacity: dim, transform: [{ translateY: drag }] }]} {...pan.panHandlers}>
+        <View style={{ height: top + CHROME_TOP - BAR_TOP }} />
+        <View
+          style={styles.stage}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={stage.label}
+          accessibilityValue={{ text: stage.value }}
+          accessibilityHint={stage.hint}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === "increment") stage.onIncrement();
+            else if (e.nativeEvent.actionName === "decrement") stage.onDecrement();
+            else if (e.nativeEvent.actionName === "activate") stage.onActivate?.();
+          }}
+        >
+          {children}
+        </View>
+        {overlay}
+        {showZones ? (
+          <View style={[styles.zones, { top: top + CHROME_TOP - BAR_TOP }]}>
+            {zones.map((z, i) => (
+              <Pressable
+                key={i}
+                style={{ flex: z.flex }}
+                onPress={z.onPress}
+                onPressIn={() => press(true)}
+                onPressOut={() => press(false)}
+                // Held past this, it was a hold, not a tap: nothing moves on when it is let go.
+                onLongPress={() => undefined}
+                delayLongPress={HOLD_MS}
+                accessibilityRole="button"
+                accessibilityLabel={z.label}
+              />
+            ))}
+          </View>
+        ) : null}
+        {foreground}
+        <StoryBars bars={bars} progress={progress} top={top} />
+        <Pressable
+          onPress={onClose}
+          hitSlop={8}
+          style={[styles.close, { top: top + 6 }]}
+          accessibilityRole="button"
+          accessibilityLabel={closeLabel}
+        >
+          <Feather name="x" size={22} color={colors.onCamera} />
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * One hairline a chapter (or a card), filled as it plays. The fill is a
+ * bar the width of its track moved in from the left, on the native
+ * driver; nothing is scaled about an origin, so the browser draws it the
+ * same way.
+ */
+function StoryBars({ bars, progress, top }: { bars: Bars; progress?: Animated.Value; top: number }) {
+  const [row, setRow] = useState(0);
+  const onLayout = (e: LayoutChangeEvent) => setRow(e.nativeEvent.layout.width);
+  const w = bars.count > 0 ? (row - BAR_GAP * (bars.count - 1)) / bars.count : 0;
+  return (
+    <View
+      style={[styles.bars, { top }]}
+      onLayout={onLayout}
+      pointerEvents="none"
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {Array.from({ length: bars.count }, (_, i) => {
+        const current = bars.current?.segment === i ? bars.current : null;
+        const x =
+          current && progress
+            ? progress.interpolate({ inputRange: [0, 1], outputRange: [-(1 - current.from) * w, -(1 - current.to) * w], extrapolate: "clamp" })
+            : -(1 - (bars.fills[i] ?? 0)) * w;
+        return (
+          <View key={i} style={styles.track}>
+            {w > 0 ? <Animated.View style={[styles.fill, { width: w, transform: [{ translateX: x }] }]} /> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.camera },
+  stage: { flex: 1 },
+  zones: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row" },
+  bars: { position: "absolute", left: spacing.lg, right: spacing.lg, height: 2, flexDirection: "row", gap: BAR_GAP },
+  track: { flex: 1, height: 2, overflow: "hidden", backgroundColor: "rgba(246, 241, 232, 0.22)" },
+  fill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: colors.onCamera },
+  close: { position: "absolute", right: spacing.sm, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+});

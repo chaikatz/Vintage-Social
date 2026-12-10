@@ -19,6 +19,9 @@ import { readState } from "@/components/readState";
 import { profileRows } from "@/components/profileRows";
 import { GridSkeleton, ProfileSkeleton } from "@/components/Skeleton";
 import { GridSortToggle, type ProfileView } from "@/components/GridSortToggle";
+import { MovieView } from "@/components/movie/MovieView";
+import { MoviePlayer } from "@/components/movie/MoviePlayer";
+import { YearInFilm } from "@/components/movie/YearInFilm";
 import { colors, spacing } from "@/theme";
 import { fetchUserPosts } from "@/api/posts";
 import { fetchTaggedPosts } from "@/api/tags";
@@ -26,6 +29,8 @@ import { seedAuthor, seedPost } from "@/utils/profileSeed";
 import { opensGallery } from "@/utils/profileViews";
 import { onThisDay } from "@/utils/memories";
 import { clipTiming } from "@/utils/videoTiming";
+import { composeReel, posterName } from "@/utils/movie";
+import { yearInFilm, yearInFilmYear } from "@/utils/yearInFilm";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEditor, useEraEdits } from "@/hooks/useEraEdits";
@@ -73,6 +78,15 @@ export default function OwnProfile() {
   // Your own posts from this date in earlier years, from the posts already here: On this day's way in.
   const today = new Date().toDateString();
   const memories = useMemo(() => onThisDay(posts.data ?? [], new Date(today)), [posts.data, today]);
+  // Your movie: your own photographs, as your Eras arrange them, cut afresh whenever they change. Nothing is kept.
+  const reel = useMemo(() => composeReel(posts.data ?? [], eraEdits.data?.edits), [posts.data, eraEdits.data]);
+  // Year in Film, in December and January, from the same photographs.
+  const year = useMemo(() => {
+    const y = yearInFilmYear(new Date(today));
+    return y == null ? null : yearInFilm(posts.data ?? [], eraEdits.data?.edits, y);
+  }, [posts.data, eraEdits.data, today]);
+  const [playing, setPlaying] = useState<{ from: string | null } | null>(null);
+  const [yearOpen, setYearOpen] = useState(false);
   // A new member's first three, in place of "No photographs yet" while it is due.
   const firstThree = useFirstThree(userId, profile);
 
@@ -194,6 +208,38 @@ export default function OwnProfile() {
             eraEdits.refetch();
           }}
         />
+      ) : view === "movie" && eraRead === "failed" ? (
+        <PhotoGrid
+          posts={[]}
+          onOpenPost={openPost}
+          header={header}
+          empty={
+            <LoadFailed
+              what="your movie"
+              onRetry={() => {
+                posts.refetch();
+                eraEdits.refetch();
+              }}
+            />
+          }
+        />
+      ) : view === "movie" ? (
+        // Your own photographs only, as Eras gathers them: never the ones you were tagged in.
+        <MovieView
+          reel={reel}
+          name={posterName(profile)}
+          own
+          header={header}
+          loading={eraRead === "waiting"}
+          year={year}
+          onOpenYear={() => setYearOpen(true)}
+          onPlay={(from) => setPlaying({ from })}
+          refreshing={posts.isRefetching}
+          onRefresh={() => {
+            posts.refetch();
+            eraEdits.refetch();
+          }}
+        />
       ) : gridRead === "empty" && firstThree ? (
         // Nothing posted yet, and the card is due: it stands where "No photographs yet" would.
         <PhotoGrid
@@ -237,6 +283,15 @@ export default function OwnProfile() {
           header={header}
         />
       )}
+      <MoviePlayer
+        reel={reel}
+        visible={playing != null && view === "movie" && reel.items.length > 0}
+        from={playing?.from ?? null}
+        name={posterName(profile)}
+        own
+        onClose={() => setPlaying(null)}
+      />
+      <YearInFilm data={year} visible={yearOpen && year != null} onClose={() => setYearOpen(false)} />
     </Screen>
   );
 }

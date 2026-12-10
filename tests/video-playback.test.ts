@@ -166,6 +166,8 @@ describe("players", () => {
     "src/components/PostMedia.tsx": { count: 1 },
     "src/components/PhotoInspector.tsx": { count: 1 },
     "app/compose.tsx": { count: 1 },
+    // Movie's scene of a film: only the scene on screen is mounted (tests/movie-screens.test.ts).
+    "src/components/movie/SceneFilm.tsx": { count: 1 },
   };
 
   it("are made only where the list says, one place in each", () => {

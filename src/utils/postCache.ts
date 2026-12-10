@@ -58,8 +58,9 @@ export function rewriteValue<P extends { id: string }>(
 /**
  * The caches that hold lists of posts: the feed's pages, every member's
  * grid and the photographs they were tagged in, explore. Home, a profile's
- * Posted, Taken, Timeline, Map and Places, the Eras and On this day all
- * draw from these, so a post gone from them is gone from every one.
+ * Posted, Timeline, Eras, Map, Places and Movie, the gallery's taken order
+ * and On this day all draw from these, so a post gone from them is gone
+ * from every one.
  */
 const POST_LISTS = ["feed", "user-posts", "tagged-posts", "explore", "memories"] as const;
 

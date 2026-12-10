@@ -388,11 +388,15 @@ describe("the replay is gone", () => {
       readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? all(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : [],
       );
+    // The room keeps the screen on nowhere now. Movie's player (1.4) is the one
+    // place in the app that does, while its film runs (tests/movie-screens.test.ts).
+    const awake: string[] = [];
     for (const file of [...all("src"), ...all("app")]) {
       const src = read(file);
       expect(src, file).not.toMatch(/from "[^"]*\/(Replay|ReplayGate|ReplayLeader|useReplay|awake|PlayTab)"/);
-      expect(src, file).not.toMatch(/expo-keep-awake/);
+      if (/expo-keep-awake/.test(src)) awake.push(file);
     }
+    expect(awake).toEqual(["src/components/movie/MoviePlayer.tsx"]);
   });
 
   it("leaves no word to play with", () => {

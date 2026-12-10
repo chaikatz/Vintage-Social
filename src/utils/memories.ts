@@ -13,7 +13,8 @@ export function takenDate(post: Pick<PostRow, "taken_at" | "created_at">): Date 
 }
 
 /**
- * Newest capture first. Used for the "taken" order of a profile grid.
+ * Newest capture first. Used for the gallery's taken order (and, once, the
+ * profile's Taken grid).
  *
  * Each date is read once, not twice for every comparison: a sort compares
  * a few times per photograph, and reading an ISO date afresh each time was
