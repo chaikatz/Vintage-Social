@@ -177,7 +177,7 @@ describe("the review notes for 1.2", () => {
     expect(notes).not.toContain("Explore");
     expect(notes).toContain("Share the print or film");
     expect(notes).toContain(
-      "VINTAGE is for people aged 18 and over: the Terms say so, both ways in ask each person to confirm it, and the age rating is 18+.",
+      "VINTAGE is for people aged 18 and over: the Terms say so, both ways in have an “I am 18 or over” box, and the age rating is 18+.",
     );
     // Fifty invitations each is not "only a few", and the notes give no number.
     expect(notes).not.toContain("only a few");
@@ -585,5 +585,21 @@ describe("the 1.2 documents, held to the merged code", () => {
     expect(flat(guide())).toContain(
       "It carries build 64's fixes: how content is filtered, Search, Share the print or film, and the 18 and over sentence.",
     );
+  });
+});
+
+describe("the age rating after build 64's rejection (Guideline 2.3.6)", () => {
+  it("answers parental controls and age assurance No, and leaves Age Suitability URL empty", () => {
+    const doc = flat(guide());
+    expect(doc).toContain("Age assurance **No** as well, in 1.2 and every later version.");
+    expect(doc).toContain("so it is not age assurance. Leave **Age Suitability URL** empty");
+    expect(doc).toContain("parental controls and age assurance **No**, Age Suitability URL empty, and keep 18+.");
+    // The old advice to answer Yes for a box people tick themselves is gone.
+    expect(doc).not.toMatch(/counts a box the person ticks themselves, answer Yes/);
+  });
+
+  it("does not say the notes' 18 and over box confirms anyone's age", () => {
+    const doc = flat(guide());
+    expect(doc).not.toContain("both ways in ask each person to confirm it");
   });
 });
