@@ -154,8 +154,10 @@ describe("a page at the door that breaks", () => {
   it("is every page there, and the link that opens the invitation", () => {
     expect(door.sort()).toEqual([
       "app/(gate)/apply.tsx",
+      "app/(gate)/forgot-password.tsx",
       "app/(gate)/invite.tsx",
       "app/(gate)/landing.tsx",
+      "app/(gate)/new-password.tsx",
       "app/(gate)/pending.tsx",
       "app/(gate)/sign-in.tsx",
     ]);

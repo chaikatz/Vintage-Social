@@ -23,14 +23,21 @@ file_size_limit = "100MiB"
 [auth]
 enabled = true
 site_url = "vintage://"
-additional_redirect_urls = ["vintage://"]
-# Members sign in with email + password. Confirmations are disabled so the
-# demo application flow works without an SMTP server; enable them (and
-# configure SMTP) before any real deployment.
+# From 1.3 a forgotten password is reset by an emailed link to
+# https://vintagesocial.app/new-password, which opens the app (or the
+# website's copy of it), and vintage://new-password from that page.
+additional_redirect_urls = ["vintage://", "https://vintagesocial.app/new-password", "vintage://new-password"]
+# Members sign in with email + password.
 enable_signup = true
 
 [auth.email]
 enable_signup = true
+# Confirmations stay off, here and on production: applying and joining go
+# straight on as the account sign-up makes, and with them on sign-up hands
+# back no session and every next step is refused (LAUNCH_READINESS.md B4).
+# Resetting a password does not need them. It does need an SMTP server on
+# production (APP_STORE_LAUNCH.md step 4, "Release 1.3", item 2): the
+# built-in one sends only to the team's own addresses.
 enable_confirmations = false
 double_confirm_changes = false
 

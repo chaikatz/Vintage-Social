@@ -93,7 +93,7 @@ describe("the Privacy Policy for 1.3", () => {
 describe("the Home card for 1.3", () => {
   it("says what is new in the policy, in these words", () => {
     expect(code("src/components/PolicyNews.tsx")).toContain(
-      '"Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings."',
+      '"Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings."',
     );
   });
 });
@@ -131,10 +131,11 @@ describe("the launch guide for 1.3", () => {
     expect(text.match(/Never run anything against/g)).toHaveLength(1);
   });
 
-  it("runs 1.3 in its order: the website, 0050 to 0053, then 19, 20, 21 and, on later days, 23 and 22", () => {
+  it("runs 1.3 in its order: the website, the email, 0050 to 0053, then 19, 20, 21 and, on later days, 23 and 22", () => {
     const text = flat(release());
     const order = [
       "**The website, with the 1.3 Privacy Policy and Terms.** Production only.",
+      "**Email for new passwords.** Before 1.3 goes to App Review",
       "**`0050_one_circle_at_a_time.sql`**",
       "**`0051_a_no_holds_and_admins_delete.sql`**",
       "**`0052_one_notice_of_new_photographs_an_hour.sql`**",
@@ -203,12 +204,16 @@ describe("the launch guide for 1.3", () => {
       "Give 50 more",
       '"The admins have given you 50 more invitations."',
       'PRIVACY POLICY card on Home again, "What is new."',
+      'Sign in → "Forgot your password?" (under Password)',
+      '"If an account uses that email, a link to choose a new password is on its way. It works once, within the hour."',
+      'VINTAGE opens on "Choose a new password"',
+      '"That link has expired or has already been used. Ask for a new one: Sign in, then Forgot your password?"',
     ]) {
       expect(phone, words).toContain(words);
     }
-    expect(flat(guide())).toContain("On the 1.3 build, the checks at the end of section 6 (38 to 44).");
-    expect(phone).toMatch(/ 44\. /);
-    expect(phone).not.toMatch(/ 45\. /);
+    expect(flat(guide())).toContain("On the 1.3 build, the checks at the end of section 6 (38 to 45).");
+    expect(phone).toMatch(/ 45\. A forgotten password /);
+    expect(phone).not.toMatch(/ 46\. /);
   });
 
   it("says the App Privacy label does not change for 1.3", () => {

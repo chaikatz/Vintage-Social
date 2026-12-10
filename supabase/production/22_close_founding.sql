@@ -12,7 +12,7 @@
 -- them (0041); nothing says "founding" on a profile or a print.
 --
 -- When. Not with the other 1.3 steps: on the day circle two opens, in its
--- place in APP_STORE_LAUNCH.md step 4, "Release 1.3" (item 12), in the SQL
+-- place in APP_STORE_LAUNCH.md step 4, "Release 1.3" (item 13), in the SQL
 -- editor. It stops, changing nothing, if 0050 has not been applied. Safe
 -- to run again: once closed, it says so and changes nothing.
 --

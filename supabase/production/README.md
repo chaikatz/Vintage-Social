@@ -133,6 +133,10 @@ one person: made by a member, spent by the one person who joins with
 it, cancelled by its member while unused, lapsing after 30 days. Builds
 1.1 and 1.2 keep their functions and their answers (`redeem_invite_link`
 maps the new ones); its way back is `supabase/tests/0053_rollback.sql`.
+1.3 also adds "Forgot your password?" on Sign in, which changes nothing
+in the database: its email needs the dashboard settings under Auth
+settings below, made before 1.3 goes to App Review (step 4's "Release
+1.3", item 2).
 
 - `19_reviewer_posts.sql`, after 0050: gives the App Review account three
   photographs of its own, copied from house photographs already on
@@ -231,14 +235,29 @@ the closing assertion is a second line of defence that should never fire.
 
 In the dashboard, **Authentication → Providers → Email**:
 
-- **Confirm email: OFF.** `submitApplication` and `joinWithInvite` both call
-  `signUp` and use the returned user immediately. With confirmations on,
-  Supabase returns no user and the flow fails with "Sign-up did not return a
-  user." This is a hard requirement, not a preference.
+- **Confirm email: OFF.** `submitApplication` and `joinWithInvite` call
+  `signUp` and go straight on as the new account. With Confirm email on,
+  Supabase returns the new user but no session, so the next step runs
+  signed out and is refused: 1.3 says so ("Your account was made, but it
+  can’t be used until its email is confirmed …"); 1.2 says only "Your
+  application didn’t reach us. Check your connection and try again." on
+  Apply and "Check your connection and try again." on the invitation;
+  build 64 says "This email already has an account. Sign in instead." on
+  Apply. This is a hard requirement, not a preference. Resetting a
+  password (1.3) does not need it. Email OTP expiration stays 3600 (the
+  reset link's hour).
 - Leave every other provider off. VINTAGE has one way in.
 
-**Authentication → URL Configuration**: no redirect URLs are needed. The app
-never uses magic links, OAuth or password recovery flows.
+**Authentication → URL Configuration**: Site URL `https://vintagesocial.app`;
+Redirect URLs `https://vintagesocial.app/new-password` and
+`vintage://new-password` (1.3's password reset). No magic links or OAuth.
+
+**Authentication → SMTP Settings and Email Templates**: see
+`APP_STORE_LAUNCH.md` step 4, "Release 1.3", item 2. From 1.3 Sign in has
+"Forgot your password?", which sends an email; Supabase's built-in email
+reaches only the team's own addresses, so a custom SMTP provider (with the
+domain's SPF, DKIM and DMARC records) and the Reset password template are
+set before 1.3 goes to App Review.
 
 ---
 

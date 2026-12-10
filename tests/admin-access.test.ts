@@ -70,6 +70,8 @@ describe("an alert about something that did not happen", () => {
     "app/(gate)/sign-in.tsx",
     "app/(gate)/apply.tsx",
     "app/(gate)/invite.tsx",
+    "app/(gate)/forgot-password.tsx",
+    "app/(gate)/new-password.tsx",
   ];
 
   it("is checked on every admin page and every page at the door that catches an error", () => {

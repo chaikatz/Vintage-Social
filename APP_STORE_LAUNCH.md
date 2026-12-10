@@ -207,8 +207,9 @@ anywhere yet. Before 1.2 is submitted:
 
 **For 1.3: the door, and the admins' launch tools (written 9
 December).** Release 1.3 is app version 1.3.0, built on 1.2, with
-migrations 0050 to 0052, push function version 6, and production
-scripts 19 to 22. None of it is applied
+migrations 0050 to 0053, push function version 6, production scripts 19
+to 23, and the email that resets a password (Forgot your password? on
+Sign in). None of it is applied
 anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
 is submitted:
 
@@ -219,9 +220,11 @@ is submitted:
   says `1.3.0`; in step 9 the version is `1.3.0`.
 - Paste the review notes in section 4 again: the review account now has
   three photographs of its own (`19_reviewer_posts.sql`, "Release 1.3"
-  item 6), so "a photograph you posted" is one it has.
+  item 8), so "a photograph you posted" is one it has.
 - App Privacy: no change (section 3).
-- On the 1.3 build, the checks at the end of section 6 (38 to 44).
+- Email for new passwords, step 4's "Release 1.3" item 2, so that
+  Forgot your password? reaches any address, the reviewer's too.
+- On the 1.3 build, the checks at the end of section 6 (38 to 45).
 
 ---
 
@@ -318,7 +321,7 @@ is submitted:
 | `/privacy`, `/terms` | 200, **but the 22 October text** ("Last updated October 22, 2026", and it still says "Darkroom"). The repository's text is dated 8 November. Fixed by redeploying the web (step 3) |
 | `/support.html` | 200, **but it is not a support page yet**: any address the web does not know is answered with the app's web shell (title "Vintage", no contact details). It becomes the support page only after step 1 (the file is committed) and step 3 (the web is redeployed). Do not enter the Support URL in App Store Connect (step 9) before then |
 | `/i/applereview` | 200, the invitation page (since 3 December 404, "This invitation is no longer open.": the review invitation has a new, random code, and no link has this ending) |
-| `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials. Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.2 reaches phones: 1.2's `associatedDomains` asks for this file |
+| `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials (from 1.3's website, `/new-password` too). Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.2 reaches phones: 1.2's `associatedDomains` asks for this file |
 | `/support`, `/takedown` | from 1.2's website (step 4, "Release 1.2", item 5): `/support` is the support page, `/takedown` the form anyone can use to ask for a removal. Before it, both answer with the app's web page |
 
 The live web build has no `EXPO_PUBLIC_SUPPORT_EMAIL`. Whether the EAS
@@ -942,7 +945,8 @@ above: nothing of 1.3 is applied anywhere yet. 1.3 adds four migrations,
 `0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`,
 `0052_one_notice_of_new_photographs_an_hour.sql` and
 `0053_one_invitation_one_person.sql`, version 6 of the `push` function,
-and five scripts in `supabase/production/`, 19 to 23. Read each file's header first; it says
+five scripts in `supabase/production/`, 19 to 23, and the dashboard
+settings for the email that resets a password (item 2). Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
 back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
 then on production, in this order. Item 1 is production only, as "Release
@@ -956,10 +960,64 @@ put the 1.3 text live too early.
    `src/legal/documents.ts` must be today's date. If it is not, change
    it, and the two dates in this file the tests hold to it (step 3, and
    item 2 of section 6), run `npm run build:legal`, and commit that
-   alone. Then `npx vercel --prod` from the merged 1.3 branch, and check
+   alone. The Privacy Policy's sentence on the email delivery provider
+   names it first (item 2, step 1's `OWNER:` line). Then
+   `npx vercel --prod` from the merged 1.3 branch, and check
    step 3's pages: `/terms` has "House rules"; `/privacy` has "Circles."
-   and "Your first week.".
-2. **Push version 6.** From the merged 1.3 branch, in the project folder:
+   and "Your first week."; `/.well-known/apple-app-site-association`
+   names `/new-password` as well as `/i/*`.
+2. **Email for new passwords.** Before 1.3 goes to App Review: the
+   reviewer may try Forgot your password? on Sign in, and Supabase's
+   built-in email sends only to the team's own addresses ("Email address
+   not authorized" for anyone else). Nothing in the database changes. On
+   staging, steps 4 to 6 are enough: its built-in email reaches your own
+   address, which is all a test there needs.
+   1. Choose an email delivery provider (Resend, Postmark, Amazon SES or
+      another). `OWNER:` the provider, and its name in the Privacy
+      Policy's sentence "Emails that let you choose a new password are
+      sent through our email delivery provider" (`src/legal/documents.ts`,
+      then `npm run build:legal`), before item 1.
+   2. In the provider: the sending domain `vintagesocial.app` (or
+      `mail.vintagesocial.app`), with its SPF, DKIM and DMARC records
+      added at the domain's DNS host, and verified. Turn the provider's
+      click tracking off: it rewrites the link.
+   3. Supabase → **Authentication** → **SMTP Settings**: enable custom
+      SMTP; host, port, user and password from the provider (kept in the
+      dashboard and your password manager, never in this repository);
+      sender `no-reply@vintagesocial.app`, name `VINTAGE`. Then
+      **Authentication** → **Rate Limits**: emails per hour from 30 to
+      100.
+   4. **Authentication** → **URL Configuration**: Site URL
+      `https://vintagesocial.app`; Redirect URLs
+      `https://vintagesocial.app/new-password` and
+      `vintage://new-password` (as `supabase/production/README.md`,
+      "Auth settings", says).
+   5. **Authentication** → **Email Templates** → **Reset password**.
+      Subject `Choose a new password for VINTAGE`. Body:
+
+      ```html
+      <p>Someone asked to choose a new password for the VINTAGE account with this email.</p>
+      <p><a href="https://vintagesocial.app/new-password?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
+      <p>The link works once, within the hour. If you didn’t ask, leave this email: your password stays as it is.</p>
+      <p>VINTAGE · Members only</p>
+      ```
+
+      The link carries the token's hash, never `{{ .ConfirmationURL }}`:
+      opening it spends nothing, so a mail scanner that opens every link
+      cannot use it up. The token is checked only when the person saves
+      the new password.
+   6. **Authentication** → **Providers** → **Email**: **Confirm email
+      stays off** (`LAUNCH_READINESS.md` B4: with it on, sign-up
+      breaks). Email OTP Expiration stays 3600 (the link's hour).
+   7. Check, from a computer: `https://vintagesocial.app/sign-in` →
+      Forgot your password? with your own address. The email arrives
+      from `no-reply@vintagesocial.app` and passes SPF and DKIM (the
+      mail app's "show original"); its link opens "Choose a new
+      password" on the website; Save it says "Your password is changed.
+      Sign in with it in VINTAGE."; the same link again says "That link
+      has expired or has already been used." On the phone, section 6's
+      check 45.
+3. **Push version 6.** From the merged 1.3 branch, in the project folder:
    `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
    which uploads both files with the JWT check off, as for version 5.
    **Edge Functions** → `push` must show version 6, JWT verification
@@ -971,21 +1029,21 @@ put the 1.3 text live too early.
    every follower of every photograph at once, as version 5 does. Then
    comment on one of your photographs from a second account: the notice
    must arrive.
-3. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
+4. **`0050_one_circle_at_a_time.sql`**, in the SQL Editor. Founding is
    unchanged: `select public.founding_member_limit();` as the owner reads
    10000. Nothing calls 0050 before the 1.3 app reaches an admin; until
    then 1.3's Admin → Launch says it needs migration 0050, and everything
    else works.
-4. **`0051_a_no_holds_and_admins_delete.sql`**, in the SQL Editor, after
-   item 2. From now on an account the admins rejected cannot take up an
+5. **`0051_a_no_holds_and_admins_delete.sql`**, in the SQL Editor, after
+   item 3. From now on an account the admins rejected cannot take up an
    invitation on any build ("This account can’t take up an invitation."),
    as a suspended one cannot. Nothing calls `admin_delete_account` before
    the 1.3 app reaches an admin; until then 1.3's Delete says it needs
    migration 0051. Its job asks for a deletion not finished every ten
    minutes: `select jobname, schedule from cron.job where jobname = 'vintage-deletion-retry';`
    reads one row.
-5. **`0052_one_notice_of_new_photographs_an_hour.sql`**, in the SQL
-   Editor, after item 2. From now on a member is told of the first new
+6. **`0052_one_notice_of_new_photographs_an_hour.sql`**, in the SQL
+   Editor, after item 3. From now on a member is told of the first new
    photograph at once, as before, and of the rest at most once an hour,
    in one notice ("mara posted 4 photographs."), on every build: the
    notices are the server's. Its job asks the push function every ten
@@ -995,18 +1053,18 @@ put the 1.3 text live too early.
    photographs a minute apart. The first notice arrives at once; the
    second, "<their username> posted a photograph.", an hour after the
    first, or up to ten minutes later (the job looks every ten minutes).
-6. **`0053_one_invitation_one_person.sql`**, in the SQL Editor, after
-   items 2 and 4. From now on an invitation is made for one person (1.3's
+7. **`0053_one_invitation_one_person.sql`**, in the SQL Editor, after
+   items 3 and 5. From now on an invitation is made for one person (1.3's
    Invitations, and the tag sheet), lets one person in, and lapses after
    30 days unused; a member's allowance counts the members let in and the
    invitations not used yet. Builds 1.1 and 1.2 show nothing new and join
    as before, with an old shared link or with a one-person invitation's
-   link or code; the shared links stay open until item 11. Nothing calls
+   link or code; the shared links stay open until item 12. Nothing calls
    the new functions before the 1.3 app reaches a member; until then
    1.3's Invitations says "Invitations aren’t ready on the server yet.
    Try again later." and its joining asks `redeem_invite_link`, as 1.2
    does. `select count(*) from public.invitations;` reads 0.
-7. **`supabase/production/19_reviewer_posts.sql`.** First open the three
+8. **`supabase/production/19_reviewer_posts.sql`.** First open the three
    Wikimedia Commons pages its header names, and look at each picture and
    its licence. It gives the review account three photographs of its own,
    copied from house photographs already on production, each with its
@@ -1016,20 +1074,20 @@ put the 1.3 text live too early.
    three photographs, on its Map and under Places too, and one of them
    shares as a print (paper plane → Share outside VINTAGE). Members see
    them as any member's photographs.
-8. **`supabase/production/20_invitation_allowance.sql`.** Every member is
+9. **`supabase/production/20_invitation_allowance.sql`.** Every member is
    given 50 invitations: new members from now on, and every approved
    member who is not a house account and has fewer is raised to 50. Read
    its second table: members an admin took down (house rule II) are left
    as they are; decide each in Admin → Members. Nobody is told; the 1.3
    app shows members no number.
-9. **`supabase/production/21_release_1_3_verify.sql`**: 28 rows, every
-   `ok` true. It reads and changes nothing.
-10. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
+10. **`supabase/production/21_release_1_3_verify.sql`**: 28 rows, every
+    `ok` true. It reads and changes nothing.
+11. **In the 1.3 app**, once it reaches you: Admin → Launch → Add a
     circle, "Circle one", with how many people it holds. Mark members by
     username as they join. Keep the names of people who are not yet
     members on your own laptop, never on the server: Launch marks members
     only, and keeps nothing of a name it did not find.
-11. **The day the shared links close:**
+12. **The day the shared links close:**
     `supabase/production/23_shared_links_until.sql`, on a day you choose,
     on its own: once most members have 1.3, and never before 1.3 is on
     the App Store. Write the day in place of PASTE_DATE_HERE (YYYY-MM-DD).
@@ -1040,7 +1098,7 @@ put the 1.3 text live too early.
     Its last table reads the day, how many members still have a shared
     link, and yes for the review account. OWNER: tell members the day
     beforehand, as the Terms say ("until a day the club announces").
-12. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
+13. **The day circle two opens:** `supabase/production/22_close_founding.sql`,
     then add "Circle two" in Launch. It closes founding at the last member
     number given: everyone told they are a founding member stays one, and
     everyone let in after is told "member no.". It is run on that later
@@ -1059,10 +1117,14 @@ say the same; if one ever differs from its header, the header is right.
      with "Unknown kind", so a notice owed would never come.
   3. On your Mac, in the project folder: `git worktree add ../push-v5 7fd2fd0`
   4. From `../push-v5`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+- **Email (item 2):** **Authentication** → **Email Templates** →
+  **Reset password** back to its default, and no Redirect URLs. 1.3's
+  Forgot your password? then sends Supabase's own link, which opens the
+  website's front page and changes nothing. The custom SMTP can stay.
 - **0050:** its header's SQL. It drops `admin_launch` and the three
   circle functions, then `circle_members` and `circles` (the marks go
   with them), puts `founding_member_limit()` back to a fixed 10000 and
-  deletes its setting. If founding was closed (item 12), this opens it
+  deletes its setting. If founding was closed (item 13), this opens it
   again. 1.3's Launch then says it needs migration 0050.
 - **0051:** once `select count(*) from public.account_deletions where done_at is null;`
   reads 0, paste `supabase/tests/0051_rollback.sql` whole into the SQL
@@ -1099,6 +1161,8 @@ it untrue is followed the same day by the change below: edit
 `src/legal/documents.ts`, run `npm run build:legal`, commit, and run
 `npx vercel --prod` from the merged branch.
 
+- **Email (item 2):** nothing: the sentence on the email delivery
+  provider stays true while it sends nothing.
 - **0050:** take out the Privacy Policy's paragraphs that start
   "Circles." and "Your first week.". The 1.3 card's words ("What is
   new.") stay in the build, so treat this way back as short-lived.
@@ -1823,10 +1887,23 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     invitations." Then delete the throwaway accounts (as in step 20).
 44. An account let in before the Privacy Policy's date finds the
     PRIVACY POLICY card on Home again, "What is new.", now about circles,
-    a new member's first week and the house rules. On a phone that never
-    showed 1.2's card (from build 64 straight to 1.3), an account let in
-    before December 14, 2026 reads 1.2's news first, "VINTAGE now notes
-    the date you open the app", then 1.3's. Read it opens the policy.
+    a new member's first week, invitations for one person, notices of new
+    photographs once an hour, the record of an account the admins
+    delete, the email that resets a password, and the house rules. On a
+    phone that never showed 1.2's card (from build 64 straight to 1.3),
+    an account let in before December 14, 2026 reads 1.2's news first,
+    "VINTAGE now notes the date you open the app", then 1.3's. Read it
+    opens the policy.
+45. A forgotten password (after step 4's "Release 1.3" item 2). Sign
+    out, then Sign in → "Forgot your password?" (under Password) → "A
+    new password": your own address → Send the link: "If an account uses
+    that email, a link to choose a new password is on its way. It works
+    once, within the hour." In Mail on this iPhone, tap Choose a new
+    password: VINTAGE opens on "Choose a new password". Type a new one
+    twice and Save it: "Your password is changed", and you are in. Tap
+    the same link again and Save another: "That link has expired or has
+    already been used. Ask for a new one: Sign in, then Forgot your
+    password?" Sign in with the new password.
 
 ---
 

@@ -487,10 +487,10 @@ describe("the documents", () => {
     );
     expect(step10.indexOf("from 1.3 an admin deletes an account in the app")).toBeLessThan(step10.indexOf("**whatever the account's status**"));
     // The item numbers the scripts' headers give.
-    // (0052, F4, is item 5, and 0053, F1, item 6: 19 is item 7, 21 item 9, 23 item 11, 22 item 12.)
-    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 7)');
-    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain('-- 1.3", item 9).');
-    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 12)');
+    // (The email for new passwords, F2, is item 2: 0052 is item 6 and 0053 item 7, 19 is item 8, 21 item 10, 23 item 12, 22 item 13.)
+    expect(read("supabase/production/19_reviewer_posts.sql")).toContain('"Release 1.3", item 8)');
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain('-- 1.3", item 10).');
+    expect(read("supabase/production/22_close_founding.sql")).toContain('"Release 1.3" (item 13)');
   });
 
   it("the production README names 0051, push version 6 and 21's rows (twenty-eight from 0053)", () => {

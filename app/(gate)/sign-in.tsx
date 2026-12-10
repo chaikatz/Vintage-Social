@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { GateLayout, GateHeading } from "@/components/gate/GateLayout";
 import { GateField } from "@/components/gate/GateField";
@@ -83,6 +83,15 @@ export default function SignIn() {
         autoComplete="password"
         textContentType="password"
       />
+      {/* From 1.3: an email with a link to choose a new one (app/(gate)/forgot-password.tsx). */}
+      <Pressable
+        style={styles.forgot}
+        hitSlop={12}
+        onPress={() => router.push("/(gate)/forgot-password")}
+        accessibilityRole="link"
+      >
+        <Text style={styles.forgotText}>Forgot your password?</Text>
+      </Pressable>
 
       <GateButton title="Sign in" variant="solid" onPress={submit} loading={busy} />
 
@@ -104,6 +113,14 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   spacer: { flex: 1, minHeight: spacing.xl },
+  forgot: { alignSelf: "flex-end", marginTop: -spacing.sm, marginBottom: spacing.lg },
+  forgotText: {
+    fontFamily: type.serif,
+    fontSize: 12,
+    lineHeight: 19,
+    color: colors.inkSoft,
+    textDecorationLine: "underline",
+  },
   demoHint: {
     fontFamily: type.mono,
     fontSize: 10,

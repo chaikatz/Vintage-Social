@@ -54,11 +54,17 @@ directly into `auth.users` and `public.profiles`. If it is run on the real
 project, those accounts take founding numbers 1–11 and your first real member
 becomes no. 12. Apply migrations only.
 
-**B4. Email confirmation must be off, or sign-up breaks.** `submitApplication`
-and `joinWithInvite` both call `supabase.auth.signUp` and then immediately use
-the returned user. With confirmations on, Supabase returns no user and the
-flow throws "Sign-up did not return a user." Turn confirmations off for the
-founding cohort, or the door does not open.
+**B4. Confirm email must stay off, or sign-up breaks.** `submitApplication`
+and `joinWithInvite` call `supabase.auth.signUp` and go straight on as the
+new account. With Confirm email on, Supabase returns the new user but no
+session, so the next step runs signed out and is refused. 1.3 says so
+("Your account was made, but it can’t be used until its email is confirmed,
+which VINTAGE doesn’t ask for. Write to support@vintagesocial.app."); 1.2
+says only "Your application didn’t reach us. Check your connection and try
+again." on Apply and "Check your connection and try again." on the
+invitation; build 64 says "This email already has an account. Sign in
+instead." on Apply. Keep it off. Resetting a password (1.3) does not need
+it.
 
 **B5. There is no admin until you make one.** `is_admin()` gates the entire
 moderation surface, and nothing in the app can promote anyone. Without the SQL
@@ -141,7 +147,7 @@ NO. 00001`.
 database password.
 
 **2. Turn off email confirmation.** Authentication → Providers → Email →
-switch **Confirm email** off. (See B4 — sign-up breaks with it on.)
+switch **Confirm email** off. (See B4.)
 
 **3. Apply the migrations, in order.** SQL Editor → paste and run each file
 from `supabase/migrations/`, one at a time, oldest first:

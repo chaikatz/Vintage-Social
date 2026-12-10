@@ -69,11 +69,11 @@ function code(file: string): string {
 describe("the card", () => {
   const card = code("src/components/PolicyNews.tsx");
 
-  it("says what is new in 1.3, in these words: circles, a new member's first week and the house rules", () => {
+  it("says what is new in 1.3, in these words: circles, a new member's first week, one-person invitations, hourly notices, deletions, the reset email and the house rules", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
     expect(card).toContain(
-      'const NEWS =\n  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings.";',
+      'const NEWS =\n  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
     );
     expect(card).toContain("body={body}");
     expect(card).not.toMatch(/!["'`]|Darkroom/);
@@ -93,9 +93,13 @@ describe("the card", () => {
     expect(code("app/(tabs)/index.tsx")).toContain("<PolicyNews approvedAt={profile?.approved_at} />");
   });
 
-  it("says no more than the policy does of circles and the first week", () => {
+  it("says no more than the policy does of circles, the first week, invitations, notices, deletions and the reset email", () => {
     expect(PRIVACY_POLICY).toContain("admins may note against a member’s account which circle they belong to. Only admins see it,");
     expect(PRIVACY_POLICY).toContain("never from the days you open the app, or from what you look at.");
+    expect(PRIVACY_POLICY).toContain("From version 1.3 each invitation is for one person: we keep, with your account, the invitations you make, when, and whether and by whom each was used");
+    expect(PRIVACY_POLICY).toContain("From version 1.3, notices of new photographs come at most once an hour");
+    expect(PRIVACY_POLICY).toContain("We keep a record that they did: when, why, the status it had, and its internal id and membership number, never its name, email or anything it posted.");
+    expect(PRIVACY_POLICY).toMatch(/Emails that let you choose a new password are sent through [^.]*our email delivery provider/);
     // The card counts nothing it might leave out.
     expect(card).not.toMatch(/title="(One|Two|Three|Four) things? (is|are) new\."/);
   });

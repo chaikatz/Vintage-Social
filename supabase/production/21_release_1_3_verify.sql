@@ -8,7 +8,7 @@
 -- 0052_one_notice_of_new_photographs_an_hour.sql,
 -- 0053_one_invitation_one_person.sql, 19_reviewer_posts.sql and
 -- 20_invitation_allowance.sql (APP_STORE_LAUNCH.md step 4, "Release
--- 1.3", item 9). Paste the whole file into the SQL editor and run it once.
+-- 1.3", item 10). Paste the whole file into the SQL editor and run it once.
 -- Read-only: the three blocks at the start count the marked members who
 -- were never let in, and the account deletions waiting over an hour with
 -- the job that asks for them again, and read the job that sends the

@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   attested: [] as string[],
   calls: [] as string[],
   taken: new Set<string>(),
+  noSession: false,
 }));
 
 vi.mock("@/lib/env", () => ({ isDemoMode: () => false }));
@@ -109,6 +110,8 @@ vi.mock("@/lib/supabase", () => {
           const user = { id: `u${h.accounts.length + 1}`, email: email.toLowerCase() };
           h.accounts.push({ ...user, password });
           h.profiles.push({ id: user.id, username: options.data.username, status: "applied" });
+          // With Supabase's "Confirm email" on: the account is made, and no session comes back.
+          if (h.noSession) return { data: { user, session: null }, error: null };
           h.session = { user };
           return { data: { user, session: h.session }, error: null };
         },
@@ -129,7 +132,9 @@ vi.mock("@/lib/supabase", () => {
   };
 });
 
-const { submitApplication, joinWithInvite, checkUsernameAvailable, ACCOUNT_EXISTS } = await import("@/api/membership");
+const { submitApplication, joinWithInvite, checkUsernameAvailable, ACCOUNT_EXISTS, SIGNUP_NEEDS_CONFIRMATION } = await import(
+  "@/api/membership"
+);
 
 const application = {
   email: "Ada@Example.test",
@@ -157,6 +162,31 @@ beforeEach(() => {
   h.failAttest = 0;
   h.attested = [];
   h.calls = [];
+  h.noSession = false;
+});
+
+describe("a sign-up that comes back without a session (Confirm email on)", () => {
+  it("says the true reason, and goes no further signed out", async () => {
+    h.noSession = true;
+    await expect(submitApplication(application)).rejects.toThrow(SIGNUP_NEEDS_CONFIRMATION);
+    expect(h.calls).toEqual(["signUp"]);
+    expect(h.applications.length).toBe(0);
+    expect(SIGNUP_NEEDS_CONFIRMATION).toBe(
+      "Your account was made, but it can’t be used until its email is confirmed, which VINTAGE doesn’t ask for. Write to support@vintagesocial.app.",
+    );
+    // Our own sentence: Apply and the invitation show it as it is.
+    const { errorMessage } = await import("@/utils/errorMessage");
+    expect(errorMessage(new Error(SIGNUP_NEEDS_CONFIRMATION), "Check your connection and try again.")).toBe(SIGNUP_NEEDS_CONFIRMATION);
+  });
+
+  it("and joining by invitation says the same", async () => {
+    h.noSession = true;
+    await expect(
+      joinWithInvite({ email: application.email, password: application.password, adult: true, fullName: "Ada", desiredUsername: "ada.l", code: "bo-k" }),
+    ).rejects.toThrow(SIGNUP_NEEDS_CONFIRMATION);
+    expect(h.calls).not.toContain("rpc attest_adult");
+    expect(h.calls).not.toContain("rpc redeem_invitation");
+  });
 });
 
 describe("an application that failed part-way", () => {

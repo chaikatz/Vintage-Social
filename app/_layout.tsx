@@ -76,6 +76,10 @@ export default function RootLayout() {
           <Stack.Screen name="invite/[slug]" options={{ headerShown: false }} />
           <Stack.Screen name="i/[slug]" options={{ headerShown: false }} />
           <Stack.Screen name="(gate)/sign-in" options={{ headerShown: false }} />
+          {/* A forgotten password (1.3): the email from Sign in, and the page
+              its link opens, in the app or on the website. */}
+          <Stack.Screen name="(gate)/forgot-password" options={{ headerShown: false }} />
+          <Stack.Screen name="(gate)/new-password" options={{ headerShown: false }} />
           <Stack.Screen name="(gate)/pending" options={{ headerShown: false, gestureEnabled: false, fullScreenGestureEnabled: false }} />
           {/* The tabs are the floor of the signed-in app. Nothing is "back"
               from them — the door is not — so the back swipe is off here;

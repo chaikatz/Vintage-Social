@@ -90,6 +90,7 @@ then `npm run phone` again.
 ```
 app/                    expo-router routes
   (gate)/               landing · apply · invite · sign-in · pending
+                        forgot-password · new-password (1.3)
   (tabs)/               home · search · create · activity · profile
   admin/                dashboard · applications · reports · members · growth · launch
   compose.tsx           filter · location · caption · publish
@@ -312,7 +313,7 @@ behind it. Inside, the chrome recedes so the photographs carry the screen.
 Out here there are no photographs of yours yet, so VINTAGE introduces
 itself as a printed object instead: dark stock, gold ink, letterspaced
 capitals, a copperplate wordmark (Snell Roundhand on iOS, an italic serif
-elsewhere). The navigation header is hidden on all five; each carries its
+elsewhere). The navigation header is hidden on all of them; each carries its
 own back mark.
 
 The landing screen is the same page as vintagesocial.app: the name small in
@@ -332,7 +333,7 @@ the point of VINTAGE is that not everyone is inside, so the front door
 should read as a closed one.
 
 `src/components/gate/` holds the three shared pieces — the dark layout, the
-ruled field, and the struck/ruled buttons — so the five screens cannot
+ruled field, and the struck/ruled buttons — so the screens cannot
 drift apart. `EngravedCard` draws the mitred double rule on the invitation
 (a border-radius rounds a corner; this one needs it cut).
 
@@ -343,6 +344,28 @@ beneath the line that says what accepting or applying agrees to
 you know. Never post your link." and "Only your own photographs leave, as
 prints." Settings has House rules (`app/house-rules.tsx`), each rule with
 what it means, and they are part of the Terms of Use.
+
+From 1.3 Sign in has "Forgot your password?" (`app/(gate)/forgot-password.tsx`,
+`src/api/password.ts`): the email the account was made with, and Supabase
+Auth emails it a link (`resetPasswordForEmail`). The owner's Reset password
+template writes the link as
+`https://vintagesocial.app/new-password?token_hash=…&type=recovery`, never
+Supabase's own confirmation address, so opening it spends nothing (a mail
+scanner that opens every link cannot use it up). The association file
+(`api/aasa.ts`) names `/new-password`, so on an iPhone with 1.3 the link
+opens the app on "Choose a new password" (`app/(gate)/new-password.tsx`);
+anywhere else the website's copy of the app opens the same page, which also
+offers the app's own `vintage://new-password` link. Only Save it checks the
+token (`verifyOtp`, which signs in to that account; another account signed
+in on the device is signed out of it first, locally) and sets the password
+(`updateUser`); the app then goes in, and the website signs out again and
+says to sign in in VINTAGE. 1.2 asks for the same association file and has
+no such page: the link opens 1.2 on its home, so a member on 1.2 updates or
+opens the link in Safari. It needs dashboard settings the owner makes
+(`APP_STORE_LAUNCH.md` step 4, "Release 1.3", item 2): a custom SMTP
+provider with the domain's SPF and DKIM, the redirect URLs, and the
+template. "Confirm email" stays off (`LAUNCH_READINESS.md` B4); 1.3's
+sign-up says so if it ever comes back without a session.
 
 ## Membership numbers
 
@@ -987,6 +1010,9 @@ these need accounts or values that are intentionally not in this repo:
    `EXPO_PUBLIC_SUPABASE_ANON_KEY` from the EAS "production" environment;
    locally from `.env`. Email confirmation is off on production on purpose
    (an applicant writes their application with the session sign-up returns).
+   From 1.3 the email that resets a password needs a custom SMTP provider,
+   the redirect URLs and the Reset password template
+   (`APP_STORE_LAUNCH.md` step 4, "Release 1.3", item 2).
 2. **EAS build settings** — also `EXPO_PUBLIC_INVITE_BASE`
    (`https://vintagesocial.app`) and `EXPO_PUBLIC_SUPPORT_EMAIL` (the address
    Settings → Support shows; Apple asks for a way to reach a person).
@@ -1014,7 +1040,8 @@ these need accounts or values that are intentionally not in this repo:
    `REMOVAL_CLIENT_SECRET`) live in Vercel's settings, and so do
    `APPLE_TEAM_ID` and `APPLE_BUNDLE_ID`: the association file
    (`/.well-known/apple-app-site-association`) answers 404 until
-   `APPLE_TEAM_ID` is set.
+   `APPLE_TEAM_ID` is set. It opens `/i/*` in the app, and from 1.3
+   `/new-password` too.
 
 ## Known first-pass limitations
 

@@ -118,6 +118,15 @@ async function signUpOrResume(email: string, password: string, username: string,
   }
 }
 
+/**
+ * What applying or joining says when sign-up makes the account but hands
+ * back no session: Supabase's "Confirm email" is on, which VINTAGE never
+ * asks for (LAUNCH_READINESS.md B4). Every next step would run signed out
+ * and be refused, and the person used to be told to check their connection.
+ */
+export const SIGNUP_NEEDS_CONFIRMATION =
+  "Your account was made, but it can’t be used until its email is confirmed, which VINTAGE doesn’t ask for. Write to support@vintagesocial.app.";
+
 async function signUp(email: string, password: string, username: string, fullName: string) {
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
@@ -129,6 +138,7 @@ async function signUp(email: string, password: string, username: string, fullNam
   if (error) throw error;
   const user = data.user;
   if (!user) throw new Error("Sign-up did not return a user. Check email confirmation settings.");
+  if (!data.session) throw new Error(SIGNUP_NEEDS_CONFIRMATION);
   return user;
 }
 

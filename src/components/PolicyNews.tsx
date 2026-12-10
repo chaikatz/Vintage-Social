@@ -11,7 +11,10 @@ import { policyNewsDue, policyNewsText } from "@/utils/legalDate";
  * could suggest places. Read it opens the policy; either button puts the
  * card away for this publication. The next publication (a new
  * LEGAL_UPDATED) is news again, and the body says that publication's news:
- * since 1.3, circles, a new member's first week and the house rules. A
+ * since 1.3, circles, a new member's first week, invitations for one
+ * person, notices of new photographs once an hour, the record of an
+ * account the admins delete, the email that resets a password, and the
+ * house rules. A
  * member let in before 1.2's publication whose phone never showed its
  * card (from 1.1 straight to 1.3) is told 1.2's news first: the opening
  * days, removed photographs and On this day.
@@ -28,7 +31,7 @@ const EARLIER = {
 
 /** This publication's news (LEGAL_UPDATED, 1.3's). */
 const NEWS =
-  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. And the three house rules are now in the Terms of Use, and in Settings.";
+  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";
 
 /** The publications seen on this phone, by their date as LEGAL_UPDATED writes it. */
 function seenDates(raw: unknown): Record<string, unknown> | null {
