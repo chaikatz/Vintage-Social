@@ -260,10 +260,10 @@ describe("what the owner sets, and what the documents say", () => {
     const item = flat(release.slice(release.indexOf("2. **Email for new passwords.**"), release.indexOf("3. **Push version 6.**")));
     for (const words of [
       "Before 1.3 goes to App Review",
-      "`OWNER:` the provider, and its name in the Privacy Policy's sentence",
-      "SPF, DKIM and DMARC records",
-      "click tracking off",
-      "never in this repository",
+      "`OWNER:` Resend (resend.com), chosen 10 December 2026",
+      "its DKIM signature for `vintagesocial.app` is what passes DMARC",
+      "Click and open tracking stay off: click tracking rewrites the link",
+      "never into this repository or a chat",
       "sender `no-reply@vintagesocial.app`, name `VINTAGE`",
       "Redirect URLs `https://vintagesocial.app/new-password` and `vintage://new-password`",
       "Subject `Choose a new password for VINTAGE`",
@@ -306,5 +306,30 @@ describe("what the owner sets, and what the documents say", () => {
     expect(where).toMatch(/Emails that let you choose a new password are sent through [^.]*our email delivery provider, which handles your email address only to send them\./);
     expect(where.indexOf("Emails that let you choose")).toBeGreaterThan(where.indexOf("hosted on Vercel"));
     expect(read("public/privacy.html")).toContain("Emails that let you choose a new password are sent through");
+  });
+});
+
+describe("the email delivery provider is Resend, and the domain's own email is left alone", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const guide = readFileSync(path.join(root, "APP_STORE_LAUNCH.md"), "utf8").replace(/\s+/g, " ");
+  const page = readFileSync(path.join(root, "public/privacy.html"), "utf8");
+
+  it("names Resend in the Privacy Policy and in the built page", () => {
+    const line = "Emails that let you choose a new password are sent through Resend, our email delivery provider, which handles your email address only to send them.";
+    expect(PRIVACY_POLICY).toContain(line);
+    expect(page).toContain(line);
+  });
+
+  it("gives Resend's SMTP settings without any key, and keeps the key out of the repository", () => {
+    expect(guide).toContain("host `smtp.resend.com`, port `465`, username `resend`, password that key");
+    expect(guide).toContain("never into this repository or a chat");
+    expect(guide).not.toMatch(/\bre_[A-Za-z0-9_]{20,}/);
+  });
+
+  it("adds Resend's records beside the Microsoft 365 email without a second SPF or DMARC record", () => {
+    expect(guide).toContain("the domain's DNS host, which is GoDaddy");
+    expect(guide).toContain("keeps its MX, its SPF `v=spf1 include:secureserver.net -all` and its DMARC record (`p=quarantine`)");
+    expect(guide).toContain("Add no second SPF or DMARC record");
+    expect(guide).not.toContain("`v=DMARC1; p=none;`");
   });
 });

@@ -979,21 +979,36 @@ put the 1.3 text live too early.
    not authorized" for anyone else). Nothing in the database changes. On
    staging, steps 4 to 6 are enough: its built-in email reaches your own
    address, which is all a test there needs.
-   1. Choose an email delivery provider (Resend, Postmark, Amazon SES or
-      another). `OWNER:` the provider, and its name in the Privacy
-      Policy's sentence "Emails that let you choose a new password are
-      sent through our email delivery provider" (`src/legal/documents.ts`,
-      then `npm run build:legal`), before item 1.
-   2. In the provider: the sending domain `vintagesocial.app` (or
-      `mail.vintagesocial.app`), with its SPF, DKIM and DMARC records
-      added at the domain's DNS host, and verified. Turn the provider's
-      click tracking off: it rewrites the link.
-   3. Supabase → **Authentication** → **SMTP Settings**: enable custom
-      SMTP; host, port, user and password from the provider (kept in the
-      dashboard and your password manager, never in this repository);
-      sender `no-reply@vintagesocial.app`, name `VINTAGE`. Then
+   1. `OWNER:` Resend (resend.com), chosen 10 December 2026: free up to
+      3,000 emails a month and 100 a day, far more than password emails
+      need. Its name is in the Privacy Policy's sentence "Emails that let
+      you choose a new password are sent through Resend, our email
+      delivery provider" (`src/legal/documents.ts`, built into
+      `public/privacy.html` by `npm run build:legal`), which goes live
+      with item 1.
+   2. In Resend, signed up with the owner's own email: **Domains** → Add
+      Domain → `vintagesocial.app`. Resend lists its records (an MX and a
+      TXT on `send`, a DKIM TXT on `resend._domainkey`); add each at the
+      domain's DNS host, which is GoDaddy (nameservers
+      `ns25.domaincontrol.com` and `ns26.domaincontrol.com`; Vercel only
+      points the site there), exactly as Resend shows them. Change
+      nothing else: the domain's own email (Microsoft 365 through GoDaddy,
+      for support@) keeps its MX, its SPF `v=spf1 include:secureserver.net
+      -all` and its DMARC record (`p=quarantine`), as they were on 10
+      December 2026. Add no second SPF or DMARC record: Resend's sit on
+      `send` and `resend._domainkey`, and its DKIM signature for
+      `vintagesocial.app` is what passes DMARC. Then Verify in Resend.
+      Click and open tracking stay off: click tracking rewrites the link.
+   3. In Resend, **API Keys** → Create: name `supabase-smtp`, permission
+      Sending access, domain `vintagesocial.app` only. It is shown once:
+      paste it straight into the next step and your password manager,
+      never into this repository or a chat. Supabase →
+      **Authentication** → **SMTP Settings**: enable custom SMTP; host
+      `smtp.resend.com`, port `465`, username `resend`, password that
+      key; sender `no-reply@vintagesocial.app`, name `VINTAGE`. Then
       **Authentication** → **Rate Limits**: emails per hour from 30 to
-      100.
+      100. Resend's free plan stops at 100 a day; if resets ever need
+      more, its paid plan is $20 a month.
    4. **Authentication** → **URL Configuration**: Site URL
       `https://vintagesocial.app`; Redirect URLs
       `https://vintagesocial.app/new-password` and
@@ -1502,7 +1517,7 @@ listed, until that notice is sent.
 
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
-typed places, and places near a point), Vercel (web pages), and the email
+typed places, and places near a point), Vercel (web pages), and Resend, the email
 delivery provider (emails that let a member choose a new password, from
 1.3; the address is already on the label as Email Address, so the
 provider changes nothing on it).
