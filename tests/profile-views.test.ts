@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { PROFILE_VIEWS, galleryEra, galleryRows, opensGallery, revealOffset, type ProfileView } from "@/utils/profileViews";
+import { PROFILE_VIEWS, galleryEra, galleryRows, opensGallery, revealOffset, type GridSort, type ProfileView } from "@/utils/profileViews";
 import { NO_EDITS, createEra, moveToEra, renameEra, takeOut } from "@/utils/eraEdits";
 import { dark, light } from "@/theme";
 
@@ -29,14 +29,25 @@ function code(file: string): string {
 }
 
 describe("the toggle's order", () => {
-  it("puts Eras between Timeline and Map, and Places last", () => {
-    expect(PROFILE_VIEWS.map((v) => v.label)).toEqual(["Posted", "Taken", "Timeline", "Eras", "Map", "Places"]);
-    expect(PROFILE_VIEWS.map((v) => v.view)).toEqual(["posted", "taken", "timeline", "eras", "map", "places"]);
+  it("puts Eras between Timeline and Map, and Movie last", () => {
+    expect(PROFILE_VIEWS.map((v) => v.label)).toEqual(["Posted", "Timeline", "Eras", "Map", "Places", "Movie"]);
+    expect(PROFILE_VIEWS.map((v) => v.view)).toEqual(["posted", "timeline", "eras", "map", "places", "movie"]);
+  });
+
+  it("no longer offers Taken, whose order the gallery still reads", () => {
+    expect(PROFILE_VIEWS.map((v) => v.view)).not.toContain("taken");
+    const gridSort: GridSort[] = ["posted", "taken"];
+    expect(gridSort).toHaveLength(2);
+    const rows = [
+      { id: "old", taken_at: "2019-01-01T12:00:00", created_at: "2026-01-02T12:00:00", location: null },
+      { id: "new", taken_at: "2025-01-01T12:00:00", created_at: "2026-01-01T12:00:00", location: null },
+    ];
+    expect(galleryRows(rows, "taken", undefined, "old").rows.map((p) => p.id)).toEqual(["new", "old"]);
   });
 });
 
 describe("a tap on a photograph", () => {
-  const all: ProfileView[] = ["posted", "taken", "timeline", "eras", "map", "places"];
+  const all: ProfileView[] = ["posted", "taken", "timeline", "eras", "map", "places", "movie"];
 
   it("opens the gallery from the grids, the eras and the map's place sheet (a grid), the post from the rest", () => {
     expect(all.filter((v) => opensGallery(v, {}))).toEqual(["posted", "taken", "eras", "map"]);
@@ -240,7 +251,7 @@ describe("the toggle, read from the source", () => {
   it("draws its options from the one list, each a radio", () => {
     expect(toggle).toMatch(/PROFILE_VIEWS\.map\(/);
     expect(toggle).toMatch(/accessibilityRole="radio"/);
-    expect(toggle).not.toMatch(/label="(Posted|Taken|Timeline|Eras|Map|Places)"/);
+    expect(toggle).not.toMatch(/label="(Posted|Timeline|Eras|Map|Places|Movie)"/);
   });
 
   it("names the group with the label on screen, held still outside the scroll", () => {
@@ -326,14 +337,14 @@ describe("the toggle, read from the source", () => {
     expect(style("row")).not.toMatch(/paddingHorizontal|paddingRight/);
   });
 
-  it("sets the six across the line from 390 pt up, Places ending on the right margin", () => {
+  it("sets the six across the line from 390 pt up, Movie ending on the right margin", () => {
     expect([320, 375, 390, 393, 402, 430, 440].filter((screen) => lay(screen).scrolls)).toEqual([320, 375]);
     for (const screen of [390, 393, 402, 430, 440]) {
       const row = lay(screen);
       expect(row.content).toBe(row.window);
       // From the screen's left edge: where the window starts, then along the line.
-      const places = row.spots.get("places")!;
-      expect(screen - row.window + places.x + places.width, `${screen} pt`).toBeCloseTo(screen - MARGIN, 9);
+      const movie = row.spots.get("movie")!;
+      expect(screen - row.window + movie.x + movie.width, `${screen} pt`).toBeCloseTo(screen - MARGIN, 9);
       // A line that fits is never moved, whichever view is current.
       for (const spot of row.spots.values()) expect(revealOffset(spot, row.window, row.content, EDGE)).toBe(0);
     }
@@ -369,8 +380,8 @@ describe("the toggle, read from the source", () => {
         expect(spot.x + spot.width - x, `${view}, ${at}`).toBeLessThanOrEqual(row.window - EDGE + 1e-9);
       }
       // The last takes the row to its end and no further, where it ends on the margin.
-      const places = row.spots.get("places")!;
-      expect(revealOffset(places, row.window, row.content, EDGE), at).toBeCloseTo(row.content - row.window, 9);
+      const movie = row.spots.get("movie")!;
+      expect(revealOffset(movie, row.window, row.content, EDGE), at).toBeCloseTo(row.content - row.window, 9);
       expect(revealOffset(row.spots.get("posted")!, row.window, row.content, EDGE), at).toBe(0);
     }
   });

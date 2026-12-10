@@ -10,20 +10,22 @@ import type { PostRow } from "@/types/db";
 
 /** Kept for the gallery's `sort` param: the two grid orders. */
 export type GridSort = "posted" | "taken";
-/** The six ways a profile reads. */
-export type ProfileView = GridSort | "timeline" | "eras" | "map" | "places";
+/** The ways a profile can read: the six on the toggle, and the taken grid, which old links and the gallery still name. */
+export type ProfileView = GridSort | "timeline" | "eras" | "map" | "places" | "movie";
 
 /**
- * The two grids, then the readings by date (the line, then its chapters),
- * then by place (the map, then the towns' names).
+ * The grid, then the readings by date (the line, then its chapters), then
+ * by place (the map, then the towns' names), and last the film cut from
+ * them. The taken grid is no longer offered here; the gallery still reads
+ * its order (`GridSort`).
  */
 export const PROFILE_VIEWS: readonly { view: ProfileView; label: string }[] = [
   { view: "posted", label: "Posted" },
-  { view: "taken", label: "Taken" },
   { view: "timeline", label: "Timeline" },
   { view: "eras", label: "Eras" },
   { view: "map", label: "Map" },
   { view: "places", label: "Places" },
+  { view: "movie", label: "Movie" },
 ];
 
 /**
@@ -34,7 +36,8 @@ export const PROFILE_VIEWS: readonly { view: ProfileView; label: string }[] = [
  * bring up (src/components/PlaceSheet.tsx), as the profile's grid opens
  * them; the timeline and the places, which are read a photograph at a
  * time, open the post. One you were tagged in belongs to its author's
- * gallery, not this one, and always opens on its own.
+ * gallery, not this one, and always opens on its own. Movie opens
+ * nothing: a tap on a frame plays the film from there.
  */
 export function opensGallery(view: ProfileView, post: { tagged_in?: boolean }): boolean {
   if (post.tagged_in) return false;

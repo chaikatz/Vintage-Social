@@ -18,27 +18,27 @@ const TRACKING = 1.2;
  * has; where the six fit, the room to spare is shared out on top of it.
  * It is about the room the words always had, now even about the dot, so
  * the six still fit from 390 pt up, and on a 375 pt phone, a few points
- * short, "Places" still stands clear of the edge before the row moves.
+ * short, "Movie" still stands clear of the edge before the row moves.
  */
 const DOT_GAP = 4.5;
 
 /**
  * The one control over a profile: how it reads.
  *
- * "Posted" is the grid as it has always been, newest post first. "Taken"
- * reads the same photographs by the day the shutter fired, which is the
- * order a shoebox of prints is in. "Timeline" hangs them off one line by
- * that same date, with the years written in. "Eras" gathers them into
- * chapters: a place and a year, or a season and a year. "Map" pins them
- * where they say they were taken; "Places" files them under those towns'
- * names. Six words in tracked mono, the current one in ink — a mark on
+ * "Posted" is the grid as it has always been, newest post first.
+ * "Timeline" hangs the photographs off one line by the day the shutter
+ * fired, with the years written in. "Eras" gathers them into chapters: a
+ * place and a year, or a season and a year. "Map" pins them where they
+ * say they were taken; "Places" files them under those towns' names.
+ * "Movie" cuts the member's own photographs into a film, chapter by
+ * chapter. Six words in tracked mono, the current one in ink — a mark on
  * the contact sheet, not a segmented control.
  *
  * "Profile view" stands in front of them, a size smaller, with a hairline
  * between, and stays where it is. The six fit beside it from 390 pt up,
  * and there they are set across the whole of the line, the last of them
  * ending on the right margin: the room to spare goes between the words,
- * the same either side of each dot, not into a blank after "Places".
+ * the same either side of each dot, not into a blank after "Movie".
  * Where they do not fit (the narrower phones, or larger text) they keep
  * the least room, scroll behind the hairline and out past the edge of
  * the screen, and the row opens with the current view in sight. The row
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   // The soft ink, not the faint: type this small has to hold 4.5:1 on
   // either print. The current one is in ink, a step darker again. The
   // tracking after the last letter is taken back, so a word ends where
-  // its ink does: each dot sits halfway between two words, and "Places"
+  // its ink does: each dot sits halfway between two words, and "Movie"
   // ends on the margin.
   option: {
     fontFamily: type.mono,
