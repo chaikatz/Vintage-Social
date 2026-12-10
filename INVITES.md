@@ -153,7 +153,10 @@ open for good, because App Review joins with it, and may join more than
 once: from 0054 by its username (`private.shared_link_kept`), and script
 23 lists it in `app_settings('shared_links_kept')` too. 1.3's Invitations
 shows that account no old link, and `close_shared_link` refuses it ("This
-link is kept open.").
+link is kept open."). Kept open means never closed, not without limit:
+it lets people in only within that account's own 5, where each account
+that joined and each one-person invitation it sent that nobody has used
+yet holds one (APP_STORE_LAUNCH.md step 10 says how to free places).
 
 The 1.3 app never offers a shared link. While a member's still lets people
 in, Invitations shows it under **Your old link**, with the day it closes,

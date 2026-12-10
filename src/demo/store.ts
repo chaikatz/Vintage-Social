@@ -1470,9 +1470,26 @@ export function demoRemoveTag(postId: string, userId: string): void {
   emit();
 }
 
+/**
+ * The demo mirror of admin_set_invite_quota (0053): an allowance taken down
+ * below what the member holds cancels their newest unused invitations, so
+ * what they hold fits; one that still fits cancels nothing.
+ */
 export function demoSetInviteQuota(profileId: string, quota: number): void {
   const p = state.profiles.find((x) => x.id === profileId);
   if (!p) throw new Error("No such member");
   p.invite_quota = quota;
+  const over = Math.max(0, heldBy(profileId) - quota);
+  if (over > 0) {
+    const now = new Date().toISOString();
+    // Newest first: made in this order, so the latest pushed is the newest.
+    oneInvitations
+      .filter((i) => i.created_by === profileId && liveUnused(i))
+      .reverse()
+      .slice(0, over)
+      .forEach((i) => {
+        i.cancelled_at = now;
+      });
+  }
   emit();
 }

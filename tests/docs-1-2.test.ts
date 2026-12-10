@@ -357,7 +357,7 @@ describe("the launch guide for 1.2", () => {
       "spends one of the review account's invitations (5, from `10_reviewer_account.sql`; release 1.3's script 20 leaves it at 5)",
     );
     expect(step10).toContain("(`default_invite_quota`, 10 on production until release 1.3's script 20 makes it 50)");
-    expect(step10).toContain("Check it has at least 2 left before submitting 1.2 (`15_house_reach_check.sql` row 16).");
+    expect(step10).toContain("Check it has at least 2 left before submitting 1.2 and before submitting 1.3 (`15_house_reach_check.sql` row 16).");
     const asc = JSON.parse(read("eas.json")).submit.production.ios.ascAppId as string;
     expect(step10).toContain(`Once 1.1 is live on the App Store, and not before`);
     expect(step10).toContain(`\`https://apps.apple.com/app/id${asc}\``);

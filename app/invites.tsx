@@ -87,14 +87,15 @@ export default function Invitations() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["my-invitations", myId] });
 
   // False when there was nothing to cancel: someone joined with it a moment
-  // before, or it was cancelled already. Said so, and both lists read again,
-  // so whoever joined shows under "Joined with your invitation".
+  // before, or it was cancelled already (on another phone, or by an admin
+  // lowering the allowance). The title holds either way, and both lists read
+  // again, so whoever joined shows under "Joined with your invitation".
   const cancel = useMutation({
     mutationFn: cancelInvitation,
     onSuccess: (done) => {
       refresh();
       queryClient.invalidateQueries({ queryKey: ["joined-with-my-invitation", myId] });
-      if (!done) showAlert("Already used", "Someone joined with that invitation, or it was cancelled already.");
+      if (!done) showAlert("Nothing to cancel", "Someone joined with that invitation, or it was cancelled already.");
     },
     onError: (err) => showAlert("Couldn’t cancel it", errorMessage(err, "The invitation is unchanged. Try again in a moment.")),
   });

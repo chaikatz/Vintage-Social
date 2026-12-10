@@ -260,6 +260,35 @@ describe("in the demo, as the database does it", () => {
     await expect(redeemInviteLink("elena-marchetti")).resolves.toBe("ended");
   });
 
+  it("an admin's lower total cancels the newest invitations not used yet, only as many as no longer fit", async () => {
+    demo.demoSignIn("elena@example.com");
+    const before = await fetchMyInvitations();
+    const joined = demo.demoCurrentProfile()!.invite_quota - before.left;
+    // Room for three first: a higher total cancels nothing.
+    demo.demoSetInviteQuota(DEMO_IDS.elena, joined + 5);
+    expect((await fetchMyInvitations()).left).toBe(5);
+    const first = await makeInvitation();
+    const second = await makeInvitation();
+    const third = await makeInvitation();
+    // Still room for all three: nothing is cancelled.
+    demo.demoSetInviteQuota(DEMO_IDS.elena, joined + 3);
+    expect((await fetchMyInvitations()).unused.map((i) => i.id).sort()).toEqual([first.id, second.id, third.id].sort());
+    // One too many: the newest goes.
+    demo.demoSetInviteQuota(DEMO_IDS.elena, joined + 2);
+    let mine = await fetchMyInvitations();
+    expect(mine.unused.map((i) => i.id).sort()).toEqual([first.id, second.id].sort());
+    expect(mine.left).toBe(0);
+    applicant("Sixth Person");
+    await expect(redeemInviteLink(third.code)).resolves.toBe("cancelled");
+    // None: every one not used yet goes, and the members let in stay.
+    demo.demoSignIn("elena@example.com");
+    demo.demoSetInviteQuota(DEMO_IDS.elena, 0);
+    mine = await fetchMyInvitations();
+    expect(mine.unused).toEqual([]);
+    expect(mine.left).toBe(0);
+    await expect(cancelInvitation(first.id)).resolves.toBe(false);
+  });
+
   it("with none left, it says so and makes nothing", async () => {
     demo.demoSignIn("elena@example.com");
     let left = (await fetchMyInvitations()).left;
@@ -376,16 +405,19 @@ describe("Invitations (app/invites.tsx)", () => {
     expect(invites).not.toMatch(/styles\.cardLink/);
   });
 
-  it("says so when there was nothing to cancel, and reads who joined again", () => {
+  it("says so when there was nothing to cancel, used or cancelled already, and reads who joined again", () => {
     expect(invites).toMatch(
-      /onSuccess: \(done\) => \{\s*refresh\(\);\s*queryClient\.invalidateQueries\(\{ queryKey: \["joined-with-my-invitation", myId\] \}\);\s*if \(!done\) showAlert\("Already used", "Someone joined with that invitation, or it was cancelled already\."\);\s*\},/,
+      /onSuccess: \(done\) => \{\s*refresh\(\);\s*queryClient\.invalidateQueries\(\{ queryKey: \["joined-with-my-invitation", myId\] \}\);\s*if \(!done\) showAlert\("Nothing to cancel", "Someone joined with that invitation, or it was cancelled already\."\);\s*\},/,
     );
+    // Cancelled on another phone, or by an admin's lower total, nobody used it.
+    expect(invites).not.toContain('"Already used"');
   });
 
-  it("tells an admin that a lower allowance cancels invitations not used yet", () => {
+  it("tells an admin that a total below what the member holds cancels their newest invitations not used yet", () => {
     expect(code("app/admin/members.tsx")).toContain(
-      "`They have ${member.invite_quota} now. Enter the new total. A lower one cancels their newest invitations not used yet.`",
+      "`They have ${member.invite_quota} now. Enter the new total. If it is less than they have used and hold, their newest invitations not used yet are cancelled until it fits.`",
     );
+    expect(code("app/admin/members.tsx")).not.toContain("A lower one cancels");
   });
 
   it("Send an invitation is off when none is left, and makes one per tap", () => {

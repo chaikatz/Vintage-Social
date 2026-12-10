@@ -208,7 +208,7 @@ anywhere yet. Before 1.2 is submitted:
 
 **For 1.3: the door, and the admins' launch tools (written 9
 December).** Release 1.3 is app version 1.3.0, built on 1.2, with
-migrations 0050 to 0053, push function version 6, production scripts 19
+migrations 0050 to 0054, push function version 6, production scripts 19
 to 23, and the email that resets a password (Forgot your password? on
 Sign in). None of it is applied
 anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
@@ -223,6 +223,11 @@ is submitted:
   three photographs of its own (`19_reviewer_posts.sql`, "Release 1.3"
   item 8), so "a photograph you posted" is one it has.
 - App Privacy: no change (section 3).
+- The review account has at least 2 invitations left
+  (`15_house_reach_check.sql` row 16, which from 1.3 also counts the
+  invitations it made that nobody has used yet). `REVIEW-CODE` lets
+  people in only while it has some left; step 10 says how to free places
+  without raising its 5.
 - Email for new passwords, step 4's "Release 1.3" item 2, so that
   Forgot your password? reaches any address, the reviewer's too.
 - On the 1.3 build, the checks at the end of section 6 (38 to 45).
@@ -1415,13 +1420,21 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
   member is given (`default_invite_quota`, 10 on production until
   release 1.3's script 20 makes it 50). From 0044 the new account and
   the review account also follow each other. Check it has at least 2
-  left before submitting 1.2
+  left before submitting 1.2 and before submitting 1.3
   (`15_house_reach_check.sql` row 16). Top the invitations up in
-  **Admin → Members** if they run low. From 0054 the review account's
-  link cannot be closed, and 1.3's Invitations shows it no old link, so a
-  reviewer cannot close `REVIEW-CODE`. If `REVIEW-CODE` stops letting
-  anyone in during review, its invitations have run out: read row 16,
-  and give it more in **Admin → Members**.
+  **Admin → Members** if they run low. In 1.3 the review account can send
+  one-person invitations like any member, and each one nobody has used
+  yet holds one of its 5 until it is cancelled or lapses (30 days), just
+  as each account that joined holds one; row 16 counts both. From 0054
+  the review account's link cannot be closed, and 1.3's Invitations
+  shows it no old link, so a reviewer cannot close `REVIEW-CODE`, but it
+  lets people in only while the review account has invitations left. If
+  `REVIEW-CODE` stops letting anyone in during review, they have run
+  out: read row 16. To free places without raising the 5, sign in as the
+  review account and cancel what is under Not used yet (Invitations →
+  Cancel), or delete throwaway accounts that joined with it (Delete
+  account, signed in as each); only if that is not enough, give it more
+  in **Admin → Members**.
 - After approval: **Release This Version** in App Store Connect.
 - Once 1.1 is live on the App Store, and not before: Vercel → project →
   **Settings** → **Environment Variables** → set `VINTAGE_INSTALL_URL`
@@ -1563,7 +1576,8 @@ which also says what a new account sees, the 18 or over box, Paste, when notific
 asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
 `19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
-for one person (REVIEW-CODE itself is kept open for review, from 0054): it is 3,989 characters
+for one person (REVIEW-CODE itself cannot be closed, from 0054, and lets people in while the
+review account has invitations left: step 10): it is 3,989 characters
 with REVIEW-CODE as written, so it fits with a code of up to 22 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
 notes as pasted are 3,990; a code renamed in the app can be up to 64, so check its length

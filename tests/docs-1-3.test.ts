@@ -225,6 +225,25 @@ describe("the launch guide for 1.3", () => {
     expect(phone).not.toMatch(/ 46\. /);
   });
 
+  it("names all five migrations, and keeps room in the review account's 5 before 1.3 is submitted", () => {
+    const summary = flat(between(guide(), "**For 1.3: the door", "\n---\n"));
+    expect(summary).toContain("with migrations 0050 to 0054, push function version 6, production scripts 19 to 23");
+    expect(summary).not.toContain("0050 to 0053");
+    expect(summary).toContain(
+      "The review account has at least 2 invitations left (`15_house_reach_check.sql` row 16, which from 1.3 also counts the invitations it made that nobody has used yet).",
+    );
+    const step10 = flat(between(guide(), "### Step 10", "\n---\n"));
+    expect(step10).toContain("each one nobody has used yet holds one of its 5 until it is cancelled or lapses (30 days)");
+    expect(step10).toContain("but it lets people in only while the review account has invitations left");
+    expect(step10).toContain(
+      "To free places without raising the 5, sign in as the review account and cancel what is under Not used yet (Invitations → Cancel), or delete throwaway accounts that joined with it",
+    );
+    // The preface says how far "kept open" goes; the notes' own words, and their length, are unchanged.
+    const preface = flat(between(guide(), "**App Review notes (paste):**", "\n> "));
+    expect(preface).toContain("REVIEW-CODE itself cannot be closed, from 0054, and lets people in while the review account has invitations left: step 10");
+    expect(preface).not.toContain("kept open for review, from 0054");
+  });
+
   it("says the App Privacy label does not change for 1.3", () => {
     const label = flat(between(guide(), "## 3. App Privacy label", "## 4."));
     expect(label).toContain("Release 1.3 changes nothing on this label.");

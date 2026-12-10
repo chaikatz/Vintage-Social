@@ -105,11 +105,14 @@ export default function AdminMembers() {
   });
 
   // The allowance as a whole number, typed: "8" means eight invitations,
-  // not eight more. The member sees a note when it goes up.
+  // not eight more. The member sees a note when it goes up. Taken below the
+  // members they let in plus their live unused invitations, the newest of
+  // those invitations are cancelled until it fits (admin_set_invite_quota,
+  // 0053); a lower total that still fits cancels nothing.
   const promptQuota = (member: ProfileRow) => {
     showPrompt(
       `Invitations for ${member.username}`,
-      `They have ${member.invite_quota} now. Enter the new total. A lower one cancels their newest invitations not used yet.`,
+      `They have ${member.invite_quota} now. Enter the new total. If it is less than they have used and hold, their newest invitations not used yet are cancelled until it fits.`,
       (value) => {
         const n = Number.parseInt((value ?? "").trim(), 10);
         if (!Number.isInteger(n) || n < 0 || n > 1000) {
