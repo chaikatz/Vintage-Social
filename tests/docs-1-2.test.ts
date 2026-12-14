@@ -178,7 +178,9 @@ describe("the review notes for 1.2", () => {
     expect(notes).toContain("Home, Search and grids");
     expect(notes).not.toContain("Explore");
     expect(notes).toContain("Share the print or film");
-    expect(notes).toContain("VINTAGE is for people aged 18 and over: the Terms say so, both ways in have an “I am 18 or over” box, and the age rating is 18+.");
+    expect(notes).toContain(
+      "VINTAGE is for people aged 18 and over: the Terms say so, the age rating is 18+, and both ways in have an “I am 18 or over” box, a self-declaration that checks nothing.",
+    );
     expect(notes).not.toContain("only a few");
     // The three sentences taken out to make room.
     expect(notes).not.toContain('"Memory Room", beside "Recent" at the top');
@@ -275,7 +277,11 @@ describe("the launch guide for 1.2", () => {
     const text = flat(release());
     const item5 = text.slice(text.indexOf("**The website, with the 1.2 Privacy Policy and Terms.**"), text.indexOf("**0044, 0045, 0047, 0048 and 0049**"));
     expect(item5.indexOf("check production's storage CDN")).toBeGreaterThan(0);
-    expect(item5.indexOf("check production's storage CDN")).toBeLessThan(item5.indexOf("Then `npx vercel --prod` from the merged 1.2 branch"));
+    // 1.2 is not released on its own: the one deploy is from release-1.3, with "Release 1.3" item 1.
+    const deploy = item5.indexOf("Then `npx vercel --prod` from `claude/release-1.3` (one deploy with \"Release 1.3\" item 1");
+    expect(deploy).toBeGreaterThan(0);
+    expect(item5.indexOf("check production's storage CDN")).toBeLessThan(deploy);
+    expect(item5).toContain("never from `claude/release-1.2`");
     expect(item5).toContain("Smart CDN");
     // Photographs are uploaded to be cached for a year, and the Free plan's CDN forgets nothing on a move:
     // the 48 hours cannot be kept there, so the plan is required, never a softer sentence in the policy.
@@ -299,7 +305,16 @@ describe("the launch guide for 1.2", () => {
     const back = text.slice(text.indexOf("**Rollbacks.**"));
     const legal = back.slice(back.indexOf("**The text live since item 5.**"));
     expect(legal.length).toBeGreaterThan("**The text live since item 5.**".length);
-    expect(legal).toContain("change it the same day: edit `src/legal/documents.ts`, run `npm run build:legal`, commit, and run `npx vercel --prod` from the merged branch.");
+    // 1.2 is not released on its own: the text goes live from release-1.3 (B6), and every redeploy after it too.
+    expect(legal).toContain(
+      "change it the same day: edit `src/legal/documents.ts`, run `npm run build:legal`, commit, and run `npx vercel --prod` from `claude/release-1.3` (never from `claude/release-1.2`, which would take the 1.3 text and `/new-password` off the site).",
+    );
+    expect(legal).not.toContain("from the merged branch");
+    // Putting the push function back means the 1.3 code: version 5 answers neither of 0051's and 0052's doors.
+    expect(legal).toContain(
+      'Put both back as soon as you can (the push function\'s 1.3 code, as in "Release 1.3" item 3 and B2 of "From 1.1 to 1.3", not version 5, which answers `purge` and `post_digest` with "Unknown kind" once 0051 and 0052 are in; then 0047 again)',
+    );
+    expect(legal).not.toContain("push version 5 as in item 1");
     const notes = flat(reviewNotes());
     // Every sentence it quotes is in the text it names, word for word, so the owner can find it.
     const quoted: [string, string, string][] = [
@@ -596,5 +611,10 @@ describe("the age rating after build 64's rejection (Guideline 2.3.6)", () => {
   it("does not say the notes' 18 and over box confirms anyone's age", () => {
     const doc = flat(guide());
     expect(doc).not.toContain("both ways in ask each person to confirm it");
+    // From 1.3 the notes say so plainly, as Age Assurance No does.
+    expect(flat(reviewNotes())).toContain("an “I am 18 or over” box, a self-declaration that checks nothing.");
+    expect(flat(between(guide(), "**App Review notes (paste):**", "\n> "))).toContain(
+      "the 18 or over box (a self-declaration that checks nothing, which is why the age rating answers Age Assurance No, as App Review accepted for build 64)",
+    );
   });
 });
