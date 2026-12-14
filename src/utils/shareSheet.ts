@@ -29,6 +29,10 @@ export const SHEET_UP_MS = 2000;
  * Ends when the sheet's promise settles, or `ms` after it was asked for,
  * whichever is first. Rejects only if the sheet refuses first; a refusal
  * that comes after is let go, never left unhandled.
+ *
+ * May return while the sheet is still up: never delete or overwrite what was
+ * shared after this returns. A share that clears its files afterwards must
+ * wait on a sheet that settles on every outcome, never on this.
  */
 export function waitForSheet(sheet: Promise<unknown>, ms: number = SHEET_UP_MS): Promise<void> {
   return new Promise<void>((resolve, reject) => {

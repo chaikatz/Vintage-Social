@@ -236,4 +236,15 @@ describe("from the source", () => {
     expect(share).toMatch(/await shareFile\(uri, "image"\);\s*\}\s*\} catch \(err\) \{/);
     expect(share).toMatch(/finally \{\s*sharing\.current = false;\s*\}/);
   });
+
+  it("nothing clears a shared file once the bounded wait returns, and both waits say so", () => {
+    // shareFile can return while the sheet is still reading the file. A share that cleans up
+    // afterwards needs a sheet that settles on every outcome, not this wait.
+    const exp = code("app/export.tsx");
+    const share = exp.slice(exp.indexOf("const share = async"), exp.indexOf("\n  };", exp.indexOf("const share = async")));
+    expect(share).not.toMatch(/\.delete\(|clear\w*Files?\(|deleteAsync\(/);
+    const warning = /May return while the sheet is still up: never delete or overwrite/;
+    expect(readFileSync(path.join(root, "src/utils/exportPost.ts"), "utf8")).toMatch(warning);
+    expect(readFileSync(path.join(root, "src/utils/shareSheet.ts"), "utf8")).toMatch(warning);
+  });
 });

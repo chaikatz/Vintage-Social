@@ -119,6 +119,8 @@ async function iconFile(): Promise<string> {
  * once it has had time to cover the screen, whichever is first: choosing an
  * app and backing out of it never settles expo-sharing 14's promise
  * (src/utils/shareSheet.ts), and the screen's Share button waits on this.
+ * May return while the sheet is still up: never delete or overwrite the file
+ * after this returns.
  */
 export async function shareFile(uri: string, kind: "image" | "video"): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing is not available on this device");
