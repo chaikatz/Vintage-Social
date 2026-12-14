@@ -178,7 +178,9 @@ describe("the review notes for 1.2", () => {
     expect(notes).toContain("Home, Search and grids");
     expect(notes).not.toContain("Explore");
     expect(notes).toContain("Share the print or film");
-    expect(notes).toContain("VINTAGE is for people aged 18 and over: the Terms say so, both ways in have an “I am 18 or over” box, and the age rating is 18+.");
+    expect(notes).toContain(
+      "VINTAGE is for people aged 18 and over: the Terms say so, the age rating is 18+, and both ways in have an “I am 18 or over” box, a self-declaration that checks nothing.",
+    );
     expect(notes).not.toContain("only a few");
     // The three sentences taken out to make room.
     expect(notes).not.toContain('"Memory Room", beside "Recent" at the top');
@@ -596,5 +598,10 @@ describe("the age rating after build 64's rejection (Guideline 2.3.6)", () => {
   it("does not say the notes' 18 and over box confirms anyone's age", () => {
     const doc = flat(guide());
     expect(doc).not.toContain("both ways in ask each person to confirm it");
+    // From 1.3 the notes say so plainly, as Age Assurance No does.
+    expect(flat(reviewNotes())).toContain("an “I am 18 or over” box, a self-declaration that checks nothing.");
+    expect(flat(between(guide(), "**App Review notes (paste):**", "\n> "))).toContain(
+      "the 18 or over box (a self-declaration that checks nothing, which is why the age rating answers Age Assurance No, as App Review accepted for build 64)",
+    );
   });
 });

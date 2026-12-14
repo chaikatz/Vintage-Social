@@ -1587,15 +1587,16 @@ set it lower than Apple calculates.
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.3,
-which also says what a new account sees, the 18 or over box, Paste, when notifications are
-asked for, the removal form, and that a print is shared from a photograph you posted (from
+which also says what a new account sees, the 18 or over box (a self-declaration that checks
+nothing, which is why the age rating answers Age Assurance No, as App Review accepted for
+build 64), Paste, when notifications are asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
 `19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
 for one person (REVIEW-CODE itself cannot be closed, from 0054, and lets people in while the
-review account has invitations left: step 10): it is 3,989 characters
-with REVIEW-CODE as written, so it fits with a code of up to 22 characters. The review code
+review account has invitations left: step 10): it is 3,988 characters
+with REVIEW-CODE as written, so it fits with a code of up to 23 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,990; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,989; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
 text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1617,8 +1618,8 @@ to check)
 > comments were made by script when the accounts were made, not written
 > by people; the Terms of Use say so. The Post tab shows your newest
 > photographs; tap one, then POST (it asks for photo access only when
-> you tap “Continue”; limited access works; no photograph from the
-> library leaves the phone unless you post it). Profile shows your
+> you tap “Continue”; no photograph from the library leaves the phone
+> unless you post it). Profile shows your
 > photographs by date, as a Timeline, as Eras, on a Map and by Places;
 > the review account has three of its own, from Wikimedia Commons too.
 >
@@ -1628,8 +1629,9 @@ to check)
 > approves; members
 > accept the Terms of Use (no tolerance for objectionable content or
 > abuse) when they apply or accept an invitation. VINTAGE is for people
-> aged 18 and over: the Terms say so, both ways in have an “I am 18 or
-> over” box, and the age rating is 18+. A photograph a member reports
+> aged 18 and over: the Terms say so, the age rating is 18+, and both
+> ways in have an “I am 18 or over” box, a self-declaration that checks
+> nothing. A photograph a member reports
 > leaves that member's Home, Search and grids at once, for good. Reports
 > go to an in-app queue, where admins remove content and warn or suspend
 > members; every report is read by a person and acted on within 24
@@ -1646,15 +1648,15 @@ to check)
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete
 > account, then two confirmations; the account and everything it posted
-> are removed. Please try it on a second account (below). An applicant
+> are removed. Try it on a second account (below). An applicant
 > not yet let in is deleted from
 > the waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
 > REVIEW-CODE (kept open for review), a name, a new username, any new email and a password →
 > tick “I am 18 or over” → "Accept the invitation" (the line beneath
-> says that accepting agrees to the Terms of Use and Privacy Policy,
-> both links). That account is approved at once; it and the review
+> says that accepting agrees to the Terms of Use and Privacy Policy).
+> That account is approved at once; it and the review
 > account follow each other. Paste beside Invitation reads the clipboard
 > only when tapped. "Apply for membership" is the other path (it too
 > asks for 18 or over): the application waits for a person.
