@@ -25,6 +25,13 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
  * date, the two dates APP_STORE_LAUNCH.md holds to it, and run
  * npm run build:legal, in one commit. Keep the form "Month D, YYYY": the
  * Privacy Policy card for existing members reads it (src/utils/legalDate.ts).
+ *
+ * RELEASE 1.4: still 1.3's date, standing in for 1.4's. The text below
+ * already says what Share your year does (1.4), so this is a placeholder:
+ * on the day 1.4's text is to go live on the web (before 1.4 is released),
+ * set it to that day, change the two dates APP_STORE_LAUNCH.md holds to
+ * it, and run npm run build:legal, in one commit. PolicyNews keeps 1.3's
+ * own date for 1.3's news (src/components/PolicyNews.tsx).
  */
 export const LEGAL_UPDATED = "December 21, 2026";
 
@@ -73,13 +80,15 @@ Diagnostics. Our hosting providers keep ordinary server logs (such as IP address
 
 ## What we do not do
 
-We do not sell your information. We do not show advertising. We do not use your photographs to train anything. We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one. We add nothing to it unless you choose Save Image or Save Video in the share sheet. We do not read your clipboard, except when you tap Paste beside Invitation in the iPhone app (from version 1.2): then VINTAGE reads what you copied, once, on your phone, and keeps only the invitation in it.
+We do not sell your information. We do not show advertising. We do not use your photographs to train anything. We do not read your contacts. We do not track where you are. We do not upload anything from your photo library except the photographs you post, and the place you choose for one. We add nothing to it unless you choose Save Image, Save Images or Save Video in the share sheet. We do not read your clipboard, except when you tap Paste beside Invitation in the iPhone app (from version 1.2): then VINTAGE reads what you copied, once, on your phone, and keeps only the invitation in it.
 
 ## Who can see what
 
 VINTAGE is members-only. Your profile and photographs are visible to approved members. A private account is visible only to the members you have accepted. Messages are visible to the two people in the conversation. Who liked a photograph, and how many did, is shown only to the member who posted it. Admins can see content in order to review reports and keep the club safe. When you block a member, the admins are told which member you blocked, as a report about them.
 
 A link you make with Share outside VINTAGE shows that one photograph or film, with its place, its date and your username, to anyone who has the link, even if your account is private. It works until you turn the link off or delete the photograph.
+
+Your year, shared. In December and January you can share your Year in Film outside VINTAGE from your own profile. The pictures are made on your phone, not on our servers: a title with your username; a few lines about what you posted that year (how many, the chapters you added to, the oldest you posted, the day you posted most from, and your places only if you turn them on); and your own photographs of that year, each as a print with its date, your username, and your member number only if you show it. They never hold anyone else’s photographs, the tags, comments, likes or captions on yours, or a link. Nothing about this share is noted, and the app deletes its copies from the phone’s temporary files when you are done. They go only where you send them from the share sheet; copies you send are outside VINTAGE, and deleting a photograph or your account does not reach them.
 
 A photograph the admins remove leaves the club at once, and its file is moved where no member can reach it. It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account. That deletion runs by itself every day. Once the file is deleted, our record of holding it keeps only whether it was a photograph or a film, and its dates. The photograph’s own entry (who posted it, its caption and place, and where its file was) and the admins’ note of the removal are kept with its member’s account, and deleted with it.
 
@@ -133,7 +142,7 @@ The first: do not copy, screenshot or pass on outside VINTAGE what other members
 
 ## Your photographs
 
-You keep every right to what you post. You give VINTAGE the permission needed to store and show your photographs, films and words to the members who are allowed to see them, and to make them available to you and to the people you share a print with. Post only work you have the right to post.
+You keep every right to what you post. You give VINTAGE the permission needed to store and show your photographs, films and words to the members who are allowed to see them, and to make them available to you and, as the prints and films you ask for, to the people you share them with. Post only work you have the right to post.
 
 ## Conduct
 

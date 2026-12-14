@@ -101,7 +101,8 @@ describe("in Settings", () => {
     const meanings = [
       "What other members post or send you here is for the members it was shared with. Don’t copy it, screenshot it or pass it on outside VINTAGE, except to report it to us or to the police, or to get help.",
       "Each invitation is for someone you know, sent to them. A link posted where anyone can find it may have its invitations withdrawn.",
-      "A photograph leaves VINTAGE only as a print, shared by the member who posted it. Share outside VINTAGE appears on your own photographs alone.",
+      // From 1.4, the year's pictures too (Share your year).
+      "A photograph leaves VINTAGE only as a print, shared by the member who posted it. Share outside VINTAGE appears on your own photographs alone, and Share your year holds only your own.",
     ];
     const at = meanings.map((m) => page.indexOf(`"${m}"`));
     for (const [i, n] of at.entries()) expect(n, meanings[i]).toBeGreaterThan(0);

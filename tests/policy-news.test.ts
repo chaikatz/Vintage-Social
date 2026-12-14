@@ -72,8 +72,10 @@ describe("the card", () => {
   it("says what is new in 1.3, in these words: 1.2's news, then circles, a new member's first week, one-person invitations, hourly notices, deletions, the reset email and the house rules", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
+    // 1.3's news, under 1.3's own date from 1.4 (src/components/PolicyNews.tsx).
+    expect(card).toContain('const UPDATED_1_3 = "December 21, 2026";');
     expect(card).toContain(
-      'const NEWS =\n  "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
+      'const NEWS_1_3 =\n  "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
     );
     expect(card).toContain("body={body}");
     expect(card).not.toMatch(/!["'`]|Darkroom/);
@@ -83,7 +85,10 @@ describe("the card", () => {
     // One publication, LEGAL_UPDATED's: no card of its own for 1.2's date.
     expect(card).not.toContain("December 14, 2026");
     expect(card).not.toMatch(/EARLIER|earlierSeen/);
-    expect(card).toMatch(/const body = policyNewsText\(approvedAt, \[\{ updated: LEGAL_UPDATED, seen: seenHere\(\), body: NEWS \}\]\);/);
+    // From 1.4, 1.3's publication and 1.4's (one while LEGAL_UPDATED still has 1.3's date), each seen or not on this phone.
+    expect(card).toMatch(
+      /const body = policyNewsText\(\s*approvedAt,\s*PUBLICATIONS\.map\(\(p\) => \(\{ updated: p\.updated, seen: p\.updated === LEGAL_UPDATED \? seenHere\(\) : seenBefore\(p\.updated\), body: p\.body \}\)\),\s*\);/,
+    );
     // Put away, the card is put away for LEGAL_UPDATED.
     expect(card).toMatch(/\.\.\.\(readDiskCache\(FILE, KEY, seenDates\) \?\? \{\}\), \[LEGAL_UPDATED\]: true \}\);/);
     expect(code("app/(tabs)/index.tsx")).toContain("<PolicyNews approvedAt={profile?.approved_at} />");
@@ -133,6 +138,43 @@ describe("the card", () => {
   it("is due by the member's date of approval against LEGAL_UPDATED", () => {
     expect(card).toMatch(/return policyNewsDue\(\{ approvedAt, seen: wasSeen, updated: LEGAL_UPDATED \}\);/);
     expect(code("app/(tabs)/index.tsx")).toMatch(/const policyDue = usePolicyNews\(profile\?\.approved_at\);/);
+  });
+});
+
+describe("the card for 1.4", () => {
+  const card = code("src/components/PolicyNews.tsx");
+  const NEWS_1_4 =
+    "From 1.4, in December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
+
+  it("says Share your year, in these words", () => {
+    expect(card).toContain(`const NEWS =\n  "${NEWS_1_4}";`);
+    expect(NEWS_1_4).not.toMatch(/!|Wrapped|exclusive|invitation only/i);
+  });
+
+  it("says 1.3's news first while LEGAL_UPDATED still has 1.3's date, and on its own before 1.4's once it does not", () => {
+    expect(card).toMatch(
+      /LEGAL_UPDATED === UPDATED_1_3\s*\? \[\{ updated: LEGAL_UPDATED, body: `\$\{NEWS_1_3\} \$\{NEWS\}` \}\]\s*: \[\s*\{ updated: UPDATED_1_3, body: NEWS_1_3 \},\s*\{ updated: LEGAL_UPDATED, body: NEWS \},\s*\]/,
+    );
+    // As the helper says it, with 1.4's date set (January, say): a phone that never put 1.3's card away hears both, 1.3's first.
+    const both = [
+      { updated: "December 21, 2026", seen: false, body: "1.3's news." },
+      { updated: "January 12, 2027", seen: false, body: "1.4's news." },
+    ];
+    expect(policyNewsText("2026-11-01T10:00:00+00:00", both)).toBe("1.3's news. 1.4's news.");
+    expect(policyNewsText("2026-11-01T10:00:00+00:00", [{ ...both[0], seen: true }, both[1]])).toBe("1.4's news.");
+    // Let in after 1.3's date and before 1.4's: only 1.4's.
+    expect(policyNewsText("2026-12-28T10:00:00+00:00", both)).toBe("1.4's news.");
+    // The card is due by 1.4's date alone, and put away for it.
+    expect(card).toMatch(/return policyNewsDue\(\{ approvedAt, seen: wasSeen, updated: LEGAL_UPDATED \}\);/);
+    expect(card).toMatch(/function seenBefore\(updated: string\): boolean \{\s*return readDiskCache\(FILE, KEY, seenDates\)\?\.\[updated\] === true;\s*\}/);
+  });
+
+  it("says no more than the policy does of Share your year", () => {
+    expect(PRIVACY_POLICY).toContain("Your year, shared. In December and January you can share your Year in Film outside VINTAGE from your own profile.");
+    expect(PRIVACY_POLICY).toContain("The pictures are made on your phone, not on our servers");
+    expect(PRIVACY_POLICY).toContain("each as a print with its date, your username, and your member number only if you show it");
+    expect(PRIVACY_POLICY).toContain("and your places only if you turn them on");
+    expect(PRIVACY_POLICY).toContain("Nothing about this share is noted, and the app deletes its copies from the phone’s temporary files when you are done.");
   });
 });
 

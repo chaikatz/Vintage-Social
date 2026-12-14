@@ -48,7 +48,8 @@ describe("the web copies of the documents", () => {
 
   it("say what the app shares and saves, in the same words as the permission strings and the privacy label", () => {
     const policy = PRIVACY_POLICY;
-    expect(policy).toContain("We add nothing to it unless you choose Save Image or Save Video in the share sheet.");
+    // From 1.4, Share your year's pictures go through the same sheet, several at once (Save Images).
+    expect(policy).toContain("We add nothing to it unless you choose Save Image, Save Images or Save Video in the share sheet.");
     expect(policy).toContain("Apple’s map service");
     expect(policy).toContain("Sharing outside VINTAGE.");
     expect(policy).toContain("make and model");
