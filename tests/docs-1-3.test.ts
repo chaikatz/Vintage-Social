@@ -93,7 +93,7 @@ describe("the Privacy Policy for 1.3", () => {
 describe("the Home card for 1.3", () => {
   it("says what is new in the policy, in these words", () => {
     expect(code("src/components/PolicyNews.tsx")).toContain(
-      '"Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings."',
+      '"VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings."',
     );
   });
 });
@@ -178,6 +178,8 @@ describe("the launch guide for 1.3", () => {
     const back = text.slice(text.indexOf("**Rollbacks.**"));
     for (const item of ["**0050:**", "**0053:**", "**19:**", "**20:**", "**23:**", "**22:**"]) expect(back, item).toContain(item);
     const legal = back.slice(back.indexOf("**The text live since item 1.**"));
+    expect(legal).toContain("run `npm run build:legal`, commit, and run `npx vercel --prod` from `claude/release-1.3`.");
+    expect(legal).not.toContain("from the merged branch");
     expect(legal).toContain('take out the Privacy Policy\'s paragraphs that start "Circles." and "Your first week."');
     expect(PRIVACY_POLICY).toContain("\n\nCircles. ");
     expect(PRIVACY_POLICY).toContain("\n\nYour first week. ");
@@ -269,6 +271,132 @@ describe("the review notes for 1.3", () => {
     expect(preface).toContain(`so the notes as pasted are ${(notes.length + 1).toLocaleString("en-US")};`);
     // "a photograph you posted" is still how a print is reached.
     expect(flat(notes)).toContain("for a photograph you posted (paper plane → Share outside VINTAGE → Share the print or film)");
+  });
+});
+
+describe("from 1.1 to 1.3, with 1.2 not released on its own", () => {
+  const combined = () => between(guide(), "## From 1.1 to 1.3 (1.2 is not released on its own)", "\n---\n");
+  const stage = (name: string, next: string) => between(combined(), name, next);
+
+  it("comes before section 1, and the top of the guide points to it", () => {
+    const doc = guide();
+    expect(doc.indexOf("## From 1.1 to 1.3 (1.2 is not released on its own)")).toBeLessThan(doc.indexOf("## 1. Where things stand"));
+    expect(doc.indexOf("## From 1.1 to 1.3 (1.2 is not released on its own)")).toBeGreaterThan(doc.indexOf("**For 1.3: the door"));
+    expect(flat(doc.slice(0, doc.indexOf("**Done on 8 November**")))).toContain(
+      'The order for that is "From 1.1 to 1.3", just before section 1. It replaces "For 1.2" and "For 1.3" below.',
+    );
+    for (const old of ["**For 1.2: the invite loop", "**For 1.3: the door"]) {
+      expect(flat(between(doc, old, "\n\n")), old).toContain('Superseded by "From 1.1 to 1.3", just before section 1');
+    }
+  });
+
+  it("asks the owner's OK for every production step, the SQL that only reads included", () => {
+    const text = flat(combined());
+    const sql = text.split(/(?=\*\*[A-F]\d+\. )/).filter((step) => /^\*\*[A-F]\d+\. SQL:/.test(step));
+    expect(sql.map((step) => step.slice(2, step.indexOf(". ")))).toEqual(["B3", "B4", "B5", "B7", "B8", "B9", "B10", "B11", "B12", "B13", "C3", "E2", "E5", "F1", "F3"]);
+    for (const step of sql) expect(step, step.slice(0, 40)).toContain("Owner's OK required");
+    // C3 runs two: the password SQL step 6 prints, and script 15 again.
+    expect(text).toContain("**C3. SQL: step 6's password, then `15_house_reach_check.sql`**:");
+    expect(flat(between(guide(), "### Step 6", "### Step 7"))).toContain("Paste the printed SQL into Supabase → Vintage-Production → **SQL Editor**");
+    for (const step of ["**B2.", "**B6.", "**B14.", "**C1.", "**E1."]) {
+      expect(text.slice(text.indexOf(step), text.indexOf("**", text.indexOf(step) + step.length + 40)), step).toContain("Owner's OK required");
+    }
+    expect(text).toContain("### Stage D · Thursday 17 December: submit (owner's OK required)");
+  });
+
+  it("deploys the website from release-1.1 until the one deploy, from release-1.3 after it, never from release-1.2", () => {
+    const text = flat(combined());
+    expect(text).toContain("**The website's branch.** `claude/release-1.1` until the combined deploy (B6 below), `claude/release-1.3` after it. Never `claude/release-1.2`.");
+    expect(text).toContain('This one deploy is "Release 1.2" item 5 and "Release 1.3" item 1 together.');
+    expect(text).toContain("**E4.** From now on, website deploys come only from `claude/release-1.3`.");
+    expect(flat(between(guide(), "### Step 3", "### Step 4"))).toContain("Never deploy from `claude/release-1.2`.");
+  });
+
+  it("checks the push function by its code, as the code says it, before 0047, 0051 and 0052", () => {
+    const text = flat(combined());
+    expect(text).toContain("Check it by its code, not its version number");
+    expect(text).toContain('Check the deployed `index.ts` opens with "One function, nine doors" and has the `purge` and `post_digest` cases.');
+    const push = read("supabase/functions/push/index.ts");
+    expect(push).toContain("// One function, nine doors:");
+    expect(push).toContain('case "purge":');
+    expect(push).toContain('case "post_digest":');
+    const b = stage("### Stage B", "### Stage C");
+    expect(b.indexOf("**B2. The push function")).toBeLessThan(b.indexOf("**B7. SQL: 0044, 0045, 0047"));
+    expect(b.indexOf("**B7. SQL: 0044, 0045, 0047")).toBeLessThan(b.indexOf("**B10. SQL: 0050; 0051**"));
+    expect(b.indexOf("**B4. SQL: 0046**")).toBeLessThan(b.indexOf("**B6. The website**"));
+    expect(b.indexOf("**B6. The website**")).toBeLessThan(b.indexOf("**B7. SQL: 0044, 0045, 0047"));
+  });
+
+  it("leaves presence_since and scripts 20, 22 and 23 for after 1.3 is released, and Confirm email off for good", () => {
+    const b = flat(stage("### Stage B", "### Stage C"));
+    expect(b).toContain("Not in stage B: `presence_since`, and scripts 20, 22 and 23.");
+    expect(b).not.toMatch(/20_invitation_allowance|22_close_founding|23_shared_links_until/);
+    expect(b).toContain("**Confirm email stays off.**");
+    const e = flat(stage("### Stage E", "### Stage F"));
+    expect(e).toContain("**E2. SQL: set `presence_since`**");
+    expect(e).toContain("**E5. SQL: `20_invitation_allowance.sql`**");
+    expect(e).toContain("Release day is the earliest it can run");
+    const f = flat(stage("### Stage F", "**What waits"));
+    expect(f).toContain("**F1. SQL: `23_shared_links_until.sql`** (\"Release 1.3\" item 12), on the day announced, once most members are on 1.3, and before circle one opens.");
+    expect(f).toContain("**F3. SQL: `22_close_founding.sql`** (\"Release 1.3\" item 13), only on the day circle two opens.");
+    expect(flat(combined())).toContain("**Always.** Never turn Confirm email on.");
+  });
+
+  it("merges the 1.2 and 1.3 lists: the team id, the OWNER lines, the age rating, checks 27 to 45, no 1.2.0", () => {
+    const list = flat(stage("### Before 1.3 is submitted", "### Stage A"));
+    for (const words of [
+      "do not create a 1.2.0 version",
+      "`APPLE_TEAM_ID` on Vercel",
+      "Associated Domains capability",
+      "fill in its `OWNER: ` lines",
+      "parental controls and age assurance **No**, Age Suitability URL empty, and keep 18+.",
+      "section 6's checks 1 to 20 and 27 to 45 (27 to 37 were 1.2's, 38 to 45 are 1.3's; 21 to 26 are for 1.1 only)",
+      "`15_house_reach_check.sql` row 16",
+      "What's New for 1.3.0",
+      "Screenshot 8 retaken on the 1.3 TestFlight build",
+      "Step 8's build from `claude/release-1.3`",
+      // The plan's O7: the owner is asked, and A1 covers it ("The owner's items in the list above").
+      "decide whether to put the default for new members (`default_invite_quota`) back to 10 until 1.3 is released.",
+      "until script 23 (F1) a 1.1 shared link of theirs that leaks can let in that many.",
+      "A production change: Owner's OK required. Script 20 (E5) sets 50 again.",
+    ]) {
+      expect(list, words).toContain(words);
+    }
+    expect(flat(stage("### Stage A", "### Stage B"))).toContain("**A1.** The owner's items in the list above");
+    // Script 21's row 14 then reads 10 until script 20, and B12 says so.
+    const b12 = flat(stage("**B12.", "**B13."));
+    expect(b12).toContain('If the owner put it back to 10 ("Before 1.3 is submitted"), row 14 reads 10 and is not ok: that is expected until E5.');
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("select 14, 'the invitations a new member is given (20_invitation_allowance.sql)',");
+    expect(read("TESTFLIGHT.md")).toContain("| Version | `1.3.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |");
+    expect(read("app.json")).toContain('"version": "1.3.0"');
+  });
+});
+
+describe("the store text for 1.3.0", () => {
+  it("has What's New, true of 1.3 as built, and the description and screenshot 8 to replace", () => {
+    const whatsNew = flat(between(guide(), "**What's New in 1.3.0 (paste):**", "**Description:**"));
+    for (const words of [
+      "Invitations are now for one person each: make one for someone you know and send it to them; one nobody uses lapses after 30 days.",
+      "Sign in now has Forgot your password?, which emails a link to choose a new one.",
+      "Notices of new photographs come at most once an hour.",
+      "Only the member who posted a photograph can share it outside VINTAGE.",
+      "VINTAGE is for people 18 and over; joining asks you to tick “I am 18 or over”.",
+      "It covers 1.2 as well, since 1.2 is not released on its own.",
+    ]) {
+      expect(whatsNew, words).toContain(words);
+    }
+    // 1.1 had no Forgot your password?, so it does not "now" send anything.
+    expect(whatsNew).not.toContain("Forgot your password? now sends");
+    // The box is a self-declaration that checks nothing (age assurance is No): never "confirm", as build 64's notes once said.
+    expect(whatsNew).not.toContain("joining asks you to confirm it");
+    expect(whatsNew).not.toMatch(/confirm/i);
+    expect(flat(guide())).toContain("both ways in have an “I am 18 or over” box, a self-declaration that checks nothing.");
+    expect(whatsNew).not.toContain("!");
+    expect(whatsNew.length).toBeLessThan(4000);
+    expect(code("app/(gate)/sign-in.tsx")).toContain("Forgot your password?");
+    expect(code("app/invites.tsx")).toContain("One nobody uses lapses after 30 days.");
+    expect(flat(between(guide(), "**Description:**", "**Keywords"))).toContain("for 1.3.0, paste this one");
+    expect(flat(between(guide(), "## 5. Screenshots", "## 6."))).toContain("For 1.3, retake 8 on the 1.3 TestFlight build and replace the old one");
   });
 });
 

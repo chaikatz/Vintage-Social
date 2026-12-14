@@ -91,7 +91,15 @@ which carries every migration's rollback too:
 - `15_house_reach_check.sql`, before 0045: read-only, one table. Every
   row must read ok. It counts what a house account left on a member's
   side (likes, comments, follows, notices, tags, conversations), which
-  0045's policies do not hide; each must be 0.
+  0045's policies do not hide; each must be 0. Conversations of the
+  admins and of `app_review` are left out: 0045 shows them every house
+  account. Row 11 must read every house account; if it reads fewer,
+  sign in as `app_review` and follow, in the app, the missing ones that
+  are not private (the header lists them). If one is private, do not
+  tap Follow: no house account can accept the request, and row 6 then
+  fails. Stop and ask instead: only an SQL insert of an accepted follow,
+  with the owner's OK, as the loop in `10_reviewer_account.sql` does,
+  can add it.
 - `16_removal_request_key.sql`, after 0046: stores the SHA-256 of the
   website's `REMOVAL_REQUEST_KEY`, as `11_share_media_key.sql` does for
   the share key. Until it is run, the removal form offers the support

@@ -21,6 +21,10 @@ Terms are agreed to) are fixed in the sweep's second round, on branch
 Passwords, keys and the review account's password are **not** in this file
 or anywhere in the repository, and must never be.
 
+**1.3 goes to Apple next, and 1.2 is not released on its own** (14
+December 2026). The order for that is "From 1.1 to 1.3", just before
+section 1. It replaces "For 1.2" and "For 1.3" below.
+
 **Done on 8 November** (so skip these where the steps below ask for them):
 
 - Step 4: migrations 0023 to 0038 are applied on **production** and on
@@ -140,7 +144,7 @@ opens, so Where's hint can say the photograph records it; nothing is sent
 until Where is opened. Only the place a member chooses is kept. Before
 1.1 is submitted:
 
-- Put the new Privacy Policy live (step 3). It is dated December 4, 2026
+- Put the new Privacy Policy live (step 3). It is dated December 9, 2026
   and has a Places paragraph. Apple reads it at review, so it must be
   live before you submit. Deploy it only after 1.0 (build 62) has passed
   review: until then a reviewer of build 62 could read about “Use my
@@ -173,9 +177,11 @@ that matters is said in the app. On that first opening the photograph's
 point is sent only after the note is put away.
 
 **For 1.2: the invite loop, removal requests and the first weeks
-(written 8 December).** Release 1.2 is app version 1.2.0, migrations
-0044 to 0049 and version 5 of the `push` function. None of it is applied
-anywhere yet. Before 1.2 is submitted:
+(written 8 December).** Superseded by "From 1.1 to 1.3", just before
+section 1: 1.2 is not released on its own. Kept for the record. Release
+1.2 is app version 1.2.0, migrations 0044 to 0049 and version 5 of the
+`push` function. None of it is applied anywhere yet. Before 1.2 is
+submitted:
 
 - Step 4, "Release 1.2": the server pieces and the website, in the order
   given there. The 1.2 Privacy Policy and Terms go live on the web with
@@ -207,12 +213,13 @@ anywhere yet. Before 1.2 is submitted:
 - On the 1.2 build, the checks at the end of section 6 (27 to 37).
 
 **For 1.3: the door, and the admins' launch tools (written 9
-December).** Release 1.3 is app version 1.3.0, built on 1.2, with
-migrations 0050 to 0054, push function version 6, production scripts 19
-to 23, and the email that resets a password (Forgot your password? on
-Sign in). None of it is applied
-anywhere yet, and it comes after every item of "Release 1.2". Before 1.3
-is submitted:
+December).** Superseded by "From 1.1 to 1.3", just before section 1,
+which merges this list with "For 1.2". Kept for the record. Release 1.3
+is app version 1.3.0, built on 1.2, with migrations 0050 to 0054, push
+function version 6, production scripts 19 to 23, and the email that
+resets a password (Forgot your password? on Sign in). None of it is
+applied anywhere yet, and it comes after every item of "Release 1.2".
+Before 1.3 is submitted:
 
 - Step 4, "Release 1.3", in the order given there. The 1.3 Privacy
   Policy and Terms go live on the web first (its item 1). What only the
@@ -234,6 +241,244 @@ is submitted:
 
 ---
 
+## From 1.1 to 1.3 (1.2 is not released on its own)
+
+Written 14 December 2026. 1.2 will not go to the App Store on its own:
+1.3 (app version `1.3.0`) goes next, and it carries all of 1.2. Every
+server change keeps the live 1.1 app (build 64) working, and the app has
+no over-the-air updates, so members on 1.1 stay on it until they install
+1.3. App Review tests against production, so the server and website work
+of both releases is done on production, in the order below, before 1.3
+is submitted. This section replaces "For 1.2" and "For 1.3" at the top
+of this file, and decides when each item of step 4's "Release 1.2" and
+"Release 1.3" runs; those items still say how.
+
+**Owner's OK required** is on every production step: every SQL step on
+production, the scripts that only read included; every settings change
+on production; each website deploy; each EAS build; the submission; and
+pushing to a release branch.
+
+**The website's branch.** `claude/release-1.1` until the combined deploy
+(B6 below), `claude/release-1.3` after it. Never `claude/release-1.2`.
+
+**The push function.** The 1.3 code replaces the 1.2 code, which
+production never runs. Check it by its code, not its version number:
+the dashboard counts deploys, so after B2 it shows version 5 (production
+has version 4, the 1.1 code), although this file calls the 1.3 code
+version 6.
+
+### Before 1.3 is submitted
+
+"For 1.2" and "For 1.3" in one list.
+
+- In App Store Connect, do not create a 1.2.0 version. The next one is
+  1.3.0 (stage D).
+- Production on Pro or above, with Smart CDN on, before B6 ("Release
+  1.2" item 5 says why).
+- `APPLE_TEAM_ID` on Vercel, and `VINTAGE_INSTALL_URL` set (step 10),
+  then redeploy from `claude/release-1.1`, before B6. The association
+  file then answers 200 (section 1, "The web"). Check the App ID has the
+  Associated Domains capability: 1.3 is the first build that asks for
+  it, and EAS turns it on only if it manages the credentials.
+- `SAFETY_OPERATIONS.md`: fill in its `OWNER: ` lines, and send what it
+  marks "confirm with counsel" to counsel, before the removal form is
+  live (B6).
+- Resend: sign up and add the domain's records now ("Release 1.3" item
+  2, steps 1 and 2). Verification takes time, and without it Forgot your
+  password? sends the reviewer nothing.
+- The invitation allowance: decide whether to put the default for new
+  members (`default_invite_quota`) back to 10 until 1.3 is released.
+  Production's was raised to 50 on 10 December, outside the scripts, so
+  each member let in meanwhile is given 50, and until script 23 (F1) a
+  1.1 shared link of theirs that leaks can let in that many. On build 64
+  it is Profile → shield → Invitations per member. A production change:
+  Owner's OK required. Script 20 (E5) sets 50 again.
+- Stage B, all of it.
+- Step 8's build from `claude/release-1.3`, at or after the legal-date
+  commit (B1). Its `app.json` says `1.3.0`; in step 9 the version is
+  `1.3.0`.
+- On that build, section 6's checks 1 to 20 and 27 to 45 (27 to 37 were
+  1.2's, 38 to 45 are 1.3's; 21 to 26 are for 1.1 only).
+- The review account: its password set and verified (step 6), and at
+  least 2 invitations left (`15_house_reach_check.sql` row 16).
+- Section 4: What's New for 1.3.0, the description (invitations "one
+  person each"), and the 1.3 review notes, under 4,000 characters with
+  REVIEW-CODE filled in.
+- Screenshot 8 retaken on the 1.3 TestFlight build (section 5).
+- The age rating, as App Review accepted it for build 64 (section 4):
+  parental controls and age assurance **No**, Age Suitability URL empty,
+  and keep 18+.
+- App Privacy: no change in App Store Connect (section 3), and the same
+  Privacy Policy URL.
+
+### Stage A · to Tuesday 15 December: preparation
+
+No production database change in this stage.
+
+- **A1.** The owner's items in the list above, as far as they go before
+  stage B.
+- **A2.** Claude: the code and document fixes, then the typecheck and
+  unit tests. Owner's OK required to push.
+- **A3.** On staging (`omvezsrkjizxdfeogccw`): "Release 1.2" items 1 to 4
+  and 6 to 8, then "Release 1.3" items 2 to 10, as their staging notes
+  say. Skip the website: there is only one, and it talks to production.
+  Owner's OK required.
+
+### Stage B · production day, in one sitting (Tuesday 15 or Wednesday 16 December)
+
+One sitting, because the new website text describes what the server
+does only once 0044 to 0054 have run (notices of new photographs at most
+once an hour, for one), and the website must be live before 0044 and
+0045 change what members see.
+
+1. **B1. The legal-date commit.** `LEGAL_UPDATED` set to the day the
+   website goes live, with the two dates the tests hold to it, then
+   `npm run build:legal`, committed alone ("Release 1.3" item 1). The
+   App Store build is made from this commit or later. Owner's OK
+   required to push.
+2. **B2. The push function, the 1.3 code**, from `claude/release-1.3`,
+   with the JWT check off ("Release 1.3" item 3). Owner's OK required.
+   "Release 1.2" item 1 is skipped: the 1.3 code answers everything the
+   1.2 code does. Check the deployed `index.ts` opens with "One
+   function, nine doors" and has the `purge` and `post_digest` cases.
+   Send one comment notice end to end. It comes before 0047, 0051 and
+   0052: without it, a photograph removed meanwhile stays at its public
+   address until a retry job catches up (about ten minutes).
+3. **B3. SQL: `15_house_reach_check.sql`** (release-1.3's copy; it only
+   reads). Owner's OK required. Every row reads ok. If row 11 reads fewer
+   than every house account, sign in as `app_review` and first follow,
+   in the app, the missing ones that are not private (the file's header
+   lists them). If one is private, do not tap Follow: no house account
+   can accept the request, and row 6 then fails. Stop and ask instead:
+   only an SQL insert of an accepted follow, with the owner's OK, as the
+   loop in `10_reviewer_account.sql` does, can add it. Row 16 reads yes.
+4. **B4. SQL: 0046** ("Release 1.2" item 3). Owner's OK required.
+5. **B5. SQL: `16_removal_request_key.sql`**, with the website's key, and
+   `REMOVAL_REQUEST_KEY` and `REMOVAL_CLIENT_SECRET` on Vercel, marked
+   Sensitive ("Release 1.2" item 4). Owner's OK required.
+6. **B6. The website**: `npx vercel --prod` from `claude/release-1.3`, at
+   the legal-date commit. This one deploy is "Release 1.2" item 5 and
+   "Release 1.3" item 1 together. Owner's OK required. Before it: Pro and
+   Smart CDN, the `OWNER: ` lines, B4 and B5. Then check: `/privacy` has
+   "Opening the app.", "Circles." and the Resend sentence; `/terms` has
+   "House rules"; `/support` opens the support page; `/takedown` takes a
+   test request ("Release 1.2" item 5); the association file lists
+   `/i/*` and `/new-password`.
+7. **B7. SQL: 0044, 0045, 0047, 0048 and 0049**, one at a time, in that
+   order, then the job check ("Release 1.2" item 6). Owner's OK required
+   for each.
+8. **B8. SQL: `17_release_1_2_verify.sql`** (release-1.3's copy): 26
+   rows, every `ok` true ("Release 1.2" item 7). Owner's OK required.
+9. **B9. SQL: `18_hold_already_removed.sql`**, then the CDN check
+   ("Release 1.2" item 8). Owner's OK required.
+10. **B10. SQL: 0050; 0051** and its job check; **0052** and its job
+    check; **0053, then 0054** at once ("Release 1.3" items 4 to 7).
+    Owner's OK required for each.
+11. **B11. SQL: `19_reviewer_posts.sql`**, after looking at the three
+    Wikimedia Commons pages it names ("Release 1.3" item 8). Owner's OK
+    required.
+12. **B12. SQL: `21_release_1_3_verify.sql`**: 32 rows, every `ok` true
+    ("Release 1.3" item 10). Row 14 already reads 50: production's
+    default was raised on 10 December, outside the scripts. If the owner
+    put it back to 10 ("Before 1.3 is submitted"), row 14 reads 10 and
+    is not ok: that is expected until E5. Owner's OK required.
+13. **B13. SQL: `15_house_reach_check.sql` again**: row 16 reads yes.
+    Owner's OK required.
+14. **B14. Supabase's email settings**, once Resend has verified the
+    domain ("Release 1.3" item 2, steps 3 to 7). Owner's OK required.
+    The Resend key goes straight from Resend into Supabase, never into a
+    chat or a file. The rate limit to 100, the URL Configuration and the
+    Reset password template. **Confirm email stays off.** Then send a
+    reset email to an outside address, from a computer.
+
+Not in stage B: `presence_since`, and scripts 20, 22 and 23.
+
+### Stage C · Wednesday 16 December: build and test
+
+- **C1.** Step 8: the EAS production build from `claude/release-1.3`, at
+  or after the legal-date commit, to TestFlight. Owner's OK required.
+- **C2.** On a phone, section 6's checks 1 to 20 and 27 to 45, 29 (a link
+  opens the app), 44 (the policy card) and 45 (a forgotten password)
+  among them.
+- **C3. SQL: step 6's password, then `15_house_reach_check.sql`**: the
+  owner sets the review account's password with the SQL that step 6
+  prints, and verifies it: every line reads PASS. Script 15 row 16 still
+  reads yes. Owner's OK required.
+- **C4.** The owner retakes screenshot 8 on the TestFlight build.
+
+### Stage D · Thursday 17 December: submit (owner's OK required)
+
+- **D1.** In App Store Connect, create version 1.3.0.
+- **D2.** What's New, the description and the new screenshot 8.
+- **D3.** The age rating as App Review accepted it: Parental Controls
+  No, Age Assurance No, Age Suitability URL empty, 18+.
+- **D4.** App Privacy and the Privacy Policy URL unchanged.
+- **D5.** App Review Information (step 9): sign-in required, with the
+  review account; its password typed into App Store Connect only;
+  contact details; the 1.3 notes with REVIEW-CODE filled in.
+- **D6.** Pick the build, choose manual release, and submit.
+- **D7.** During review: Reports at least once a day (step 10), and
+  script 15 row 16 kept at yes.
+
+If Apple rejects 1.3, nothing needs undoing: the server still works for
+1.1. Fix, rebuild and submit again, or ask for an expedited review.
+
+### Stage E · the day 1.3 is approved and released
+
+- **E1.** App Store Connect: Release This Version. Owner's OK required.
+- **E2. SQL: set `presence_since`** ("Release 1.2" item 9). Owner's OK
+  required. Not before this day: 1.1 never notes when someone opens the
+  app, so setting it earlier makes activation read too low.
+- **E3.** Ask members to update, and announce the day the shared links
+  will close.
+- **E4.** From now on, website deploys come only from
+  `claude/release-1.3`.
+- **E5. SQL: `20_invitation_allowance.sql`** ("Release 1.3" item 9).
+  Owner's OK required. Release day is the earliest it can run; shortly
+  before script 23 is better, because each raised allowance widens what
+  a leaked 1.1 link can let in.
+
+### Stage F · January, to the first circle
+
+- **F1. SQL: `23_shared_links_until.sql`** ("Release 1.3" item 12), on
+  the day announced, once most members are on 1.3, and before circle one
+  opens. Owner's OK required. Its header's undo opens the links again.
+- **F2.** Circle one opens: in the 1.3 app, Admin → Launch → Add a
+  circle, "Circle one", and mark members as they join ("Release 1.3"
+  item 11).
+- **F3. SQL: `22_close_founding.sql`** ("Release 1.3" item 13), only on
+  the day circle two opens. Owner's OK required. It changes the welcome
+  text on every build.
+
+Separately, before 31 December: turn off the legacy API keys, once no
+phone on a build up to 60 is still in use ("Still to do" at the top of
+this file). Owner's OK required.
+
+**What waits for 1.3 on the App Store.** `presence_since`: release day.
+Script 20: release day at the earliest. Script 23: once most members
+have 1.3, on a day announced beforehand, before circle one. Script 22:
+the day circle two opens.
+
+**Always.** Never turn Confirm email on. If 0045 is ever skipped or
+rolled back, change the Terms and the review notes the same day
+("Release 1.2", "The text live since item 5").
+
+**Ways back.** Each file's header has its own, and step 4's Rollbacks
+list them. With 1.2 skipped, two read differently:
+
+- The push function: from the 1.3 code, the way back is still the 1.2
+  code, `7fd2fd0` ("Release 1.3", Rollbacks, "Push version 6"), although
+  production never ran it: it answers `hold`, `release` and `unhold`,
+  which 0047 needs. Back to the 1.1 code (`08077c1`) only after "Release
+  1.2"'s "Push version 5" way back too (0047's trigger dropped and its
+  jobs stopped first).
+- Script 20's undo puts the default allowance back to 10, but it was
+  already 50 before script 20 ran, unless the owner put it back to 10
+  ("Before 1.3 is submitted"). Set it back to 50 after the undo if that
+  is wanted.
+
+---
+
 ## 1. Where things stand
 
 ### The app
@@ -243,7 +488,7 @@ is submitted:
 | What you test on TestFlight | branch `claude/editorial-feed-preview`: `claude/product-polish` plus the removable "Editorial" feed (offered in Settings as "Editorial"; "(Preview)" was taken off on 9 November) |
 | `claude/product-polish` | `ae28ca6`: classic dark mode (a black page, white type), the Memory Room printed on the app's own page with the signature line under each photograph and CONTENTS as a tab, the invitation card's shadow |
 | Launch sweep | branches `r12-room`, `r12-stability`, `r12-media`, `r12-flows`, `r12-backend`, `r12-store` merge into `claude/product-polish`, then into the preview branch. A second round fixes what the first handed on; its door part (the two review blockers, the admin pages, unknown addresses) is branch `r13-door` |
-| App version | `1.0.0` for the first submission; `1.1.0` is build 64; the merged 1.2 branch's `app.json` says `1.2.0`, and the 1.3 branch's `1.3.0` |
+| App version | `1.0.0` for the first submission; `1.1.0` is build 64; the merged 1.2 branch's `app.json` says `1.2.0`, never submitted (1.2 is not released on its own), and the 1.3 branch's `1.3.0`, the next one |
 | Build number | kept by EAS (`appVersionSource: remote`, `autoIncrement: true`); each production build adds one |
 | Bundle ID | `com.vintage.social` |
 | Name on the home screen | `Vintage` |
@@ -327,8 +572,8 @@ is submitted:
 | `/privacy`, `/terms` | 200, **but the 22 October text** ("Last updated October 22, 2026", and it still says "Darkroom"). The repository's text is dated 8 November. Fixed by redeploying the web (step 3) |
 | `/support.html` | 200, **but it is not a support page yet**: any address the web does not know is answered with the app's web shell (title "Vintage", no contact details). It becomes the support page only after step 1 (the file is committed) and step 3 (the web is redeployed). Do not enter the Support URL in App Store Connect (step 9) before then |
 | `/i/applereview` | 200, the invitation page (since 3 December 404, "This invitation is no longer open.": the review invitation has a new, random code, and no link has this ending) |
-| `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials (from 1.3's website, `/new-password` too). Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.2 reaches phones: 1.2's `associatedDomains` asks for this file |
-| `/support`, `/takedown` | from 1.2's website (step 4, "Release 1.2", item 5): `/support` is the support page, `/takedown` the form anyone can use to ask for a removal. Before it, both answer with the app's web page |
+| `/.well-known/apple-app-site-association` | 404 until `APPLE_TEAM_ID` is set; then 200, application/json, `/i/*` and webcredentials (from 1.3's website, `/new-password` too). Set it on Vercel (with `APPLE_BUNDLE_ID` only if the bundle is not `com.vintage.social`) and redeploy before 1.3 reaches phones: 1.3's `associatedDomains` asks for this file (1.2's did too, but 1.2 is not released on its own) |
+| `/support`, `/takedown` | from the website deployed from `claude/release-1.3` (B6 of "From 1.1 to 1.3", which is step 4's "Release 1.2" item 5 and "Release 1.3" item 1 together): `/support` is the support page, `/takedown` the form anyone can use to ask for a removal. Before it, both answer with the app's web page |
 
 The live web build has no `EXPO_PUBLIC_SUPPORT_EMAIL`. Whether the EAS
 production environment has it cannot be seen from here. Without it the
@@ -497,17 +742,17 @@ from the project folder:
 npx vercel --prod
 ```
 
-For 1.2, this deploy is step 4's "Release 1.2" item 5, after 0046 on
-production, and never earlier. For 1.3, it is step 4's "Release 1.3"
-item 1, after every item of "Release 1.2", from the merged 1.3 branch.
+1.2 is not released on its own, so this is one deploy, from
+`claude/release-1.3` at the legal-date commit: B6 of "From 1.1 to 1.3"
+(before section 1), which is step 4's "Release 1.2" item 5 and "Release
+1.3" item 1 together. It comes after 0046 and script 16 on production,
+before 0044, and never earlier. Never deploy from `claude/release-1.2`.
 
 Then open, in Safari:
 
 - `https://vintagesocial.app/privacy` → "Last updated December 21, 2026"
-  (after "Release 1.2" item 5 alone, from the merged 1.2 branch, its
-  date: December 14, 2026; the 1.3 pages' lines below come with
-  "Release 1.3" item 1), it names "Delete my account" for an application
-  that is waiting, and
+  (the 1.2 and 1.3 lines below go live together, in the one deploy), it
+  names "Delete my account" for an application that is waiting, and
   (from the 1.2 text) it has "Opening the app." and a section "If you
   are not a member", and (from the 1.3 text) "Circles." and "Your first
   week.".
@@ -670,12 +915,19 @@ notice, and how to undo it. If you approve, in the merged branch:
 
 #### Release 1.2
 
+**1.2 is not released on its own.** On production, "From 1.1 to 1.3"
+(before section 1) decides when each item below runs, with those of
+"Release 1.3": item 1 is skipped (the push function's 1.3 code replaces
+it), item 5 is one deploy with "Release 1.3" item 1, from
+`claude/release-1.3`, and item 9 waits for the day 1.3 is released. The
+items still say how.
+
 Only after you approve it: nothing of 1.2 is applied anywhere yet. Read
 each file's header first; it says what the file changes, what members
 notice, and how to undo it (the ways back are below as well). Do it on
-staging (`omvezsrkjizxdfeogccw`) first, then on production, in this
-order and not in number order. Each item waits until the one before it
-has answered as it should. The commands below name production; on
+staging (`omvezsrkjizxdfeogccw`) first, in this order and not in number
+order, then on production, in the order of "From 1.1 to 1.3". Each item
+waits until the one before it has answered as it should. The commands below name production; on
 staging put `omvezsrkjizxdfeogccw` in their place.
 
 There is one website, and it talks to production. So the staging pass
@@ -736,8 +988,9 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    no sentence in the policy would change that. So production must be on
    Pro or above, with Smart CDN on, before this item. If it is not, move
    it to Pro first, or stop here and ask Claude. Then `npx vercel --prod`
-   from the merged 1.2 branch, and check step 3's pages (the 1.2 lines,
-   dated December 14, 2026), and:
+   from `claude/release-1.3` (one deploy with "Release 1.3" item 1, B6
+   of "From 1.1 to 1.3"; never from `claude/release-1.2`), and check
+   step 3's pages, and:
    - `https://vintagesocial.app/takedown` shows "Ask us to remove
      something". Send one request from your own email, about a place
      that is not on VINTAGE: the page says "Received. Your reference is
@@ -785,8 +1038,8 @@ branch, which would put the 1.2 text and `/takedown` live too early.
    since item 5 says more than is true, and a removal cannot keep the 48
    hours of `SAFETY_OPERATIONS.md` section 2: that day, check the plan
    and Smart CDN again as item 5 says, and ask Claude.
-9. **On release day** (the day 1.2 is released on the App Store), in the
-   SQL Editor:
+9. **On release day** (the day 1.3 is released on the App Store: 1.2 is
+   not released on its own), in the SQL Editor:
    `update public.app_settings set value = to_jsonb(((now() at time zone 'utc')::date)::text), updated_at = now() where key = 'presence_since';`
    Growth counts activation for members who join from that day on; until
    it is set, Growth says activation "Starts on release day."
@@ -797,7 +1050,10 @@ right. Run SQL in the SQL Editor. Each job is stopped with a select from
 `cron.job`, which does nothing once the job is gone, so a way back can
 be run twice.
 
-- **Push version 5:**
+- **Push version 5:** production goes from version 4 straight to the
+  1.3 code (1.2 is not released on its own). To go from the 1.3 code back
+  to version 4, first do steps 1 and 2 of "Release 1.3"'s "Push version
+  6" way back (below), then these:
   1. Drop 0047's trigger first, and stop its two jobs (below): version
      4 answers `hold` and `release` with "Unknown kind", so a photograph
      removed afterwards would keep its files public.
@@ -902,17 +1158,20 @@ be run twice.
 item 5, before most of what they describe. Each of these ways back, and
 skipping 0045 in item 6, makes part of that text untrue, so change it
 the same day: edit `src/legal/documents.ts`, run `npm run build:legal`,
-commit, and run `npx vercel --prod` from the merged branch. A quoted
-sentence is taken out whole.
+commit, and run `npx vercel --prod` from `claude/release-1.3` (never
+from `claude/release-1.2`, which would take the 1.3 text and
+`/new-password` off the site). A quoted sentence is taken out whole.
 
 - **Push version 5 or 0047:** treat either as short-lived. While one is
   back, a photograph the admins remove keeps its files at their public
   addresses, against the Privacy Policy's paragraph that starts "A
   photograph the admins remove leaves the club at once", and nothing
-  deletes held files by itself. Put both back as soon as you can (push
-  version 5 as in item 1, then 0047 again), then run
-  `18_hold_already_removed.sql`, which holds every photograph removed in
-  the gap. Until then, release what is due by hand. List it with
+  deletes held files by itself. Put both back as soon as you can (the
+  push function's 1.3 code, as in "Release 1.3" item 3 and B2 of "From
+  1.1 to 1.3", not version 5, which answers `purge` and `post_digest`
+  with "Unknown kind" once 0051 and 0052 are in; then 0047 again), then
+  run `18_hold_already_removed.sql`, which holds every photograph
+  removed in the gap. Until then, release what is due by hand. List it with
   `select h.post_id from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null);`
   then delete each one's `<post id>` folder in Storage → `held`, and
   clear its record as version 5 would:
@@ -921,7 +1180,7 @@ sentence is taken out whole.
   that paragraph for what is then true, and put it live that day.
 - **0045, rolled back or skipped:** take out of the Terms "Only members
   who already follow them see them.", and out of the review notes (and
-  in App Store Connect, if 1.2 is still to be reviewed) "only accounts
+  in App Store Connect, if 1.3 is still to be reviewed) "only accounts
   that follow them see them,".
 - **0044:** take out of the Privacy Policy's "Who invited you" "You and
   the member who invited you follow each other, unless that member’s
@@ -946,8 +1205,12 @@ the dashboard.
 
 #### Release 1.3
 
-Only after you approve it, and only after every item of "Release 1.2"
-above: nothing of 1.3 is applied anywhere yet. 1.3 adds five migrations,
+Only after you approve it: nothing of 1.3 is applied anywhere yet. On
+staging it comes after every item of "Release 1.2" above. On production,
+"From 1.1 to 1.3" (before section 1) decides when each item below runs,
+together with "Release 1.2"'s; the items still say how.
+
+1.3 adds five migrations,
 `0050_one_circle_at_a_time.sql`, `0051_a_no_holds_and_admins_delete.sql`,
 `0052_one_notice_of_new_photographs_an_hour.sql`,
 `0053_one_invitation_one_person.sql` and
@@ -956,11 +1219,13 @@ five scripts in `supabase/production/`, 19 to 23, and the dashboard
 settings for the email that resets a password (item 2). Read each file's header first; it says
 what the file changes, what members notice, and how to undo it (the ways
 back are below as well). Do it on staging (`omvezsrkjizxdfeogccw`) first,
-then on production, in this order. Item 1 is production only, as "Release
-1.2" item 5 is: on staging, item 2 follows the last item of "Release 1.2".
-Until item 1, every `npx vercel --prod`, "Release 1.2" item 5's included,
-is run from the merged 1.2 branch, never from the 1.3 branch, which would
-put the 1.3 text live too early.
+in this order, then on production, in the order of "From 1.1 to 1.3".
+Item 1 is production only, as "Release 1.2" item 5 is: on staging, item 2
+follows the last item of "Release 1.2".
+Until item 1, which is also "Release 1.2" item 5 (one deploy, since 1.2
+is not released on its own), every `npx vercel --prod` is run from
+`claude/release-1.1`, never from `claude/release-1.2`, and never from the
+1.3 branch, which would put the 1.3 text live too early.
 
 1. **The website, with the 1.3 Privacy Policy and Terms.** Production
    only. This is the day the 1.3 text goes live, so `LEGAL_UPDATED` in
@@ -979,21 +1244,36 @@ put the 1.3 text live too early.
    not authorized" for anyone else). Nothing in the database changes. On
    staging, steps 4 to 6 are enough: its built-in email reaches your own
    address, which is all a test there needs.
-   1. Choose an email delivery provider (Resend, Postmark, Amazon SES or
-      another). `OWNER:` the provider, and its name in the Privacy
-      Policy's sentence "Emails that let you choose a new password are
-      sent through our email delivery provider" (`src/legal/documents.ts`,
-      then `npm run build:legal`), before item 1.
-   2. In the provider: the sending domain `vintagesocial.app` (or
-      `mail.vintagesocial.app`), with its SPF, DKIM and DMARC records
-      added at the domain's DNS host, and verified. Turn the provider's
-      click tracking off: it rewrites the link.
-   3. Supabase → **Authentication** → **SMTP Settings**: enable custom
-      SMTP; host, port, user and password from the provider (kept in the
-      dashboard and your password manager, never in this repository);
-      sender `no-reply@vintagesocial.app`, name `VINTAGE`. Then
+   1. `OWNER:` Resend (resend.com), chosen 10 December 2026: free up to
+      3,000 emails a month and 100 a day, far more than password emails
+      need. Its name is in the Privacy Policy's sentence "Emails that let
+      you choose a new password are sent through Resend, our email
+      delivery provider" (`src/legal/documents.ts`, built into
+      `public/privacy.html` by `npm run build:legal`), which goes live
+      with item 1.
+   2. In Resend, signed up with the owner's own email: **Domains** → Add
+      Domain → `vintagesocial.app`. Resend lists its records (an MX and a
+      TXT on `send`, a DKIM TXT on `resend._domainkey`); add each at the
+      domain's DNS host, which is GoDaddy (nameservers
+      `ns25.domaincontrol.com` and `ns26.domaincontrol.com`; Vercel only
+      points the site there), exactly as Resend shows them. Change
+      nothing else: the domain's own email (Microsoft 365 through GoDaddy,
+      for support@) keeps its MX, its SPF `v=spf1 include:secureserver.net
+      -all` and its DMARC record (`p=quarantine`), as they were on 10
+      December 2026. Add no second SPF or DMARC record: Resend's sit on
+      `send` and `resend._domainkey`, and its DKIM signature for
+      `vintagesocial.app` is what passes DMARC. Then Verify in Resend.
+      Click and open tracking stay off: click tracking rewrites the link.
+   3. In Resend, **API Keys** → Create: name `supabase-smtp`, permission
+      Sending access, domain `vintagesocial.app` only. It is shown once:
+      paste it straight into the next step and your password manager,
+      never into this repository or a chat. Supabase →
+      **Authentication** → **SMTP Settings**: enable custom SMTP; host
+      `smtp.resend.com`, port `465`, username `resend`, password that
+      key; sender `no-reply@vintagesocial.app`, name `VINTAGE`. Then
       **Authentication** → **Rate Limits**: emails per hour from 30 to
-      100.
+      100. Resend's free plan stops at 100 a day; if resets ever need
+      more, its paid plan is $20 a month.
    4. **Authentication** → **URL Configuration**: Site URL
       `https://vintagesocial.app`; Redirect URLs
       `https://vintagesocial.app/new-password` and
@@ -1030,8 +1310,12 @@ put the 1.3 text live too early.
 3. **Push version 6.** From the merged 1.3 branch, in the project folder:
    `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
    which uploads both files with the JWT check off, as for version 5.
-   **Edge Functions** → `push` must show version 6, JWT verification
-   off. It answers everything version 5 does, and two new doors: `purge`,
+   **Edge Functions** → `push` must show a new version, JWT verification
+   off. On production that is version 5, not 6: the dashboard counts
+   deploys, and 1.2's code was never deployed there. Check the code, not
+   the number: the deployed `index.ts` opens with "One function, nine
+   doors" and has the `purge` and `post_digest` cases. It answers
+   everything version 5 does, and two new doors: `purge`,
    which removes the files of an account an admin deletes and then has
    the database delete the account (before 0051 it finds no deletion and
    removes nothing), and `post_digest`, which sends the combined notices
@@ -1150,6 +1434,11 @@ say the same; if one ever differs from its header, the header is right.
      with "Unknown kind", so a notice owed would never come.
   3. On your Mac, in the project folder: `git worktree add ../push-v5 7fd2fd0`
   4. From `../push-v5`: `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+
+  `7fd2fd0` is 1.2's code. Production never ran it (1.2 is not released
+  on its own), but it is still the way back: it answers `hold`, `release`
+  and `unhold`, which 0047 needs, and version 4 does not. The dashboard
+  then shows the next number, not 5.
 - **Email (item 2):** **Authentication** → **Email Templates** →
   **Reset password** back to its default, and no Redirect URLs. 1.3's
   Forgot your password? then sends Supabase's own link, which opens the
@@ -1203,7 +1492,7 @@ say the same; if one ever differs from its header, the header is right.
 item 1, before most of what they describe. A way back that makes part of
 it untrue is followed the same day by the change below: edit
 `src/legal/documents.ts`, run `npm run build:legal`, commit, and run
-`npx vercel --prod` from the merged branch.
+`npx vercel --prod` from `claude/release-1.3`.
 
 - **Email (item 2):** nothing: the sentence on the email delivery
   provider stays true while it sends nothing.
@@ -1343,7 +1632,7 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
    - Support URL: `https://vintagesocial.app/support.html` (only once
      step 3 shows your address on it)
    - Marketing URL: `https://vintagesocial.app`
-   - Version: `1.0.0` (for 1.2, `1.2.0`, and for 1.3, `1.3.0`, as `app.json` says). Copyright: `© 2026` and the owner's legal name.
+   - Version: `1.0.0` (now `1.3.0`, as `app.json` says; never create a `1.2.0`, since 1.2 is not released on its own). Copyright: `© 2026` and the owner's legal name.
    - **Build**: pick the build from step 8.
    - **App Review Information**: Sign-in required **on**. User name
      `appreview@vintagesocial.app`, password from step 6. Your name, phone
@@ -1439,11 +1728,13 @@ Open appstoreconnect.apple.com → **Apps** → **Vintage Social**.
 - Once 1.1 is live on the App Store, and not before: Vercel → project →
   **Settings** → **Environment Variables** → set `VINTAGE_INSTALL_URL`
   to the App Store address, `https://apps.apple.com/app/id6808026151` →
-  `npx vercel --prod` (from `claude/release-1.1` if step 4's "Release
-  1.2" item 5 is not done yet). Never a TestFlight or vercel.app
+  `npx vercel --prod` (from `claude/release-1.1` until the combined
+  deploy, B6 of "From 1.1 to 1.3", and from `claude/release-1.3` after
+  it; never from `claude/release-1.2`). Never a TestFlight or vercel.app
   address. Until then the invitation page says the app is in private testing, which is
-  right for TestFlight and wrong once it is public. With it set, the 1.2
-  website's invitation page also shows Safari's App Store banner on an
+  right for TestFlight and wrong once it is public. With it set, the 1.3
+  website's invitation page (1.2's words, deployed from
+  `claude/release-1.3`) also shows Safari's App Store banner on an
   open invitation, and its Get started copies the invitation before it
   opens the App Store.
 - A lawyer reading the Privacy Policy and Terms is still advised: the facts
@@ -1506,7 +1797,7 @@ and keep nothing.
 
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
-typed places, and places near a point), Vercel (web pages), and the email
+typed places, and places near a point), Vercel (web pages), and Resend, the email
 delivery provider (emails that let a member choose a new password, from
 1.3; the address is already on the label as Email Address, so the
 provider changes nothing on it).
@@ -1522,7 +1813,23 @@ provider changes nothing on it).
 
 **Promotional text (optional):** `Membership by invitation.`
 
-**Description:**
+**What's New in 1.3.0 (paste):**
+
+> Invitations are now for one person each: make one for someone you
+> know and send it to them; one nobody uses lapses after 30 days.
+> Invitation links open VINTAGE, and Paste fills in one you copied. Sign
+> in now has Forgot your password?, which emails a link to choose a new
+> one. The house rules are in Settings. Notices of new photographs come
+> at most once an hour. On this day can remind you of photographs on
+> this iPhone, if you turn it on. Only the member who posted a
+> photograph can share it outside VINTAGE. VINTAGE is for people 18 and
+> over; joining asks you to tick “I am 18 or over”.
+
+It covers 1.2 as well, since 1.2 is not released on its own.
+
+**Description:** for 1.3.0, paste this one: its next-to-last
+paragraph says invitations are "one person each", which build 64's
+description did not.
 
 > VINTAGE is a private photo club. Membership is by invitation, or by an
 > application read by a person.
@@ -1576,15 +1883,16 @@ set it lower than Apple calculates.
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
 build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.3,
-which also says what a new account sees, the 18 or over box, Paste, when notifications are
-asked for, the removal form, and that a print is shared from a photograph you posted (from
+which also says what a new account sees, the 18 or over box (a self-declaration that checks
+nothing, which is why the age rating answers Age Assurance No, as App Review accepted for
+build 64), Paste, when notifications are asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
 `19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
 for one person (REVIEW-CODE itself cannot be closed, from 0054, and lets people in while the
-review account has invitations left: step 10): it is 3,989 characters
-with REVIEW-CODE as written, so it fits with a code of up to 22 characters. The review code
+review account has invitations left: step 10): it is 3,988 characters
+with REVIEW-CODE as written, so it fits with a code of up to 23 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,990; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,989; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
 text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
@@ -1606,8 +1914,8 @@ to check)
 > comments were made by script when the accounts were made, not written
 > by people; the Terms of Use say so. The Post tab shows your newest
 > photographs; tap one, then POST (it asks for photo access only when
-> you tap “Continue”; limited access works; no photograph from the
-> library leaves the phone unless you post it). Profile shows your
+> you tap “Continue”; no photograph from the library leaves the phone
+> unless you post it). Profile shows your
 > photographs by date, as a Timeline, as Eras, on a Map and by Places;
 > the review account has three of its own, from Wikimedia Commons too.
 >
@@ -1617,8 +1925,9 @@ to check)
 > approves; members
 > accept the Terms of Use (no tolerance for objectionable content or
 > abuse) when they apply or accept an invitation. VINTAGE is for people
-> aged 18 and over: the Terms say so, both ways in have an “I am 18 or
-> over” box, and the age rating is 18+. A photograph a member reports
+> aged 18 and over: the Terms say so, the age rating is 18+, and both
+> ways in have an “I am 18 or over” box, a self-declaration that checks
+> nothing. A photograph a member reports
 > leaves that member's Home, Search and grids at once, for good. Reports
 > go to an in-app queue, where admins remove content and warn or suspend
 > members; every report is read by a person and acted on within 24
@@ -1635,15 +1944,15 @@ to check)
 >
 > Account deletion: Profile → Settings (gear, top right) → Delete
 > account, then two confirmations; the account and everything it posted
-> are removed. Please try it on a second account (below). An applicant
+> are removed. Try it on a second account (below). An applicant
 > not yet let in is deleted from
 > the waiting screen: Delete my account, then two confirmations.
 >
 > To test joining: Settings → Sign out → "I have an invitation" → enter
 > REVIEW-CODE (kept open for review), a name, a new username, any new email and a password →
 > tick “I am 18 or over” → "Accept the invitation" (the line beneath
-> says that accepting agrees to the Terms of Use and Privacy Policy,
-> both links). That account is approved at once; it and the review
+> says that accepting agrees to the Terms of Use and Privacy Policy).
+> That account is approved at once; it and the review
 > account follow each other. Paste beside Invitation reads the clipboard
 > only when tapped. "Apply for membership" is the other path (it too
 > asks for 18 or over): the application waits for a person.
@@ -1681,7 +1990,9 @@ short headline above each, nothing else drawn on them.
 | 7 | Share outside → the print, in Dark (black) | `Share a print.` |
 | 8 | Invitations: the card and Send an invitation (no number is shown, from 1.3) | `Membership by invitation.` |
 
-If you want six, drop 6 and 8.
+If you want six, drop 6 and 8. For 1.3, retake 8 on the 1.3 TestFlight
+build and replace the old one: build 64's Invitations shows how many
+are left, and 1.3's shows no number.
 
 ---
 
@@ -1696,7 +2007,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 2. Privacy, then Terms: both open, dated December 21, 2026, and come back.
 
 **Joining**
-3. Apply for membership with a throwaway email (on 1.2, tick "I am 18
+3. Apply for membership with a throwaway email (from 1.2, tick "I am 18
    or over." too). It lands on Application received. Check status says
    it is still waiting. Sign out.
 4. On your own phone: Profile → shield → Applications → Approve (this
@@ -1713,7 +2024,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    your name forward", never with "That invitation isn’t open"
    (this is the screen the review notes send Apple to). Type an
    invitation: once you stop typing, it names who sent it. Then a new
-   email (and, on 1.2, tick "I am 18 or over."). Under
+   email (and, from 1.2, tick "I am 18 or over."). Under
    Accept the invitation the screen says "By accepting you agree to the
    Terms of Use and Privacy Policy"; tap Terms of Use, it opens, come back
    (Guideline 1.2) → Accept the invitation. Straight into Home, with the
@@ -1834,7 +2145,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     finding, then what it found. Download a posted photograph
     and clip and look in Preview's Inspector: no location.
 
-**Release 1.2 (1.2 only, after step 4's "Release 1.2")**
+**Release 1.2 (on the 1.3 build too, since 1.2 is not released on its own; after step 4's "Release 1.2")**
 27. Both doors ask for 18 or over. Apply for membership, and I have an
     invitation, each have the box "I am 18 or over." above their last
     button; left unticked, tapping the button shows "Please confirm you
@@ -1893,7 +2204,12 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     out: the reminders set are gone, and none arrives.
 34. House accounts. The throwaway accounts from 31 find none in
     Explore, Search or Home. The review account (`app_review`) still has
-    all 53 in Home. Then delete the throwaway accounts (as in step 20).
+    all 53 in Home. If it follows fewer (`15_house_reach_check.sql` row
+    11 reads 50, say), sign in as `app_review` and follow, in the app,
+    the missing ones that are not private, as row 11 says. Do not tap
+    Follow on a private one: no house account can accept the request.
+    Stop and ask instead, as the file's header says. Then delete the
+    throwaway accounts (as in step 20).
 35. Growth. On your own account (an admin): Profile → shield → Growth
     opens. Counts under five read "fewer than 5", and activation "Starts
     on release day." until step 4's "Release 1.2" item 9 has run.
@@ -1902,7 +2218,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     photographs, from your own email. The admins' phones are told "A
     report is waiting." On build 64 the Reports card reads "removal",
     prints the details, and offers View and Remove content (the link
-    matched) and Dismiss. On 1.2 it is "REMOVAL REQUEST · R-…", with the
+    matched) and Dismiss. From 1.2 it is "REMOVAL REQUEST · R-…", with the
     time left counting down ("Remove by … · 47 hours left"), in the Due
     section at the top of Reports. Remove the photograph: you are told it
     was removed, never who asked. Then Mark handled.
@@ -1962,14 +2278,14 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     Give 50 more: its Activity says "The admins have given you 50 more
     invitations." Then delete the throwaway accounts (as in step 20).
 44. An account let in before the Privacy Policy's date finds the
-    PRIVACY POLICY card on Home again, "What is new.", now about circles,
-    a new member's first week, invitations for one person, notices of new
+    PRIVACY POLICY card on Home again, "What is new.". 1.2 is not
+    released on its own, so it starts with 1.2's news, "VINTAGE now
+    notes the date you open the app", then 1.3's: circles, a new
+    member's first week, invitations for one person, notices of new
     photographs once an hour, the record of an account the admins
-    delete, the email that resets a password, and the house rules. On a
-    phone that never showed 1.2's card (from build 64 straight to 1.3),
-    an account let in before December 14, 2026 reads 1.2's news first,
-    "VINTAGE now notes the date you open the app", then 1.3's. Read it
-    opens the policy.
+    delete, the email that resets a password, and the house rules. An
+    account let in after December 14, 2026 (1.2's old date) and before
+    the policy's date reads all of it too. Read it opens the policy.
 45. A forgotten password (after step 4's "Release 1.3" item 2). Sign
     out, then Sign in → "Forgot your password?" (under Password) → "A
     new password": your own address → Send the link: "If an account uses
