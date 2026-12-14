@@ -4,10 +4,19 @@ import { Image } from "expo-image";
 import { colors, dark, light, type } from "@/theme";
 import { dateStampText } from "@/utils/time";
 import { exportLabelText, exportLayout, printRatio, type ExportFormat, type ExportPaper } from "@/utils/exportLayout";
-import type { PostWithAuthor } from "@/types/db";
+import type { PostRow } from "@/types/db";
+
+/**
+ * What the print reads of a photograph: its shape, its place, its dates,
+ * its stamp and its member's username. Nothing else of the post reaches it
+ * (Share your year hands it exactly this, src/utils/yearShare.ts).
+ */
+export type ExportCardPost = Pick<PostRow, "width" | "height" | "location" | "taken_at" | "created_at" | "show_date_stamp"> & {
+  author: { username: string };
+};
 
 interface Props {
-  post: PostWithAuthor;
+  post: ExportCardPost;
   /** What is shown in the frame: the photograph, or a film's poster. */
   source: string | number | null;
   format: ExportFormat;
@@ -25,7 +34,7 @@ interface Props {
 /** The two papers a print can be struck on, as plain strings for the capture. */
 export function exportPalette(paper: ExportPaper) {
   const p = paper === "darkroom" ? dark : light;
-  return { paper: p.paper, well: p.paperSunken, ink: p.ink, inkSoft: p.inkSoft, inkFaint: p.inkFaint, rule: p.borderStrong };
+  return { paper: p.paper, well: p.paperSunken, ink: p.ink, inkSoft: p.inkSoft, inkFaint: p.inkFaint, rule: p.borderStrong, accent: p.accent };
 }
 
 /**
