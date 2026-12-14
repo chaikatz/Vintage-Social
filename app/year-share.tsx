@@ -14,6 +14,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
 import { Screen } from "@/components/Screen";
@@ -34,7 +35,7 @@ import { canShareYear, captureFrame, clearYearFiles, shareFiles } from "@/utils/
 import { showsMemberNumber } from "@/utils/membership";
 import { sharesOutside } from "@/utils/shareOutside";
 import { shortDate } from "@/utils/time";
-import { yearInFilm, yearInFilmYear } from "@/utils/yearInFilm";
+import { yearInFilm, yearInFilmYear, type YearInFilm } from "@/utils/yearInFilm";
 import {
   FIXED_FRAMES,
   YEAR_SHARE_DEFAULTS,
@@ -68,6 +69,19 @@ const READY_MS = 10_000;
 const GAP = 14;
 
 /**
+ * What the pictures of one share are drawn from: the screen as it was at
+ * the tap. The set is fixed then, and so is its drawing: the screen holds
+ * still while they are made, and even a change that got through would
+ * reach none of them.
+ */
+type Drawn = {
+  options: YearShareOptions;
+  paper: ExportPaper;
+  member: YearShareMember;
+  data: YearInFilm<PostRow>;
+};
+
+/**
  * Share your year: Year in Film as a few still pictures, made on the phone
  * from your own photographs, each as a print, and handed to the phone's
  * share sheet in one go. Opened only from the last card of Year in Film
@@ -84,6 +98,8 @@ const GAP = 14;
  *
  * The preview is the pictures themselves, smaller; each is captured alone,
  * off screen, at 1080 × 1920 pixels, so what is shared is what was seen.
+ * While they are made, the screen holds still: the switches, the paper,
+ * Leave out and Change are off, and the sheet cannot be swiped away.
  * On the web and in the demo the preview works and nothing is shared.
  */
 export default function YearShare() {
@@ -110,18 +126,33 @@ export default function YearShare() {
   const [at, setAt] = useState(0);
   const [changing, setChanging] = useState<YearFrameKind | null>(null);
   const [stage, setStage] = useState<string | null>(null);
-  // The one picture drawn off screen for its capture, mounted afresh for each try.
-  const [capturing, setCapturing] = useState<{ frame: YearFrame<PostRow>; key: string } | null>(null);
+  // From the tap until the share is over: the screen holds still.
+  const [busy, setBusy] = useState(false);
+  // The one picture drawn off screen for its capture, mounted afresh for each try, drawn as the tap found the screen.
+  const [capturing, setCapturing] = useState<{ frame: YearFrame<PostRow>; key: string; from: Drawn } | null>(null);
   const captureView = useRef<View>(null);
   const whenReady = useRef<(() => void) | null>(null);
   // Checked and set in the tap itself, as Share outside does: a second tap makes nothing.
   const sharing = useRef(false);
+  // Closed while the pictures were made: no more of them, no share sheet, and no alert over the profile.
+  const mounted = useRef(true);
+  const navigation = useNavigation();
 
   // Whatever an earlier visit left behind goes when the screen opens, and what this one makes when it closes.
   useEffect(() => {
     clearYearFiles();
     return () => clearYearFiles();
   }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // The sheet is not swiped away while its pictures are made. Set here, whichever of the screen's states is drawn.
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !busy });
+  }, [navigation, busy]);
 
   const options: YearShareOptions = useMemo(() => ({ places, stamps, left, swaps }), [places, stamps, left, swaps]);
   const data = useMemo(
@@ -149,7 +180,8 @@ export default function YearShare() {
     [data, frames, options, member],
   );
 
-  const i = Math.min(at, Math.max(0, drawn.length - 1));
+  // Both ends: an overscroll past the first picture is not a picture before it.
+  const i = Math.max(0, Math.min(at, drawn.length - 1));
   const current = drawn[i];
   const toShare = framesToShare(frames);
   const able = canShareYear();
@@ -159,16 +191,17 @@ export default function YearShare() {
   const step = previewWidth + GAP;
 
   const leaveOut = (kind: YearFrameKind, out: boolean) => {
-    if (FIXED_FRAMES.has(kind)) return;
+    if (FIXED_FRAMES.has(kind) || sharing.current) return;
     setLeft((was) => (out ? [...was.filter((k) => k !== kind), kind] : was.filter((k) => k !== kind)));
   };
   const change = (kind: YearFrameKind, id: string) => {
+    if (sharing.current) return;
     setSwaps((was) => ({ ...was, [kind]: id }));
     setChanging(null);
   };
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(e.nativeEvent.contentOffset.x / step);
+    const next = Math.max(0, Math.min(Math.round(e.nativeEvent.contentOffset.x / step), drawn.length - 1));
     if (next !== at) {
       setAt(next);
       setChanging(null);
@@ -176,7 +209,7 @@ export default function YearShare() {
   };
 
   /** Mount one picture alone, off screen; wait for it to draw and two frames more; capture it. One more try if it does not draw. */
-  const captureOne = async (frame: YearFrame<PostRow>, index: number, yearOf: number): Promise<string> => {
+  const captureOne = async (frame: YearFrame<PostRow>, index: number, from: Drawn): Promise<string> => {
     for (let attempt = 0; ; attempt++) {
       const ready = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -189,14 +222,14 @@ export default function YearShare() {
           resolve();
         };
       });
-      setCapturing({ frame, key: `${frame.kind}-${index}-${attempt}` });
+      setCapturing({ frame, key: `${frame.kind}-${index}-${attempt}`, from });
       try {
         await ready;
         await nextFrame();
         await nextFrame();
-        return await captureFrame(captureView, size, yearShareFileName(yearOf, index));
+        return await captureFrame(captureView, size, yearShareFileName(from.data.year, index));
       } catch (err) {
-        if (attempt >= 1) throw err;
+        if (attempt >= 1 || !mounted.current) throw err;
       }
     }
   };
@@ -207,6 +240,10 @@ export default function YearShare() {
     if (!able || !data) return;
     if (sharing.current) return;
     sharing.current = true;
+    // The set is the pictures as they are at this tap, and each is drawn from the same moment.
+    const from: Drawn = { options, paper, member, data };
+    setBusy(true);
+    setChanging(null);
     try {
       // Read again: a photograph deleted, or removed, since the preview was drawn drops out.
       const fresh = await posts.refetch();
@@ -216,21 +253,25 @@ export default function YearShare() {
       clearYearFiles();
       const uris: string[] = [];
       for (let n = 0; n < set.length; n++) {
+        if (!mounted.current) return;
         const label = printingLabel(n + 1, set.length);
         setStage(label);
         AccessibilityInfo.announceForAccessibility(label);
-        uris.push(await captureOne(set[n], n, data.year));
+        uris.push(await captureOne(set[n], n, from));
       }
       setCapturing(null);
       setStage(null);
+      if (!mounted.current) return;
       await shareFiles(uris);
     } catch {
-      showAlert(YEAR_SHARE_LINES.failedTitle, YEAR_SHARE_LINES.failedBody);
+      // Said only while the screen is there: closed, it has nothing to say over the profile.
+      if (mounted.current) showAlert(YEAR_SHARE_LINES.failedTitle, YEAR_SHARE_LINES.failedBody);
     } finally {
       // Whatever was chosen in the sheet, or if it never opened: the pictures go.
       clearYearFiles();
       setCapturing(null);
       setStage(null);
+      setBusy(false);
       sharing.current = false;
     }
   };
@@ -294,7 +335,7 @@ export default function YearShare() {
               accessible
               accessibilityRole="image"
               accessibilityLabel={d.spoken}
-              accessibilityActions={n === i ? actions : []}
+              accessibilityActions={n === i && !busy ? actions : []}
               onAccessibilityAction={(e) => {
                 const name = e.nativeEvent.actionName;
                 if (name === "leaveOut") leaveOut(d.frame.kind, true);
@@ -326,7 +367,13 @@ export default function YearShare() {
         </Text>
         <View style={styles.frameActions}>
           {fixed ? null : (
-            <Pressable onPress={() => leaveOut(frame.kind, !frame.left)} hitSlop={8} accessibilityRole="button" style={styles.frameAction}>
+            <Pressable
+              onPress={() => leaveOut(frame.kind, !frame.left)}
+              disabled={busy}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={[styles.frameAction, busy && styles.held]}
+            >
               <Text style={styles.frameActionText} maxFontSizeMultiplier={2}>
                 {frame.left ? "Put back" : "Leave out"}
               </Text>
@@ -335,10 +382,11 @@ export default function YearShare() {
           {frame.choices.length > 1 && !frame.left ? (
             <Pressable
               onPress={() => setChanging(changing === frame.kind ? null : frame.kind)}
+              disabled={busy}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityState={{ expanded: changing === frame.kind }}
-              style={styles.frameAction}
+              accessibilityState={{ expanded: changing === frame.kind, disabled: busy }}
+              style={[styles.frameAction, busy && styles.held]}
             >
               <Text style={styles.frameActionText} maxFontSizeMultiplier={2}>
                 Change
@@ -348,7 +396,7 @@ export default function YearShare() {
         </View>
       </View>
 
-      {changing && changing === frame.kind ? (
+      {changing && changing === frame.kind && !busy ? (
         <ChangeGrid frame={frame} onPick={(id) => change(frame.kind, id)} width={screenWidth - spacing.lg * 2} />
       ) : null}
 
@@ -357,6 +405,7 @@ export default function YearShare() {
           label="Paper"
           value={paper}
           onChange={setPaper}
+          disabled={busy}
           options={[
             ["darkroom", "Dark"],
             ["paper", "Light"],
@@ -374,6 +423,7 @@ export default function YearShare() {
           <Switch
             value={places}
             onValueChange={setPlaces}
+            disabled={busy}
             accessibilityLabel="Places"
             accessibilityHint={YEAR_SHARE_LINES.placesHint}
             trackColor={{ true: colors.accent, false: colors.borderStrong }}
@@ -392,6 +442,7 @@ export default function YearShare() {
           <Switch
             value={stamps}
             onValueChange={setStamps}
+            disabled={busy}
             accessibilityLabel="Date stamps"
             accessibilityHint={YEAR_SHARE_LINES.stampsHint}
             trackColor={{ true: colors.accent, false: colors.borderStrong }}
@@ -411,13 +462,13 @@ export default function YearShare() {
             <Button
               title={stage ?? shareAllLabel(toShare.length)}
               onPress={() => share()}
-              disabled={Boolean(stage) || toShare.length === 0}
+              disabled={busy || toShare.length === 0}
             />
             <Button
               title="Share this one"
               variant="secondary"
               onPress={() => share(frame.kind)}
-              disabled={Boolean(stage) || frame.left}
+              disabled={busy || frame.left}
             />
             <Text style={styles.note} maxFontSizeMultiplier={2}>
               {sheetLine(toShare.length)}
@@ -438,18 +489,18 @@ export default function YearShare() {
       </View>
       </Screen>
 
-      {/* The one being captured: full size, alone, out of sight, outside the scrolling page as Share outside's is. */}
+      {/* The one being captured: full size, alone, out of sight, outside the scrolling page as Share outside's is, drawn from the tap's moment alone. */}
       {capturing ? (
         <View style={styles.offscreen} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View ref={captureView} collapsable={false} key={capturing.key}>
             <YearStoryFrame
               kind={capturing.frame.kind}
-              words={yearShareWords(capturing.frame.kind, data, options, member)}
-              post={capturing.frame.post ? printPost(capturing.frame.post, options, member.username) : null}
-              paper={paper}
+              words={yearShareWords(capturing.frame.kind, capturing.from.data, capturing.from.options, capturing.from.member)}
+              post={capturing.frame.post ? printPost(capturing.frame.post, capturing.from.options, capturing.from.member.username) : null}
+              paper={capturing.from.paper}
               width={size.width}
-              memberNo={member.memberNo}
-              showMemberNo={member.showMemberNo}
+              memberNo={capturing.from.member.memberNo}
+              showMemberNo={capturing.from.member.showMemberNo}
               onReady={() => whenReady.current?.()}
             />
           </View>
@@ -532,6 +583,7 @@ const styles = StyleSheet.create({
   },
   frameActions: { flexDirection: "row", justifyContent: "center", gap: spacing.xl, marginTop: spacing.sm, minHeight: 28 },
   frameAction: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
+  held: { opacity: 0.4 },
   frameActionText: {
     fontFamily: type.mono,
     fontSize: 11,

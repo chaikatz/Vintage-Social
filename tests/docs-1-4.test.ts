@@ -136,6 +136,9 @@ describe("the launch guide for 1.4", () => {
       "Cancel inside Instagram: you come back, and Share works again at once.",
       '"Share your year, button"',
       "Time Share all for the most pictures your year makes",
+      // The pager's two ends, and the screen held still while it prints.
+      'pull the pictures far to the right, past the first, and let go: it springs back to "1 of 7", the pictures still there (never a spinner)',
+      "While it prints, Paper, Places, Date stamps, Leave out and Change are dimmed and do nothing, and a swipe down does not close the screen",
     ]) {
       expect(phone, words).toContain(words);
     }

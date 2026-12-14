@@ -68,7 +68,7 @@ describe("the share", () => {
 
   it("makes each picture alone and hands them to the share sheet together, then deletes them whatever happened", () => {
     const body = shareBody();
-    expect(body).toMatch(/for \(let n = 0; n < set\.length; n\+\+\) \{[\s\S]*?uris\.push\(await captureOne\(set\[n\], n, data\.year\)\);/);
+    expect(body).toMatch(/for \(let n = 0; n < set\.length; n\+\+\) \{[\s\S]*?uris\.push\(await captureOne\(set\[n\], n, from\)\);/);
     expect(body).toMatch(/await shareFiles\(uris\);/);
     expect(body.indexOf("captureOne(")).toBeLessThan(body.indexOf("shareFiles(uris)"));
     expect(body).toMatch(/finally \{\s*clearYearFiles\(\);/);
@@ -80,10 +80,11 @@ describe("the share", () => {
 
   it("captures at the size that comes out 1080 × 1920, once the picture has drawn and two frames more, with one more try", () => {
     expect(screen).toMatch(/const size = captureSize\(PixelRatio\.get\(\)\);/);
-    expect(screen).toMatch(/return await captureFrame\(captureView, size, yearShareFileName\(yearOf, index\)\);/);
+    expect(screen).toMatch(/return await captureFrame\(captureView, size, yearShareFileName\(from\.data\.year, index\)\);/);
     expect(screen).toMatch(/await ready;\s*await nextFrame\(\);\s*await nextFrame\(\);/);
     expect(screen).toMatch(/const READY_MS = 10_000;/);
-    expect(screen).toMatch(/if \(attempt >= 1\) throw err;/);
+    // One more try, unless the screen has closed.
+    expect(screen).toMatch(/if \(attempt >= 1 \|\| !mounted\.current\) throw err;/);
     // Off screen, alone, the same component as the preview, outside the scrolling page.
     expect(screen).toMatch(/offscreen: \{ position: "absolute", left: -4000, top: 0 \}/);
     expect(screen).toMatch(/<View ref=\{captureView\} collapsable=\{false\} key=\{capturing\.key\}>\s*<YearStoryFrame[\s\S]*?width=\{size\.width\}[\s\S]*?onReady=\{\(\) => whenReady\.current\?\.\(\)\}/);
@@ -107,6 +108,66 @@ describe("the share", () => {
     expect(screen).toMatch(/const year = useMemo\(\(\) => yearInFilmYear\(new Date\(today\)\), \[today\]\);/);
     expect(screen).toMatch(/year == null \? null : yearInFilm\(ownRows\(posts\.data, userId\), eraEdits\.data\?\.edits, year\)/);
     expect(screen).toMatch(/<EmptyState title="Share your year" body=\{YEAR_SHARE_LINES\.outOfSeason\} \/>/);
+  });
+});
+
+describe("while the pictures are made", () => {
+  /** The off-screen picture that is captured, from its view to the end of its frame. */
+  function captureBlock(): string {
+    const start = screen.indexOf("<View ref={captureView}");
+    expect(start).toBeGreaterThan(0);
+    return screen.slice(start, screen.indexOf("/>", start));
+  }
+
+  it("draws every picture of the set from the screen as the tap found it: its switches, its paper, its member and its year", () => {
+    const body = shareBody();
+    expect(body).toMatch(/const from: Drawn = \{ options, paper, member, data \};/);
+    expect(body.indexOf("const from: Drawn")).toBeLessThan(body.indexOf("posts.refetch()"));
+    expect(screen).toMatch(/setCapturing\(\{ frame, key: `\$\{frame\.kind\}-\$\{index\}-\$\{attempt\}`, from \}\);/);
+    const block = captureBlock();
+    expect(block).toMatch(/words=\{yearShareWords\(capturing\.frame\.kind, capturing\.from\.data, capturing\.from\.options, capturing\.from\.member\)\}/);
+    expect(block).toMatch(/paper=\{capturing\.from\.paper\}/);
+    expect(block).toMatch(/memberNo=\{capturing\.from\.member\.memberNo\}/);
+    expect(block).toMatch(/showMemberNo=\{capturing\.from\.member\.showMemberNo\}/);
+    // Nothing live: a switch turned while the set is made reaches none of its pictures.
+    expect(block.replace(/capturing\.from\.(options|member|data|paper)\b/g, "")).not.toMatch(/\b(options|data|places|stamps)\b|\bmember\.|\{paper\}/);
+  });
+
+  it("holds the screen still: no switch, paper, Leave out or Change, and no swipe to close, from the tap until it is over", () => {
+    const body = shareBody();
+    expect(body).toMatch(/sharing\.current = true;[\s\S]*?setBusy\(true\);\s*setChanging\(null\);/);
+    expect(body.indexOf("setBusy(true)")).toBeLessThan(body.indexOf("posts.refetch()"));
+    expect(body).toMatch(/finally \{[\s\S]*?setBusy\(false\);\s*sharing\.current = false;/);
+    expect(screen).toMatch(/<Switch\s+value=\{places\}\s+onValueChange=\{setPlaces\}\s+disabled=\{busy\}/);
+    expect(screen).toMatch(/<Switch\s+value=\{stamps\}\s+onValueChange=\{setStamps\}\s+disabled=\{busy\}/);
+    expect(screen).toMatch(/<Choice<ExportPaper>\s+label="Paper"\s+value=\{paper\}\s+onChange=\{setPaper\}\s+disabled=\{busy\}/);
+    expect(screen).toMatch(/onPress=\{\(\) => leaveOut\(frame\.kind, !frame\.left\)\}\s+disabled=\{busy\}/);
+    expect(screen).toMatch(/onPress=\{\(\) => setChanging\(changing === frame\.kind \? null : frame\.kind\)\}\s+disabled=\{busy\}/);
+    expect(screen).toMatch(/\{changing && changing === frame\.kind && !busy \? \(/);
+    expect(screen).toMatch(/accessibilityActions=\{n === i && !busy \? actions : \[\]\}/);
+    // Whatever calls them, between renders too.
+    expect(screen).toMatch(/const leaveOut = \(kind: YearFrameKind, out: boolean\) => \{\s*if \(FIXED_FRAMES\.has\(kind\) \|\| sharing\.current\) return;/);
+    expect(screen).toMatch(/const change = \(kind: YearFrameKind, id: string\) => \{\s*if \(sharing\.current\) return;/);
+    expect(screen).toMatch(/title="Share this one"[\s\S]*?disabled=\{busy \|\| frame\.left\}/);
+    // The modal's swipe, set whichever of the screen's states is drawn, so it always comes back.
+    expect(screen).toMatch(/useEffect\(\(\) => \{\s*navigation\.setOptions\(\{ gestureEnabled: !busy \}\);\s*\}, \[navigation, busy\]\);/);
+    expect(screen.indexOf("navigation.setOptions(")).toBeLessThan(screen.indexOf("if (year == null ||"));
+    // The paper's choices, dimmed for VoiceOver too.
+    const choice = code("src/components/Choice.tsx");
+    expect(choice).toMatch(/disabled=\{disabled\}\s+accessibilityRole="radio"\s+accessibilityState=\{\{ selected: on, disabled \}\}/);
+  });
+
+  it("says nothing, makes nothing more and opens no sheet once the screen has closed", () => {
+    const body = shareBody();
+    expect(screen).toMatch(/useEffect\(\(\) => \{\s*mounted\.current = true;\s*return \(\) => \{\s*mounted\.current = false;\s*\};\s*\}, \[\]\);/);
+    expect(body).toMatch(/for \(let n = 0; n < set\.length; n\+\+\) \{\s*if \(!mounted\.current\) return;/);
+    expect(body).toMatch(/if \(!mounted\.current\) return;\s*await shareFiles\(uris\);/);
+    expect(body).toMatch(/catch \{\s*if \(mounted\.current\) showAlert\(YEAR_SHARE_LINES\.failedTitle, YEAR_SHARE_LINES\.failedBody\);\s*\}/);
+  });
+
+  it("never leaves the pager before the first picture or past the last, so an overscroll is not a spinner for good", () => {
+    expect(screen).toMatch(/const i = Math\.max\(0, Math\.min\(at, drawn\.length - 1\)\);/);
+    expect(screen).toMatch(/const next = Math\.max\(0, Math\.min\(Math\.round\(e\.nativeEvent\.contentOffset\.x \/ step\), drawn\.length - 1\)\);/);
   });
 });
 
@@ -161,7 +222,7 @@ describe("a photograph, only as its print", () => {
 
   it("is handed only the fields the print reads, through printPost", () => {
     expect(screen).toMatch(/print: f\.post \? printPost\(f\.post, options, member\.username\) : null,/);
-    expect(screen).toMatch(/post=\{capturing\.frame\.post \? printPost\(capturing\.frame\.post, options, member\.username\) : null\}/);
+    expect(screen).toMatch(/post=\{capturing\.frame\.post \? printPost\(capturing\.frame\.post, capturing\.from\.options, capturing\.from\.member\.username\) : null\}/);
     expect(code("src/components/ExportCard.tsx")).toMatch(
       /export type ExportCardPost = Pick<PostRow, "width" \| "height" \| "location" \| "taken_at" \| "created_at" \| "show_date_stamp"> & \{\s*author: \{ username: string \};\s*\};/,
     );

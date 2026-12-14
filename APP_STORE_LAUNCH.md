@@ -2407,17 +2407,23 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     Places off, no place on any picture or print label, the oldest says
     only its month and year, and a chapter named after a place shows its
     months. Turn Places on: a Places picture, and the places on the
-    prints; off again, gone.
+    prints; off again, gone. On "1 of 7", pull the pictures far to the
+    right, past the first, and let go: it springs back to "1 of 7", the
+    pictures still there (never a spinner). The same past the last.
 59. Leave out on a picture: it dims and says "Left out", and Share all
     counts one fewer; Put back. Change on the count's picture: a grid of
     that year's own photographs, photographs before films; pick one.
     Paper Light and Dark; Date stamps off takes every amber stamp away,
     on shows it only where the post has one.
 60. Share all: the button says "Printing 1 of 7…" and on, then the share
-    sheet. Save 7 Images: iOS asks once to add to Photos, with "When you
-    choose Save Image, Save Images or Save Video in the share sheet…";
-    Allow. In Photos: the pictures in order, none blank, each 1080 × 1920
-    (Info), with no place in their details. Do it on a 3× and a 2× phone.
+    sheet. While it prints, Paper, Places, Date stamps, Leave out and
+    Change are dimmed and do nothing, and a swipe down does not close the
+    screen; once the sheet has gone, all of them work again and a swipe
+    down closes it. Save 7 Images: iOS asks once to add to Photos, with
+    "When you choose Save Image, Save Images or Save Video in the share
+    sheet…"; Allow. In Photos: the pictures in order, none blank, each
+    1080 × 1920 (Info), with no place in their details. Do it on a 3× and
+    a 2× phone.
 61. Share this one → Instagram, then Share all → Instagram: write down
     what Instagram offers each time (Story, Feed, or only the first
     picture); the line under the buttons is settled from it. Cancel
