@@ -351,9 +351,18 @@ describe("from 1.1 to 1.3, with 1.2 not released on its own", () => {
       "What's New for 1.3.0",
       "Screenshot 8 retaken on the 1.3 TestFlight build",
       "Step 8's build from `claude/release-1.3`",
+      // The plan's O7: the owner is asked, and A1 covers it ("The owner's items in the list above").
+      "decide whether to put the default for new members (`default_invite_quota`) back to 10 until 1.3 is released.",
+      "until script 23 (F1) a 1.1 shared link of theirs that leaks can let in that many.",
+      "A production change: Owner's OK required. Script 20 (E5) sets 50 again.",
     ]) {
       expect(list, words).toContain(words);
     }
+    expect(flat(stage("### Stage A", "### Stage B"))).toContain("**A1.** The owner's items in the list above");
+    // Script 21's row 14 then reads 10 until script 20, and B12 says so.
+    const b12 = flat(stage("**B12.", "**B13."));
+    expect(b12).toContain('If the owner put it back to 10 ("Before 1.3 is submitted"), row 14 reads 10 and is not ok: that is expected until E5.');
+    expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("select 14, 'the invitations a new member is given (20_invitation_allowance.sql)',");
     expect(read("TESTFLIGHT.md")).toContain("| Version | `1.3.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |");
     expect(read("app.json")).toContain('"version": "1.3.0"');
   });

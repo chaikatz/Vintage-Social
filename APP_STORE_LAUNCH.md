@@ -286,6 +286,13 @@ version 6.
 - Resend: sign up and add the domain's records now ("Release 1.3" item
   2, steps 1 and 2). Verification takes time, and without it Forgot your
   password? sends the reviewer nothing.
+- The invitation allowance: decide whether to put the default for new
+  members (`default_invite_quota`) back to 10 until 1.3 is released.
+  Production's was raised to 50 on 10 December, outside the scripts, so
+  each member let in meanwhile is given 50, and until script 23 (F1) a
+  1.1 shared link of theirs that leaks can let in that many. On build 64
+  it is Profile → shield → Invitations per member. A production change:
+  Owner's OK required. Script 20 (E5) sets 50 again.
 - Stage B, all of it.
 - Step 8's build from `claude/release-1.3`, at or after the legal-date
   commit (B1). Its `app.json` says `1.3.0`; in step 9 the version is
@@ -372,8 +379,9 @@ once an hour, for one), and the website must be live before 0044 and
     required.
 12. **B12. SQL: `21_release_1_3_verify.sql`**: 32 rows, every `ok` true
     ("Release 1.3" item 10). Row 14 already reads 50: production's
-    default was raised on 10 December, outside the scripts. Owner's OK
-    required.
+    default was raised on 10 December, outside the scripts. If the owner
+    put it back to 10 ("Before 1.3 is submitted"), row 14 reads 10 and
+    is not ok: that is expected until E5. Owner's OK required.
 13. **B13. SQL: `15_house_reach_check.sql` again**: row 16 reads yes.
     Owner's OK required.
 14. **B14. Supabase's email settings**, once Resend has verified the
@@ -463,8 +471,9 @@ list them. With 1.2 skipped, two read differently:
   1.2"'s "Push version 5" way back too (0047's trigger dropped and its
   jobs stopped first).
 - Script 20's undo puts the default allowance back to 10, but it was
-  already 50 before script 20 ran. Set it back to 50 after the undo if
-  that is wanted.
+  already 50 before script 20 ran, unless the owner put it back to 10
+  ("Before 1.3 is submitted"). Set it back to 50 after the undo if that
+  is wanted.
 
 ---
 
