@@ -174,6 +174,8 @@ describe("every way a photograph leaves as a print", () => {
     expect(sharing).toEqual(["src/utils/exportPost.ts"]);
     const opens = files.filter((f) => /pathname: "\/export"|["'`]\/export\b/.test(code(f)));
     expect(opens).toEqual(["app/share.tsx"]);
+    // Share your year is opened from the member's own profile alone (Year in Film's last card).
+    expect(files.filter((f) => /["'`]\/year-share\b/.test(code(f)))).toEqual(["app/(tabs)/profile.tsx"]);
     // Nothing writes to the photo library itself: a print reaches Photos only through the share sheet.
     expect(files.filter((f) => /saveToLibraryAsync|createAssetAsync/.test(code(f)))).toEqual([]);
   });
