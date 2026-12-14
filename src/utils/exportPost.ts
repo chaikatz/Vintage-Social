@@ -5,7 +5,9 @@ import { captureRef } from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
 import { Asset } from "expo-asset";
 import { TAGLINE, EXPORT_ICON, exportPalette } from "@/components/ExportCard";
+import { isDemoMode } from "@/lib/env";
 import { dateStampText } from "@/utils/time";
+import { SHARE_QUALITY } from "@/utils/yearShareLayout";
 import { exportLabelText, exportLayout, printRatio, type ExportFormat, type ExportPaper } from "@/utils/exportLayout";
 import type { BrandOptions, VintageVideoModule } from "../../modules/vintage-video";
 import type { PostWithAuthor } from "@/types/db";
@@ -121,4 +123,58 @@ export async function shareFile(uri: string, kind: "image" | "video"): Promise<v
     UTI: kind === "video" ? "public.mpeg-4" : "public.jpeg",
     dialogTitle: "Share from VINTAGE",
   });
+}
+
+// ---------------------------------------------------------------------------
+// Share your year (app/year-share.tsx)
+// ---------------------------------------------------------------------------
+
+/** Where a set of pictures waits for the share sheet: in the app's caches, emptied when the sheet closes and when the screen opens. */
+const YEAR_FOLDER = "vintage-year";
+
+/**
+ * Whether this build can share a year's pictures: the iPhone app with the
+ * native share sheet for several files, and never the demo, whose
+ * photographs are fixtures rather than the member's own. The web and the
+ * demo show the preview alone.
+ */
+export function canShareYear(): boolean {
+  return Platform.OS === "ios" && typeof native?.shareFiles === "function" && !isDemoMode();
+}
+
+/**
+ * One picture, captured as a JPEG of exactly `width` × `height` points at
+ * the phone's scale (1080 × 1920 pixels: src/utils/yearShareLayout.ts),
+ * then moved into the year's folder as `name` and checked: there, and not
+ * empty. Returns its file URL.
+ */
+export async function captureFrame(
+  view: React.Component | React.RefObject<unknown> | number,
+  size: { width: number; height: number },
+  name: string,
+): Promise<string> {
+  const taken = await captureRef(view as never, { format: "jpg", quality: SHARE_QUALITY, result: "tmpfile", width: size.width, height: size.height });
+  const folder = new Directory(Paths.cache, YEAR_FOLDER);
+  if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
+  const file = new File(folder, name);
+  if (file.exists) file.delete();
+  new File(taken.startsWith("file://") ? taken : `file://${taken}`).move(file);
+  if (!file.exists || file.size <= 0) throw new Error("The picture came out empty");
+  return file.uri;
+}
+
+/** Hand the pictures to the phone's share sheet. Resolves once the sheet has gone, however it was closed. */
+export async function shareFiles(uris: string[]): Promise<{ completed: boolean }> {
+  if (!native?.shareFiles) throw new Error("Sharing pictures is not available in this build");
+  return native.shareFiles(uris);
+}
+
+/** Delete the year's pictures from the phone, whatever is there; never throws. */
+export function clearYearFiles(): void {
+  try {
+    const folder = new Directory(Paths.cache, YEAR_FOLDER);
+    if (folder.exists) folder.delete();
+  } catch {
+    // Nothing to do: the folder is in the caches, which iOS empties itself when it needs the room.
+  }
 }
