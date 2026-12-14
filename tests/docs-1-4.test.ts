@@ -151,7 +151,9 @@ describe("the launch guide for 1.4", () => {
 
   it("says LEGAL_UPDATED is 1.3's date standing in for 1.4's, and what to do on the day", () => {
     const legal = flat(between(guide, "**Release 1.4: the text for Share your year.**", "\n### Step 4"));
-    expect(legal).toContain("`LEGAL_UPDATED` still holds 1.3's date, December 21, 2026, as a placeholder.");
+    expect(legal).toContain("`LEGAL_UPDATED` still holds 1.3's date, December 15, 2026, as a placeholder.");
+    expect(legal).toContain("The card's 1.3 news keeps 1.3's own date, December 15, 2026 (`UPDATED_1_3` in `src/components/PolicyNews.tsx`)");
+    expect(legal).toContain("If 1.3's date moves, merge release-1.3 into the 1.4 branch and move `UPDATED_1_3` with it");
     expect(legal).toContain("set `LEGAL_UPDATED` to the day 1.4's text goes live, change the two dates this file holds to it");
     expect(legal).toContain("run `npm run build:legal`");
     expect(read("src/legal/documents.ts")).toMatch(/RELEASE 1\.4: still 1\.3's date, standing in for 1\.4's\./);

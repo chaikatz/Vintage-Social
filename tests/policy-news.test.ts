@@ -73,7 +73,7 @@ describe("the card", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
     // 1.3's news, under 1.3's own date from 1.4 (src/components/PolicyNews.tsx).
-    expect(card).toContain('const UPDATED_1_3 = "December 21, 2026";');
+    expect(card).toContain('const UPDATED_1_3 = "December 15, 2026";');
     expect(card).toContain(
       'const NEWS_1_3 =\n  "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
     );
@@ -157,7 +157,7 @@ describe("the card for 1.4", () => {
     );
     // As the helper says it, with 1.4's date set (January, say): a phone that never put 1.3's card away hears both, 1.3's first.
     const both = [
-      { updated: "December 21, 2026", seen: false, body: "1.3's news." },
+      { updated: "December 15, 2026", seen: false, body: "1.3's news." },
       { updated: "January 12, 2027", seen: false, body: "1.4's news." },
     ];
     expect(policyNewsText("2026-11-01T10:00:00+00:00", both)).toBe("1.3's news. 1.4's news.");
@@ -167,6 +167,24 @@ describe("the card for 1.4", () => {
     // The card is due by 1.4's date alone, and put away for it.
     expect(card).toMatch(/return policyNewsDue\(\{ approvedAt, seen: wasSeen, updated: LEGAL_UPDATED \}\);/);
     expect(card).toMatch(/function seenBefore\(updated: string\): boolean \{\s*return readDiskCache\(FILE, KEY, seenDates\)\?\.\[updated\] === true;\s*\}/);
+  });
+
+  it("keeps 1.3's news under the date release 1.3 ships with, so a 1.3 date that moves fails here", () => {
+    // The date a 1.3 phone marks its card seen under: release-1.3's LEGAL_UPDATED.
+    const updated13 = /const UPDATED_1_3 = "([^"]+)";/.exec(card)?.[1];
+    expect(updated13).toBeDefined();
+    const at13 = legalDate(updated13!);
+    expect(at13, updated13).not.toBeNull();
+    // The guide names the same date for it.
+    const guide = readFileSync(path.join(root, "APP_STORE_LAUNCH.md"), "utf8").replace(/\s+/g, " ");
+    expect(guide).toContain(`The card's 1.3 news keeps 1.3's own date, ${updated13} (\`UPDATED_1_3\``);
+    if (/RELEASE 1\.4: still 1\.3's date/.test(readFileSync(path.join(root, "src/legal/documents.ts"), "utf8"))) {
+      // LEGAL_UPDATED is still release-1.3's own, merged from it: a moved 1.3 date, merged in, fails here until UPDATED_1_3 moves too.
+      expect(updated13).toBe(LEGAL_UPDATED);
+    } else {
+      // 1.4's own day is set: never before 1.3's (the same day says both as one publication).
+      expect(legalDate(LEGAL_UPDATED)!.getTime()).toBeGreaterThanOrEqual(at13!.getTime());
+    }
   });
 
   it("says no more than the policy does of Share your year", () => {

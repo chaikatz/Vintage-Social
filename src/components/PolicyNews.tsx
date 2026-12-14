@@ -30,8 +30,13 @@ import { policyNewsDue, policyNewsText } from "@/utils/legalDate";
 const FILE = "policy-news.json";
 const KEY = "vintage.policy-news";
 
-/** 1.3's publication: the date LEGAL_UPDATED had for 1.3, and its news, with 1.2's first. */
-const UPDATED_1_3 = "December 21, 2026";
+/**
+ * 1.3's publication: the date LEGAL_UPDATED has on release-1.3, which a 1.3
+ * phone writes when its card is put away, and its news, with 1.2's first.
+ * If 1.3's date moves, this moves with it: while LEGAL_UPDATED is still
+ * 1.3's date the two must be equal (tests/policy-news.test.ts).
+ */
+const UPDATED_1_3 = "December 15, 2026";
 const NEWS_1_3 =
   "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";
 

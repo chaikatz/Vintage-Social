@@ -31,7 +31,11 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
  * on the day 1.4's text is to go live on the web (before 1.4 is released),
  * set it to that day, change the two dates APP_STORE_LAUNCH.md holds to
  * it, and run npm run build:legal, in one commit. PolicyNews keeps 1.3's
- * own date for 1.3's news (src/components/PolicyNews.tsx).
+ * own date, December 15, 2026, for 1.3's news (UPDATED_1_3 in
+ * src/components/PolicyNews.tsx), the date a 1.3 phone marks its card
+ * seen under. While this placeholder stands the two must be equal
+ * (tests/policy-news.test.ts): if release-1.3's date moves and is merged
+ * here, UPDATED_1_3 moves with it.
  */
 export const LEGAL_UPDATED = "December 15, 2026";
 

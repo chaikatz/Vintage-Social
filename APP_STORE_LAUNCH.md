@@ -770,7 +770,7 @@ Then open, in Safari:
 has 1.4's words (the Privacy Policy's "Your year, shared." paragraph,
 Save Images, the Terms' "as the prints and films you ask for", house
 rule III's meaning in Settings, and the PRIVACY POLICY card's news), but
-`LEGAL_UPDATED` still holds 1.3's date, December 21, 2026, as a
+`LEGAL_UPDATED` still holds 1.3's date, December 15, 2026, as a
 placeholder. Before 1.4 is released, in one commit on the 1.4 branch:
 set `LEGAL_UPDATED` to the day 1.4's text goes live, change the two
 dates this file holds to it (the "Last updated" line above and the
@@ -778,10 +778,14 @@ Privacy and Terms check in section 6), and run `npm run build:legal`.
 Then redeploy the web from that commit and open
 `https://vintagesocial.app/privacy` → "Your year, shared." and
 `https://vintagesocial.app/terms` → "as the prints and films you ask
-for". The card's 1.3 news keeps 1.3's own date
-(`src/components/PolicyNews.tsx`); if 1.3 and 1.4 reach members
-together, change nothing there: while the two dates are the same it
-says 1.3's news, then 1.4's.
+for". The card's 1.3 news keeps 1.3's own date, December 15, 2026
+(`UPDATED_1_3` in `src/components/PolicyNews.tsx`): it is the date a
+1.3 phone marks the card seen under, so it must be the date release 1.3
+ships with. If 1.3's date moves, merge release-1.3 into the 1.4 branch
+and move `UPDATED_1_3` with it; while `LEGAL_UPDATED` is still 1.3's
+date, `tests/policy-news.test.ts` fails until the two are equal. If 1.3
+and 1.4 reach members together, change nothing else there: while the two
+dates are the same it says 1.3's news, then 1.4's.
 
 ### Step 4 · Database changes from the sweep (only after you approve them)
 
