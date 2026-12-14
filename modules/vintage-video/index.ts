@@ -152,6 +152,15 @@ export interface VintageVideoModule {
   inspect?(uri: string): Promise<NativeVideoInfo>;
   /** A copy of the film on paper, with the label, sound kept. Optional: older builds lack it. */
   brand?(uri: string, options: BrandOptions): Promise<BakedVideo>;
+  /**
+   * Share your year: hands 1 to 10 JPEGs this app wrote to its caches
+   * folder to the phone's share sheet at once. Resolves once the sheet has
+   * gone, however it was closed, with whether something was chosen and
+   * done; rejects `E_SHARE_INPUT` for any file outside the caches folder,
+   * not a JPEG or not readable, and `E_SHARE_SHEET` with no screen to show
+   * it on. From 1.4; checked for all the same (src/utils/exportPost.ts).
+   */
+  shareFiles?(uris: string[]): Promise<{ completed: boolean }>;
   /** Optional: older builds send no events. */
   addListener?(eventName: "onBakeProgress", listener: (event: BakeProgressEvent) => void): { remove(): void };
 }

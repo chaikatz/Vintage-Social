@@ -759,6 +759,36 @@ describe("the native modules match their JS side", () => {
     }
   });
 
+  it("hands Share your year's pictures to the share sheet at once, from the caches folder only, and settles once the sheet has gone", () => {
+    const start = video.indexOf('AsyncFunction("shareFiles")');
+    expect(start).toBeGreaterThan(0);
+    const fn = video.slice(start, video.indexOf(".runOnQueue(.main)", start) + ".runOnQueue(.main)".length);
+    // UIKit's sheet, on the main thread, refusing the set before anything is shown.
+    expect(fn).toMatch(/AsyncFunction\("shareFiles"\) \{ \(uris: \[String\], promise: Promise\) in\s*guard let urls = SheetFiles\.urls\(from: uris\) else \{\s*promise\.reject\("E_SHARE_INPUT"/);
+    expect(fn).toContain("self.appContext?.utilities?.currentViewController()");
+    expect(fn.endsWith(".runOnQueue(.main)")).toBe(true);
+    const sheet = video.slice(video.indexOf("enum SheetFiles"), video.indexOf("private final class SheetOutcome"));
+    // One to ten, file URLs, inside the caches folder, JPEGs, readable.
+    expect(sheet).toContain("static let most = 10");
+    expect(sheet).toContain("guard !uris.isEmpty, uris.count <= most,");
+    expect(sheet).toContain("FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)");
+    expect(sheet).toContain('file.path.hasPrefix(root + "/")');
+    expect(sheet).toContain('kind == "jpg" || kind == "jpeg"');
+    expect(sheet).toContain("FileManager.default.isReadableFile(atPath: file.path)");
+    expect(sheet).toContain("url.isFileURL");
+    expect(sheet).toContain("UIActivityViewController(activityItems: urls, applicationActivities: nil)");
+    // Every way it closes resolves, once; an app cancelled while the sheet stays does not.
+    expect(sheet).toMatch(/if completed \|\| activity == nil \{\s*once\.finish\(completed && error == nil\)/);
+    expect(sheet).toContain("sheet.presentingViewController == nil || sheet.viewIfLoaded?.window == nil");
+    expect(video).toMatch(/private var done = false[\s\S]*?if done \{\s*return\s*\}\s*done = true\s*promise\.resolve\(\["completed": completed\]\)/);
+    // A popover on an iPad.
+    expect(sheet).toContain("popover.sourceView = presenter.view");
+    // Never the photo library, and nothing about the choice is passed on.
+    expect(video).not.toMatch(/PHPhotoLibrary|import Photos\b|UIImageWriteToSavedPhotosAlbum/);
+    expect(sheet).not.toMatch(/activity\?\.rawValue|sendEvent/);
+    expect(read("modules/vintage-video/index.ts")).toMatch(/shareFiles\?\(uris: string\[\]\): Promise<\{ completed: boolean \}>;/);
+  });
+
   it("makes the grain opaque before it is added", () => {
     expect(video).toContain('"inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0)');
     expect(video).toContain('"inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)');

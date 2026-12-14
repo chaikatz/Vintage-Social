@@ -192,6 +192,118 @@ public class VintageVideoModule: Module {
         Brander(uri: uri, options: options).run(promise: promise)
       }
     }
+
+    // Share your year: the pictures, all at once, to the phone's share
+    // sheet. UIKit's, so on the main thread.
+    AsyncFunction("shareFiles") { (uris: [String], promise: Promise) in
+      guard let urls = SheetFiles.urls(from: uris) else {
+        promise.reject("E_SHARE_INPUT", "The pictures to share could not be found")
+        return
+      }
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        promise.reject("E_SHARE_SHEET", "There is no screen to show the share sheet on")
+        return
+      }
+      SheetFiles.present(urls: urls, from: presenter, promise: promise)
+    }
+    .runOnQueue(.main)
+  }
+}
+
+// MARK: - Share your year's pictures
+
+/// Hands Share your year's pictures to the phone's share sheet in one go,
+/// as expo-sharing hands it one file: Save 7 Images, Messages, AirDrop,
+/// Instagram. Only files this app wrote to its own caches folder are taken,
+/// only JPEGs, 1 to 10 of them, each one there and readable; anything else
+/// refuses the whole set. The files are given as they are: they were drawn
+/// fresh on the phone, so they carry no place and no capture details.
+///
+/// Whatever the member does in the sheet, the promise resolves once, when
+/// the sheet has gone: with whether something was chosen and done. Which
+/// app or action was chosen is not passed on. Nothing here touches the
+/// photo library: a picture reaches Photos only when the member chooses
+/// Save in the sheet, and iOS asks first.
+enum SheetFiles {
+  static let most = 10
+
+  /// The set as file URLs inside the caches folder, or nil if any one is not.
+  static func urls(from uris: [String]) -> [URL]? {
+    guard !uris.isEmpty, uris.count <= most,
+      let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    else {
+      return nil
+    }
+    let root = caches.standardizedFileURL.resolvingSymlinksInPath().path
+    var out: [URL] = []
+    for uri in uris {
+      guard let url = URL(string: uri), url.isFileURL else {
+        return nil
+      }
+      let file = url.standardizedFileURL.resolvingSymlinksInPath()
+      let kind = file.pathExtension.lowercased()
+      guard file.path.hasPrefix(root + "/"), kind == "jpg" || kind == "jpeg",
+        FileManager.default.isReadableFile(atPath: file.path)
+      else {
+        return nil
+      }
+      out.append(file)
+    }
+    return out
+  }
+
+  static func present(urls: [URL], from presenter: UIViewController, promise: Promise) {
+    let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+    let once = SheetOutcome(promise: promise)
+    sheet.completionWithItemsHandler = { [weak sheet] activity, completed, _, error in
+      // Done, or closed with nothing chosen: the sheet is going.
+      if completed || activity == nil {
+        once.finish(completed && error == nil)
+        return
+      }
+      // An app chosen from the sheet and then cancelled in it. On some
+      // versions of iOS the sheet comes back, to be closed later (which
+      // calls here again, with no activity); on others it has gone. Look
+      // again once the app's own sheet is down, and finish only if the
+      // share sheet is gone too: the pictures are deleted when this
+      // resolves, and must not be while the sheet can still use them.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        guard let sheet = sheet else {
+          once.finish(false)
+          return
+        }
+        if sheet.presentingViewController == nil || sheet.viewIfLoaded?.window == nil {
+          once.finish(false)
+        }
+      }
+    }
+    // On an iPad the sheet is a popover, and needs somewhere to point.
+    if UIDevice.current.userInterfaceIdiom == .pad, let popover = sheet.popoverPresentationController {
+      let bounds = presenter.view.bounds
+      popover.sourceView = presenter.view
+      popover.sourceRect = CGRect(x: bounds.midX, y: bounds.maxY, width: 0, height: 0)
+      popover.permittedArrowDirections = []
+    }
+    presenter.present(sheet, animated: true)
+  }
+}
+
+/// Resolves a share sheet's promise exactly once, however many times the
+/// sheet reports.
+private final class SheetOutcome {
+  private let promise: Promise
+  private var done = false
+
+  init(promise: Promise) {
+    self.promise = promise
+  }
+
+  func finish(_ completed: Bool) {
+    if done {
+      return
+    }
+    done = true
+    promise.resolve(["completed": completed])
   }
 }
 
