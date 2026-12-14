@@ -33,7 +33,7 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
  * it, and run npm run build:legal, in one commit. PolicyNews keeps 1.3's
  * own date for 1.3's news (src/components/PolicyNews.tsx).
  */
-export const LEGAL_UPDATED = "December 21, 2026";
+export const LEGAL_UPDATED = "December 15, 2026";
 
 /**
  * The house rules, in order: shown at the door (src/components/gate/HouseRules.tsx),
