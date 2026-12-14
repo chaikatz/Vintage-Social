@@ -7,6 +7,7 @@ import { Asset } from "expo-asset";
 import { TAGLINE, EXPORT_ICON, exportPalette } from "@/components/ExportCard";
 import { dateStampText } from "@/utils/time";
 import { exportLabelText, exportLayout, printRatio, type ExportFormat, type ExportPaper } from "@/utils/exportLayout";
+import { waitForSheet } from "@/utils/shareSheet";
 import type { BrandOptions, VintageVideoModule } from "../../modules/vintage-video";
 import type { PostWithAuthor } from "@/types/db";
 
@@ -113,12 +114,19 @@ async function iconFile(): Promise<string> {
   }
 }
 
-/** Hand a file to the phone's share sheet. Resolves when the sheet closes. */
+/**
+ * Hand a file to the phone's share sheet. Resolves when the sheet closes, or
+ * once it has had time to cover the screen, whichever is first: choosing an
+ * app and backing out of it never settles expo-sharing 14's promise
+ * (src/utils/shareSheet.ts), and the screen's Share button waits on this.
+ */
 export async function shareFile(uri: string, kind: "image" | "video"): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing is not available on this device");
-  await Sharing.shareAsync(uri, {
-    mimeType: kind === "video" ? "video/mp4" : "image/jpeg",
-    UTI: kind === "video" ? "public.mpeg-4" : "public.jpeg",
-    dialogTitle: "Share from VINTAGE",
-  });
+  await waitForSheet(
+    Sharing.shareAsync(uri, {
+      mimeType: kind === "video" ? "video/mp4" : "image/jpeg",
+      UTI: kind === "video" ? "public.mpeg-4" : "public.jpeg",
+      dialogTitle: "Share from VINTAGE",
+    }),
+  );
 }

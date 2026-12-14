@@ -70,6 +70,10 @@ export default function Export() {
   // Checked and set in the tap itself. The button only went quiet once a
   // stage was on it, after the story's link had been made: a second tap
   // before then opened a second share sheet and made a second capture.
+  // Let go in `finally`, once shareFile ends: when the sheet closes or, at
+  // the latest, once the sheet is up (src/utils/shareSheet.ts). Waiting on
+  // expo-sharing alone, an app chosen and backed out of left the button
+  // taking no taps until the screen was closed.
   const sharing = useRef(false);
 
   const postQ = useQuery({
