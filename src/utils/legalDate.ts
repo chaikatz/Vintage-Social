@@ -66,9 +66,10 @@ export function policyNewsDue({
  * What the card says to a member let in at `approvedAt`: the news of each
  * publication that is due to them and not seen on this phone, oldest
  * first, as one text. A phone that goes from one release straight past
- * the next (1.1 to 1.3) never showed the skipped one's card, and the
- * Privacy Policy promises to say so in the app when it changes in a way
- * that matters, so that news is said too, before this one's.
+ * the next never showed the skipped one's card, and the Privacy Policy
+ * promises to say so in the app when it changes in a way that matters, so
+ * that news is said too, before this one's. (1.3 has one publication: 1.2
+ * is not released on its own, so 1.3's news says 1.2's itself.)
  */
 export function policyNewsText(
   approvedAt: string | null | undefined,

@@ -1972,14 +1972,14 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     Give 50 more: its Activity says "The admins have given you 50 more
     invitations." Then delete the throwaway accounts (as in step 20).
 44. An account let in before the Privacy Policy's date finds the
-    PRIVACY POLICY card on Home again, "What is new.", now about circles,
-    a new member's first week, invitations for one person, notices of new
+    PRIVACY POLICY card on Home again, "What is new.". 1.2 is not
+    released on its own, so it starts with 1.2's news, "VINTAGE now
+    notes the date you open the app", then 1.3's: circles, a new
+    member's first week, invitations for one person, notices of new
     photographs once an hour, the record of an account the admins
-    delete, the email that resets a password, and the house rules. On a
-    phone that never showed 1.2's card (from build 64 straight to 1.3),
-    an account let in before December 14, 2026 reads 1.2's news first,
-    "VINTAGE now notes the date you open the app", then 1.3's. Read it
-    opens the policy.
+    delete, the email that resets a password, and the house rules. An
+    account let in after December 14, 2026 (1.2's old date) and before
+    the policy's date reads all of it too. Read it opens the policy.
 45. A forgotten password (after step 4's "Release 1.3" item 2). Sign
     out, then Sign in → "Forgot your password?" (under Password) → "A
     new password": your own address → Send the link: "If an account uses

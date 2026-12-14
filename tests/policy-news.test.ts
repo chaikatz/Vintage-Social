@@ -69,28 +69,45 @@ function code(file: string): string {
 describe("the card", () => {
   const card = code("src/components/PolicyNews.tsx");
 
-  it("says what is new in 1.3, in these words: circles, a new member's first week, one-person invitations, hourly notices, deletions, the reset email and the house rules", () => {
+  it("says what is new in 1.3, in these words: 1.2's news, then circles, a new member's first week, one-person invitations, hourly notices, deletions, the reset email and the house rules", () => {
     expect(card).toContain('eyebrow="PRIVACY POLICY"');
     expect(card).toContain('title="What is new."');
     expect(card).toContain(
-      'const NEWS =\n  "Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
+      'const NEWS =\n  "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";',
     );
     expect(card).toContain("body={body}");
     expect(card).not.toMatch(/!["'`]|Darkroom/);
   });
 
-  it("keeps 1.2's news, in its words, for a phone that never showed 1.2's card", () => {
-    expect(card).toContain('updated: "December 14, 2026",');
-    expect(card).toContain(
-      'body: "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. And On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library.",',
-    );
-    expect(card).toMatch(
-      /const body = policyNewsText\(approvedAt, \[\s*\{ \.\.\.EARLIER, seen: earlierSeenHere\(\) \},\s*\{ updated: LEGAL_UPDATED, seen: seenHere\(\), body: NEWS \},\s*\]\);/,
-    );
-    expect(card).toMatch(/readDiskCache\(FILE, KEY, seenDates\)\?\.\[EARLIER\.updated\] === true/);
-    // Put away, the card is put away for both publications.
-    expect(card).toMatch(/\[EARLIER\.updated\]: true, \[LEGAL_UPDATED\]: true/);
+  it("says 1.2's news under 1.3's date, since 1.2 is not released on its own", () => {
+    // One publication, LEGAL_UPDATED's: no card of its own for 1.2's date.
+    expect(card).not.toContain("December 14, 2026");
+    expect(card).not.toMatch(/EARLIER|earlierSeen/);
+    expect(card).toMatch(/const body = policyNewsText\(approvedAt, \[\{ updated: LEGAL_UPDATED, seen: seenHere\(\), body: NEWS \}\]\);/);
+    // Put away, the card is put away for LEGAL_UPDATED.
+    expect(card).toMatch(/\.\.\.\(readDiskCache\(FILE, KEY, seenDates\) \?\? \{\}\), \[LEGAL_UPDATED\]: true \}\);/);
     expect(code("app/(tabs)/index.tsx")).toContain("<PolicyNews approvedAt={profile?.approved_at} />");
+  });
+
+  it("is due, 1.2's news and all, to a member let in after 1.2's date and before 1.3's", () => {
+    const published = legalDate(LEGAL_UPDATED)!.getTime();
+    // The day before LEGAL_UPDATED: on or after December 14, 2026, 1.2's date, which
+    // was the last day such a member would have been told 1.2's news.
+    const dayBefore = published - 24 * 60 * 60 * 1000;
+    expect(dayBefore).toBeGreaterThanOrEqual(Date.UTC(2026, 11, 14));
+    expect(policyNewsDue({ approvedAt: new Date(dayBefore).toISOString(), seen: false, updated: LEGAL_UPDATED })).toBe(true);
+    expect(
+      policyNewsText(new Date(dayBefore).toISOString(), [{ updated: LEGAL_UPDATED, seen: false, body: "1.2's news. 1.3's news." }]),
+    ).toBe("1.2's news. 1.3's news.");
+    // Let in on LEGAL_UPDATED or after, they agreed to it as it is.
+    expect(policyNewsDue({ approvedAt: new Date(published).toISOString(), seen: false, updated: LEGAL_UPDATED })).toBe(false);
+  });
+
+  it("says no more than the policy does of the opening days, removed photographs and On this day", () => {
+    expect(PRIVACY_POLICY).toContain("the first time each day that you open VINTAGE, we note the date against your account, and nothing else: not the time,");
+    expect(PRIVACY_POLICY).toContain("Admins see only those totals, never who opened the app on which days");
+    expect(PRIVACY_POLICY).toContain("It is kept for 90 days as the record of the removal, or longer when the law requires us to keep it, and then deleted, even if its member deletes their account.");
+    expect(PRIVACY_POLICY).toContain("if you turn on “On this day from this iPhone” in Settings and allow notifications, VINTAGE looks in your photo library on this iPhone");
   });
 
   it("says no more than the policy does of circles, the first week, invitations, notices, deletions and the reset email", () => {
@@ -119,6 +136,7 @@ describe("the card", () => {
   });
 });
 
+// The helper, for a publication a phone skipped. 1.3's card skips none: it says 1.2's news itself.
 describe("what the card says, when a phone skipped a publication", () => {
   const earlier = "December 14, 2026";
   const now = "December 21, 2026";
