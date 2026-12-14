@@ -8,7 +8,9 @@ import { code, root } from "./helpers/screenSource";
  * screen): both profiles cut the film from the rows their grid and Eras
  * already read, and only from a member's own photographs; a locked page
  * shows none; nothing in Movie reads the server, keeps anything, shares
- * or sounds; every movement is on the native driver and minds Reduce
+ * or sounds (from 1.4, Year in Film's last card hands out one action the
+ * own profile gives it, Share your year, with its words, and Movie itself
+ * still shares nothing); every movement is on the native driver and minds Reduce
  * Motion; a film is silent and cannot hold the film up; the scene draws
  * the sizes the app already asks for; and the player and Year in Film are
  * labelled for VoiceOver. The reel's own logic is in movie-reel.test.ts,
@@ -51,7 +53,10 @@ describe("Movie on your own profile", () => {
       /view === "movie" && eraRead === "failed" \? \(\s*<PhotoGrid\s+posts=\{\[\]\}\s+onOpenPost=\{openPost\}\s+header=\{header\}\s+empty=\{\s*<LoadFailed\s+what="your movie"/,
     );
     expect(own).toMatch(/visible=\{playing != null && view === "movie" && reel\.items\.length > 0\}/);
-    expect(own).toMatch(/<YearInFilm data=\{year\} visible=\{yearOpen && year != null\} onClose=\{\(\) => setYearOpen\(false\)\} \/>/);
+    // From 1.4 the own profile hands Year in Film one action, Share your year, and opens it once the cards have gone.
+    expect(own).toMatch(
+      /<YearInFilm\s+data=\{year\}\s+visible=\{yearOpen && year != null\}\s+onClose=\{\(\) => setYearOpen\(false\)\}\s+(?:\/\/[^\n]*\s+)?action=\{year != null && canShareYear\(\) \? \{ \.\.\.YEAR_SHARE_ACTION, onPress: openYearShare \} : undefined\}\s+onDismiss=\{goShareYear\}\s+\/>/,
+    );
   });
 });
 
@@ -298,7 +303,8 @@ describe("the tap zones", () => {
     expect(year).toMatch(/bounces=\{false\}/);
     // Everything on the card but the words lets a touch through to the zones; the words take a tap by its side.
     expect(year).toMatch(/<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\} pointerEvents="box-none">/);
-    expect(year).toMatch(/<View style=\{\[styles\.sheet, \{ marginBottom: insets\.bottom \+ spacing\.xxl \}\]\} pointerEvents="box-none">/);
+    // The last card's sheet gives up room at its foot for the action under it, when it has one (1.4).
+    expect(year).toMatch(/<View style=\{\[styles\.sheet, \{ marginBottom: insets\.bottom \+ spacing\.xxl \+ \(acting \? ACTION_ROOM : 0\) \}\]\} pointerEvents="box-none">/);
     expect(year).toMatch(/style=\{styles\.picture\}[\s\S]{0,200}pointerEvents="none"/);
     expect(year).toMatch(/const tapWords = \(e: GestureResponderEvent\) => \(e\.nativeEvent\.pageX < width \/ 2 \? back\(\) : next\(\)\);/);
     expect(year).toMatch(/<ScrollView[\s\S]*?<Pressable onPress=\{tapWords\} accessible=\{false\} focusable=\{false\}[\s\S]*?<\/Pressable>\s*<\/ScrollView>/);

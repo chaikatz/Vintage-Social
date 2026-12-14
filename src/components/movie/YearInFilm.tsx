@@ -11,6 +11,19 @@ import type { PostRow } from "@/types/db";
 
 /** Below this much room, the card keeps its words and leaves the picture out. */
 const PICTURE_MIN = 96;
+/** What the last card's sheet gives up at its foot for the action under it: the button and a gap. */
+const ACTION_ROOM = 64;
+
+/**
+ * One thing to do from the last card, handed in by the profile (the owner's
+ * own, on an iPhone, while there is a year): its words come with it, so
+ * Year in Film itself still sends nothing anywhere.
+ */
+export interface YearAction {
+  label: string;
+  hint: string;
+  onPress: () => void;
+}
 /** The picture's mount: paper this wide round it, and a hairline. */
 const MOUNT = 10;
 
@@ -30,8 +43,27 @@ const MOUNT = 10;
  * the side it lands on, and a tap anywhere else falls through to the
  * zones. While the words are scrolled down, a swipe down scrolls them
  * back before it closes.
+ *
+ * The last card may carry one action under its sheet, in the chrome's
+ * foreground, clear of the tap zones and reachable by VoiceOver: the
+ * profile's, with its own words (YearAction). The Modal stays mounted
+ * while closed, so `onDismiss` says when its fade has finished and the
+ * next screen can open.
  */
-export function YearInFilm({ data, visible, onClose }: { data: YearData<PostRow> | null; visible: boolean; onClose: () => void }) {
+export function YearInFilm({
+  data,
+  visible,
+  onClose,
+  action,
+  onDismiss,
+}: {
+  data: YearData<PostRow> | null;
+  visible: boolean;
+  onClose: () => void;
+  action?: YearAction;
+  /** The cards have gone from the screen, fade and all (iOS). */
+  onDismiss?: () => void;
+}) {
   const open = visible && data != null && data.cards.length > 0;
   // Gone from under it (the season ended, the photographs changed): the profile is told, so it does not open again by itself.
   const was = useRef(false);
@@ -39,15 +71,14 @@ export function YearInFilm({ data, visible, onClose }: { data: YearData<PostRow>
     if (was.current && !open) onClose();
     was.current = open;
   }, [open, onClose]);
-  if (!open) return null;
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <Cards data={data} onClose={onClose} />
+    <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose} onDismiss={onDismiss}>
+      {data && data.cards.length > 0 ? <Cards data={data} onClose={onClose} action={action} /> : null}
     </Modal>
   );
 }
 
-function Cards({ data, onClose }: { data: YearData<PostRow>; onClose: () => void }) {
+function Cards({ data, onClose, action }: { data: YearData<PostRow>; onClose: () => void; action?: YearAction }) {
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const { width } = useWindowDimensions();
@@ -65,6 +96,8 @@ function Cards({ data, onClose }: { data: YearData<PostRow>; onClose: () => void
   const next = () => (last ? onClose() : setAt(i + 1));
   const back = () => setAt(Math.max(0, i - 1));
   const bars = { count: data.cards.length, fills: data.cards.map((_, j) => (j <= i ? 1 : 0)), current: null };
+  // The action, on the last card only, under the sheet, which gives up that much room at its foot.
+  const acting = last && action != null;
   // A tap on the words: on or back by the half of the screen it lands in, as the zones under them split it.
   const tapWords = (e: GestureResponderEvent) => (e.nativeEvent.pageX < width / 2 ? back() : next());
 
@@ -89,9 +122,27 @@ function Cards({ data, onClose }: { data: YearData<PostRow>; onClose: () => void
           onDecrement: back,
         }}
         keys={{ next, back }}
+        foreground={
+          acting ? (
+            <View style={[styles.actionRow, { bottom: insets.bottom + spacing.md }]} pointerEvents="box-none">
+              <Pressable
+                onPress={action.onPress}
+                hitSlop={6}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                accessibilityHint={action.hint}
+              >
+                <Text style={styles.actionText} maxFontSizeMultiplier={1.5} numberOfLines={1}>
+                  {action.label}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null
+        }
       >
         <FadeIn key={i} ms={still ? 300 : 600}>
-          <View style={[styles.sheet, { marginBottom: insets.bottom + spacing.xxl }]} pointerEvents="box-none">
+          <View style={[styles.sheet, { marginBottom: insets.bottom + spacing.xxl + (acting ? ACTION_ROOM : 0) }]} pointerEvents="box-none">
             <ScrollView
               style={styles.words}
               contentContainerStyle={styles.wordsInner}
@@ -222,6 +273,25 @@ const styles = StyleSheet.create({
   left: { flexShrink: 1, fontFamily: type.serif, fontSize: 17, lineHeight: 22, color: colors.ink },
   right: { fontFamily: type.mono, fontSize: 12, lineHeight: 17, color: colors.inkSoft },
   picture: { flex: 1, flexShrink: 1, minHeight: 0, marginTop: spacing.lg },
+  actionRow: { position: "absolute", left: 22, right: 22, alignItems: "center" },
+  action: {
+    minHeight: 44,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.onCamera,
+    borderRadius: radii.sm,
+  },
+  actionPressed: { opacity: 0.6 },
+  actionText: {
+    fontFamily: type.mono,
+    fontSize: 12,
+    letterSpacing: 2.4,
+    textTransform: "uppercase",
+    color: colors.onCamera,
+  },
   mount: {
     flex: 1,
     padding: MOUNT,
