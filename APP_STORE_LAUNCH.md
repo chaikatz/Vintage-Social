@@ -1805,7 +1805,7 @@ provider changes nothing on it).
 > at most once an hour. On this day can remind you of photographs on
 > this iPhone, if you turn it on. Only the member who posted a
 > photograph can share it outside VINTAGE. VINTAGE is for people 18 and
-> over, and joining asks you to confirm it.
+> over; joining asks you to tick “I am 18 or over”.
 
 It covers 1.2 as well, since 1.2 is not released on its own.
 

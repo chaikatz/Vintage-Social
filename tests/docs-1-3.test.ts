@@ -365,13 +365,17 @@ describe("the store text for 1.3.0", () => {
       "Sign in now has Forgot your password?, which emails a link to choose a new one.",
       "Notices of new photographs come at most once an hour.",
       "Only the member who posted a photograph can share it outside VINTAGE.",
-      "VINTAGE is for people 18 and over, and joining asks you to confirm it.",
+      "VINTAGE is for people 18 and over; joining asks you to tick “I am 18 or over”.",
       "It covers 1.2 as well, since 1.2 is not released on its own.",
     ]) {
       expect(whatsNew, words).toContain(words);
     }
     // 1.1 had no Forgot your password?, so it does not "now" send anything.
     expect(whatsNew).not.toContain("Forgot your password? now sends");
+    // The box is a self-declaration that checks nothing (age assurance is No): never "confirm", as build 64's notes once said.
+    expect(whatsNew).not.toContain("joining asks you to confirm it");
+    expect(whatsNew).not.toMatch(/confirm/i);
+    expect(flat(guide())).toContain("both ways in have an “I am 18 or over” box, a self-declaration that checks nothing.");
     expect(whatsNew).not.toContain("!");
     expect(whatsNew.length).toBeLessThan(4000);
     expect(code("app/(gate)/sign-in.tsx")).toContain("Forgot your password?");
