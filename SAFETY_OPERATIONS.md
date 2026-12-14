@@ -25,7 +25,7 @@ How to read it:
 - An admin is on duty every day, with a backup who acts when the person
   on duty cannot within the day. Their names and phone numbers are kept
   in the duty roster, outside this repository.
-- OWNER: where the duty roster, with names and phone numbers, is kept (never in this repository)
+- OWNER: the duty roster, with names and phone numbers, is kept in the founder's password manager, never in this repository.
 - At least one admin's iPhone has VINTAGE's notifications on at all
   times: "A report is waiting." is how a request arrives. Check it once a
   week (iPhone Settings → Notifications → Vintage → Allow Notifications),
@@ -245,9 +245,10 @@ for one year (18 U.S.C. §2258A). **Confirm with counsel.**
 - Suspend the account (Profile → shield → Members → Suspend). Never tell
   the member why, or that a report was made. **Confirm with counsel.**
 - If anyone is in immediate danger, call the police first.
-- OWNER: ESP registration status and account
-- OWNER: contacts (counsel, and NCMEC's team for electronic service
-  providers)
+- OWNER: pending — registration this week (ESP registration status and
+  account)
+- OWNER: pending — registration this week (contacts: counsel, and
+  NCMEC's team for electronic service providers)
 
 ## 4. Copyright (DMCA)
 
@@ -262,7 +263,8 @@ has, and carries out, a policy of ending the accounts of repeat infringers
 - Register one in the Copyright Office's online directory of designated
   agents. It costs a fee, and the registration lapses unless it is
   renewed every 3 years. **Confirm with counsel.**
-- OWNER: agent name, address, phone, email, registration date
+- OWNER: pending — registration this week (agent name, address, phone,
+  email, registration date)
 - Publish them on the support page: in `scripts/build-legal.mjs`, replace
   the HTML comment that starts `<!-- OWNER: designated agent` with a
   paragraph that starts `<p>Designated agent: ` and gives the agent's
@@ -323,7 +325,7 @@ address and phone; and their consent to the jurisdiction of a federal court
 
 **Repeat infringers.**
 
-- OWNER: the number of valid notices that ends a membership
+- OWNER: 3 valid notices end a membership.
 - Count valid notices per member in the records below. At that number,
   suspend the account (Profile → shield → Members → Suspend), tell the
   member by email, and, if the owner decides, delete it from Admin →
@@ -335,7 +337,8 @@ it arrived, what was removed and when, what was sent to whom and when, and
 when anything was restored; and each CyberTipline report number, with the
 account's details section 3 saves.
 
-- OWNER: where the records are kept (never in this repository)
+- OWNER: the records are kept in the founder's password manager, never in
+  this repository.
 - The Privacy Policy promises that a removal request is deleted a year
   after it is received (the database does this for its own copy), so keep
   your copies, the mailbox's included, no longer than that. Report
@@ -435,7 +438,8 @@ account's details section 3 saves.
   a photograph live again whose `unhold` did not finish (section 4). If
   it stays above 0 after the next day's release, the release is failing:
   the `push` function's logs say why.
-- OWNER: who checks the preserved held files and the daily release each month, and on which day
+- OWNER: the founder checks the preserved held files and the daily
+  release on the 1st of each month.
 
 ## 6. Misuse of the form
 
