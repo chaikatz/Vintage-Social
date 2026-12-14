@@ -26,7 +26,7 @@ export const LEGAL_TITLES: Record<LegalDoc, string> = {
  * npm run build:legal, in one commit. Keep the form "Month D, YYYY": the
  * Privacy Policy card for existing members reads it (src/utils/legalDate.ts).
  */
-export const LEGAL_UPDATED = "December 21, 2026";
+export const LEGAL_UPDATED = "December 15, 2026";
 
 /**
  * The house rules, in order: shown at the door (src/components/gate/HouseRules.tsx),

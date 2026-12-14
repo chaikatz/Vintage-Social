@@ -750,7 +750,7 @@ before 0044, and never earlier. Never deploy from `claude/release-1.2`.
 
 Then open, in Safari:
 
-- `https://vintagesocial.app/privacy` → "Last updated December 21, 2026"
+- `https://vintagesocial.app/privacy` → "Last updated December 15, 2026"
   (the 1.2 and 1.3 lines below go live together, in the one deploy), it
   names "Delete my account" for an application that is waiting, and
   (from the 1.2 text) it has "Opening the app." and a section "If you
@@ -2000,7 +2000,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 1. Delete the app, install from TestFlight, open. The landing page shows
    the V and three ways in, and Privacy · Terms at the foot. No flash of
    the wrong colour, in Light and in Dark.
-2. Privacy, then Terms: both open, dated December 21, 2026, and come back.
+2. Privacy, then Terms: both open, dated December 15, 2026, and come back.
 
 **Joining**
 3. Apply for membership with a throwaway email (from 1.2, tick "I am 18
