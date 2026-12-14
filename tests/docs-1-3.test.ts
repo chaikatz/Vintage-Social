@@ -271,6 +271,30 @@ describe("the review notes for 1.3", () => {
   });
 });
 
+describe("the store text for 1.3.0", () => {
+  it("has What's New, true of 1.3 as built, and the description and screenshot 8 to replace", () => {
+    const whatsNew = flat(between(guide(), "**What's New in 1.3.0 (paste):**", "**Description:**"));
+    for (const words of [
+      "Invitations are now for one person each: make one for someone you know and send it to them; one nobody uses lapses after 30 days.",
+      "Sign in now has Forgot your password?, which emails a link to choose a new one.",
+      "Notices of new photographs come at most once an hour.",
+      "Only the member who posted a photograph can share it outside VINTAGE.",
+      "VINTAGE is for people 18 and over, and joining asks you to confirm it.",
+      "It covers 1.2 as well, since 1.2 is not released on its own.",
+    ]) {
+      expect(whatsNew, words).toContain(words);
+    }
+    // 1.1 had no Forgot your password?, so it does not "now" send anything.
+    expect(whatsNew).not.toContain("Forgot your password? now sends");
+    expect(whatsNew).not.toContain("!");
+    expect(whatsNew.length).toBeLessThan(4000);
+    expect(code("app/(gate)/sign-in.tsx")).toContain("Forgot your password?");
+    expect(code("app/invites.tsx")).toContain("One nobody uses lapses after 30 days.");
+    expect(flat(between(guide(), "**Description:**", "**Keywords"))).toContain("for 1.3.0, paste this one");
+    expect(flat(between(guide(), "## 5. Screenshots", "## 6."))).toContain("For 1.3, retake 8 on the 1.3 TestFlight build and replace the old one");
+  });
+});
+
 describe("the README, INVITES and SAFETY_OPERATIONS for 1.3", () => {
   it("README says the house rules, the setting behind founding, the door's words and Launch", () => {
     const readme = flat(read("README.md"));

@@ -1533,7 +1533,23 @@ provider changes nothing on it).
 
 **Promotional text (optional):** `Membership by invitation.`
 
-**Description:**
+**What's New in 1.3.0 (paste):**
+
+> Invitations are now for one person each: make one for someone you
+> know and send it to them; one nobody uses lapses after 30 days.
+> Invitation links open VINTAGE, and Paste fills in one you copied. Sign
+> in now has Forgot your password?, which emails a link to choose a new
+> one. The house rules are in Settings. Notices of new photographs come
+> at most once an hour. On this day can remind you of photographs on
+> this iPhone, if you turn it on. Only the member who posted a
+> photograph can share it outside VINTAGE. VINTAGE is for people 18 and
+> over, and joining asks you to confirm it.
+
+It covers 1.2 as well, since 1.2 is not released on its own.
+
+**Description:** for 1.3.0, paste this one: its next-to-last
+paragraph says invitations are "one person each", which build 64's
+description did not.
 
 > VINTAGE is a private photo club. Membership is by invitation, or by an
 > application read by a person.
@@ -1694,7 +1710,9 @@ short headline above each, nothing else drawn on them.
 | 7 | Share outside → the print, in Dark (black) | `Share a print.` |
 | 8 | Invitations: the card and Send an invitation (no number is shown, from 1.3) | `Membership by invitation.` |
 
-If you want six, drop 6 and 8.
+If you want six, drop 6 and 8. For 1.3, retake 8 on the 1.3 TestFlight
+build and replace the old one: build 64's Invitations shows how many
+are left, and 1.3's shows no number.
 
 ---
 
