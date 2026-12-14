@@ -160,6 +160,23 @@ describe("the launch guide for 1.4", () => {
   });
 });
 
+describe("the safety doc for 1.4", () => {
+  const copies = flat(between(read("SAFETY_OPERATIONS.md"), "**Copies outside VINTAGE.**", "**Suspect requests.**"));
+
+  it("says VINTAGE keeps no copy of what was sent, but a Share outside link is VINTAGE's own page, gone with the photograph", () => {
+    expect(copies).toContain("VINTAGE keeps no copy of a print or picture that was sent");
+    expect(copies).toContain("A Share outside link is different: its page (`https://vintagesocial.app/s/…`) is VINTAGE's own");
+    expect(copies).toContain("Share your year makes no link.");
+    expect(copies).toContain("That also takes down every Share outside link page for them, at once");
+    expect(copies).toContain("the service's own reporting can take it down there");
+    // The page's own words for a removed photograph.
+    expect(copies).toContain('"This photograph is no longer shared."');
+    expect(read("src/share/publicPage.ts")).toContain("This photograph is no longer shared.");
+    // Never that VINTAGE keeps nothing of a share: the policy says it notes them, and keeps the links.
+    expect(copies).not.toMatch(/nothing of either is kept/);
+  });
+});
+
 describe("app.json", () => {
   it("is still 1.3.0: the 1.4 bump happens at release", () => {
     expect(JSON.parse(read("app.json")).expo.version).toBe("1.3.0");

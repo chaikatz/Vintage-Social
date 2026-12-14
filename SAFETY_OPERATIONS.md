@@ -127,14 +127,24 @@ done by eye.
 
 **Copies outside VINTAGE.** A member can send their own photographs out
 of VINTAGE as prints (Share outside, from 1.2) and, from 1.4, their year
-as a few pictures of them (Share your year); nothing of either is kept
-by VINTAGE, and a copy sent is on the other service, not here. When a
-request is about such a print or picture found outside VINTAGE (on
-Instagram, in a message, on a website), remove the photographs it shows
-in VINTAGE as above, and tell the person who asked that the copy they
-saw is on that other service, which VINTAGE cannot reach, and that its
-own reporting can take it down there. The same goes for a copyright
-notice about such a copy (section 4).
+as a few pictures of them (Share your year). VINTAGE keeps no copy of a
+print or picture that was sent: that copy is on the service it was sent
+to. A Share outside link is different: its page
+(`https://vintagesocial.app/s/…`) is VINTAGE's own, and it stops showing
+the photograph once the photograph is removed (or its member turns the
+link off). Share your year makes no link. When a request is about such
+a print, picture or link:
+
+- Remove the photographs it shows in VINTAGE as above. That also takes
+  down every Share outside link page for them, at once: open the link to
+  check that it reads "This photograph is no longer shared."
+- For a copy on Instagram, in a message or on another website, including
+  the preview another service already made of a link, tell the person
+  who asked that the copy they saw is on that other service, which
+  VINTAGE cannot reach, and that the service's own reporting can take it
+  down there.
+
+The same goes for a copyright notice about such a copy (section 4).
 
 **Suspect requests.** A card that says "possibly automated" (the form's
 hidden field was filled in) was filed without a push. Read it before
