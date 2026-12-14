@@ -69,10 +69,10 @@ describe("the launch guide for 1.4", () => {
   const guide = read("APP_STORE_LAUNCH.md");
   const phone = flat(between(guide, "**Release 1.4 (1.4 only)**", "\n---\n"));
 
-  it("checks Movie on the phone, 46 to 56, in the app's words", () => {
+  it("checks Movie on the phone, 46 to 56, and Share your year, 57 to 63, in the app's words", () => {
     expect(phone).toMatch(/^\*\*Release 1\.4 \(1\.4 only\)\*\* 46\. /);
-    for (let n = 46; n <= 56; n++) expect(phone, String(n)).toContain(` ${n}. `);
-    expect(phone).not.toContain(" 57. ");
+    for (let n = 46; n <= 63; n++) expect(phone, String(n)).toContain(` ${n}. `);
+    expect(phone).not.toContain(" 64. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
       '"A life in photographs"',
@@ -113,12 +113,48 @@ describe("the launch guide for 1.4", () => {
   it("says the App Privacy label does not change for 1.4", () => {
     const label = flat(between(guide, "## 3. App Privacy label", "## 4."));
     expect(label).toContain("Release 1.3 changes nothing on this label.");
-    expect(label).toContain("Release 1.4 changes nothing on this label either: Movie and Year in Film are worked out on the phone from the photographs and eras already read, and keep nothing.");
+    expect(label).toContain(
+      "Release 1.4 changes nothing on this label either: Movie and Year in Film are worked out on the phone from the photographs and eras already read, and keep nothing. Sharing your year makes the pictures on the phone for the share sheet and notes nothing.",
+    );
   });
 
-  it("claims no phone test of Movie", () => {
+  it("claims no phone test of Movie or of Share your year", () => {
     expect(guide).not.toMatch(/Movie[^.\n]*(tested|checked) on (an|a physical|the) iPhone/i);
     expect(read("README.md")).not.toMatch(/Movie[^.\n]*(tested|checked) on (an|a physical|the) iPhone/i);
+    for (const doc of [guide, read("README.md")]) {
+      expect(doc).not.toMatch(/(Share your year|shareFiles|year's pictures)[^.\n]*(tested|checked|confirmed) on (an|a physical|the) (iPhone|phone)/i);
+    }
+  });
+
+  it("checks Share your year on the phone where only a phone can say: the size, the sheet, Instagram, VoiceOver, the time", () => {
+    for (const words of [
+      'a bordered "SHARE YOUR YEAR"',
+      "With Places off, no place on any picture or print label",
+      "Save 7 Images: iOS asks once to add to Photos",
+      "each 1080 × 1920 (Info), with no place in their details. Do it on a 3× and a 2× phone.",
+      "write down what Instagram offers each time (Story, Feed, or only the first picture); the line under the buttons is settled from it.",
+      "Cancel inside Instagram: you come back, and Share works again at once.",
+      '"Share your year, button"',
+      "Time Share all for the most pictures your year makes",
+    ]) {
+      expect(phone, words).toContain(words);
+    }
+  });
+
+  it("drafts 1.4's What's New, in the owner's words and none of the words 1.4 never uses", () => {
+    const news = flat(between(guide, "**What's New in 1.4.0 (draft, for 1.4's submission):**", "\nNever in 1.4's words"));
+    expect(news).toContain(
+      "Movie: your photographs as a film, chapter by chapter. In December and January, Year in Film: a few cards about your year, which you can share outside VINTAGE as pictures of your own photographs, each as a print. Places stay off unless you add them.",
+    );
+    expect(news).not.toMatch(/Wrapped|by invitation only|exclusive|!/i);
+  });
+
+  it("says LEGAL_UPDATED is 1.3's date standing in for 1.4's, and what to do on the day", () => {
+    const legal = flat(between(guide, "**Release 1.4: the text for Share your year.**", "\n### Step 4"));
+    expect(legal).toContain("`LEGAL_UPDATED` still holds 1.3's date, December 21, 2026, as a placeholder.");
+    expect(legal).toContain("set `LEGAL_UPDATED` to the day 1.4's text goes live, change the two dates this file holds to it");
+    expect(legal).toContain("run `npm run build:legal`");
+    expect(read("src/legal/documents.ts")).toMatch(/RELEASE 1\.4: still 1\.3's date, standing in for 1\.4's\./);
   });
 });
 

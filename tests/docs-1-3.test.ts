@@ -256,12 +256,15 @@ describe("the launch guide for 1.3", () => {
 describe("the review notes for 1.3", () => {
   it("say the review account has photographs of its own, and fit, with their length stated", () => {
     const notes = reviewNotes();
+    // From 1.4, Movie too (tests/docs-1-4.test.ts has the rest of 1.4's words).
     expect(flat(notes)).toContain(
-      "Profile shows your photographs by date, as a Timeline, as Eras, on a Map and by Places; the review account has three of its own, from Wikimedia Commons too.",
+      "Profile shows your photographs by date, as a Timeline, as Eras, on a Map, by Places and as a Movie; the review account has three of its own, from Wikimedia Commons too.",
     );
     expect(notes.length).toBeLessThanOrEqual(3999);
     const preface = flat(between(guide(), "**App Review notes (paste):**", "\n> "));
-    expect(preface).toContain("The text below is the one for 1.3");
+    // From 1.4 the text is 1.4's; 1.3's is kept where the preface says.
+    expect(preface).toContain("The text below is the one for 1.4");
+    expect(preface).toContain("the 1.3 text, 3,988 characters, is release 1.3's at `09ee041`");
     expect(preface).toContain("the review account has three of its own once `19_reviewer_posts.sql` has run");
     expect(preface).not.toContain("starts with none of its own");
     const stated = preface.match(/it is ([\d,]+) characters with REVIEW-CODE as written, so it fits with a code of up to (\d+) characters/);

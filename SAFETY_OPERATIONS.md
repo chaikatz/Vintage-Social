@@ -125,6 +125,17 @@ share link it gives, and remove each identical copy the same way (the card
 counts "Removed: n"). 1.2 has no automatic matching of copies, so this is
 done by eye.
 
+**Copies outside VINTAGE.** A member can send their own photographs out
+of VINTAGE as prints (Share outside, from 1.2) and, from 1.4, their year
+as a few pictures of them (Share your year); nothing of either is kept
+by VINTAGE, and a copy sent is on the other service, not here. When a
+request is about such a print or picture found outside VINTAGE (on
+Instagram, in a message, on a website), remove the photographs it shows
+in VINTAGE as above, and tell the person who asked that the copy they
+saw is on that other service, which VINTAGE cannot reach, and that its
+own reporting can take it down there. The same goes for a copyright
+notice about such a copy (section 4).
+
 **Suspect requests.** A card that says "possibly automated" (the form's
 hidden field was filled in) was filed without a push. Read it before
 acting, as any other. Never leave one unread, and never ignore one for
