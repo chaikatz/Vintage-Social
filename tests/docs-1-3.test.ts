@@ -178,6 +178,8 @@ describe("the launch guide for 1.3", () => {
     const back = text.slice(text.indexOf("**Rollbacks.**"));
     for (const item of ["**0050:**", "**0053:**", "**19:**", "**20:**", "**23:**", "**22:**"]) expect(back, item).toContain(item);
     const legal = back.slice(back.indexOf("**The text live since item 1.**"));
+    expect(legal).toContain("run `npm run build:legal`, commit, and run `npx vercel --prod` from `claude/release-1.3`.");
+    expect(legal).not.toContain("from the merged branch");
     expect(legal).toContain('take out the Privacy Policy\'s paragraphs that start "Circles." and "Your first week."');
     expect(PRIVACY_POLICY).toContain("\n\nCircles. ");
     expect(PRIVACY_POLICY).toContain("\n\nYour first week. ");

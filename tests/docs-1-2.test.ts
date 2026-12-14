@@ -305,7 +305,16 @@ describe("the launch guide for 1.2", () => {
     const back = text.slice(text.indexOf("**Rollbacks.**"));
     const legal = back.slice(back.indexOf("**The text live since item 5.**"));
     expect(legal.length).toBeGreaterThan("**The text live since item 5.**".length);
-    expect(legal).toContain("change it the same day: edit `src/legal/documents.ts`, run `npm run build:legal`, commit, and run `npx vercel --prod` from the merged branch.");
+    // 1.2 is not released on its own: the text goes live from release-1.3 (B6), and every redeploy after it too.
+    expect(legal).toContain(
+      "change it the same day: edit `src/legal/documents.ts`, run `npm run build:legal`, commit, and run `npx vercel --prod` from `claude/release-1.3` (never from `claude/release-1.2`, which would take the 1.3 text and `/new-password` off the site).",
+    );
+    expect(legal).not.toContain("from the merged branch");
+    // Putting the push function back means the 1.3 code: version 5 answers neither of 0051's and 0052's doors.
+    expect(legal).toContain(
+      'Put both back as soon as you can (the push function\'s 1.3 code, as in "Release 1.3" item 3 and B2 of "From 1.1 to 1.3", not version 5, which answers `purge` and `post_digest` with "Unknown kind" once 0051 and 0052 are in; then 0047 again)',
+    );
+    expect(legal).not.toContain("push version 5 as in item 1");
     const notes = flat(reviewNotes());
     // Every sentence it quotes is in the text it names, word for word, so the owner can find it.
     const quoted: [string, string, string][] = [

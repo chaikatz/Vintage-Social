@@ -1147,17 +1147,20 @@ be run twice.
 item 5, before most of what they describe. Each of these ways back, and
 skipping 0045 in item 6, makes part of that text untrue, so change it
 the same day: edit `src/legal/documents.ts`, run `npm run build:legal`,
-commit, and run `npx vercel --prod` from the merged branch. A quoted
-sentence is taken out whole.
+commit, and run `npx vercel --prod` from `claude/release-1.3` (never
+from `claude/release-1.2`, which would take the 1.3 text and
+`/new-password` off the site). A quoted sentence is taken out whole.
 
 - **Push version 5 or 0047:** treat either as short-lived. While one is
   back, a photograph the admins remove keeps its files at their public
   addresses, against the Privacy Policy's paragraph that starts "A
   photograph the admins remove leaves the club at once", and nothing
-  deletes held files by itself. Put both back as soon as you can (push
-  version 5 as in item 1, then 0047 again), then run
-  `18_hold_already_removed.sql`, which holds every photograph removed in
-  the gap. Until then, release what is due by hand. List it with
+  deletes held files by itself. Put both back as soon as you can (the
+  push function's 1.3 code, as in "Release 1.3" item 3 and B2 of "From
+  1.1 to 1.3", not version 5, which answers `purge` and `post_digest`
+  with "Unknown kind" once 0051 and 0052 are in; then 0047 again), then
+  run `18_hold_already_removed.sql`, which holds every photograph
+  removed in the gap. Until then, release what is due by hand. List it with
   `select h.post_id from public.held_files h where h.held_at is not null and h.released_at is null and not h.preserve and h.keep_until < now() and not exists (select 1 from public.posts p where p.id = h.post_id and p.removed_at is null);`
   then delete each one's `<post id>` folder in Storage → `held`, and
   clear its record as version 5 would:
@@ -1478,7 +1481,7 @@ say the same; if one ever differs from its header, the header is right.
 item 1, before most of what they describe. A way back that makes part of
 it untrue is followed the same day by the change below: edit
 `src/legal/documents.ts`, run `npm run build:legal`, commit, and run
-`npx vercel --prod` from the merged branch.
+`npx vercel --prod` from `claude/release-1.3`.
 
 - **Email (item 2):** nothing: the sentence on the email delivery
   provider stays true while it sends nothing.
