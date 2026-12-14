@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { deadlineWords } from "@/utils/removalDeadline";
 import { firstUsername } from "@/utils/removalWhere";
 import { notDue, removalTarget, sameTarget } from "@/components/reportTargets";
@@ -11,6 +11,17 @@ import { code } from "./helpers/screenSource";
  * never lost on a page not yet read; a card of its own for a request; and
  * the reason that starts the clock when a member reports in the app.
  */
+
+// The clock, pinned before anything reads it: Wednesday 9 December 2026, 10:00 UTC,
+// a day after the request below came in and a day before it is due. The app's
+// minute clock reads the time once, as it loads, so it is set here, not per test.
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-09T10:00:00.000Z"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 // What the card is drawn with, stood in for. Each button is drawn as its title, and
 // what it does when pressed is kept by its title, to be pressed here.
@@ -213,8 +224,9 @@ describe("a removal request's card", () => {
     expect(html).toMatch(/Where: <\/Text>It is on @Elena\.Marchetti&#x27;s page/);
     expect(html).toMatch(/What: <\/Text>A photograph of me that I never agreed to share\./);
     expect(html).not.toContain("The work:");
-    // Its deadline, while it is open.
+    // Its deadline, while it is open: a day off, on the pinned clock.
     expect(html).toContain("Remove by ");
+    expect(html).toContain(" · 24 hours left");
     expect(draw("post-1", {}, false)).not.toContain("Remove by ");
     expect(draw("post-1")).not.toContain("hidden field");
   });
