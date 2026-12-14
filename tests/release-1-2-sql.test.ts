@@ -454,11 +454,34 @@ describe("the owner's scripts", () => {
     // Row 11 still asks for every house account, and says what to do when it reads fewer.
     const row11 = text.slice(text.indexOf("select 11, "), text.indexOf("select 12, "));
     expect(row11).toContain(
-      "'house accounts app_review follows (if fewer, as 50: sign in as app_review and follow the missing ones in the app, then run this again)'",
+      "'house accounts app_review follows (if fewer, as 50: sign in as app_review, follow in the app the missing ones that are not private, and run this again. Never tap Follow on a private one: see the header)'",
     );
     expect(row11).toContain(", (select count(*) from house)::text");
     expect(raw).toContain("-- Do not use 10_reviewer_account.sql for it: it refuses an account that\n-- already exists.");
     expect(read("supabase/production/10_reviewer_account.sql")).toContain("raise exception 'reviewer already exists';");
+    // A private house account cannot be followed from the app: the request waits for an account that
+    // cannot sign in, and row 6 then fails. The header lists is_private and says to stop and ask.
+    const header = raw.slice(0, raw.indexOf("with house as")).replace(/^--[ \t]*/gm, "").replace(/\s+/g, " ");
+    expect(header).toContain("select h.username, h.is_private from public.profiles h where h.is_house and not exists");
+    expect(header).toContain("Sign in as app_review in the app and follow the missing ones that are not private.");
+    expect(header).toContain(
+      "If one is private, do not tap Follow: it files a request that nobody can accept (a house account cannot sign in), and row 6 then fails (tap Requested to take it back). Stop and ask instead: only an SQL insert of an accepted follow, with the owner's OK, as the loop in 10_reviewer_account.sql does, can add it.",
+    );
+    expect(text).toContain("select 6, 'members'' requests waiting on house accounts'");
+    expect(read("src/api/profiles.ts")).toContain('const asked: FollowStatus = target?.is_private ? "pending" : "accepted";');
+    expect(read("supabase/migrations/0038_follows_respect_private_accounts.sql")).toContain("new.status := case when coalesce(v_private, false) then 'pending' else 'accepted' end;");
+    expect(read("supabase/production/08_house_accounts.sql")).toContain("-- None of them can sign in:");
+    expect(read("supabase/production/10_reviewer_account.sql")).toContain(
+      "insert into public.follows (follower_id, followee_id, status) values (v_id, v_house, 'accepted') on conflict do nothing;",
+    );
+    const readme = read("supabase/production/README.md").replace(/\s+/g, " ");
+    const guide = read("APP_STORE_LAUNCH.md").replace(/\s+/g, " ");
+    for (const [where, doc] of [["README", readme], ["B3", guide.slice(guide.indexOf("**B3. SQL:"), guide.indexOf("**B4. SQL:"))], ["check 34", guide.slice(guide.indexOf("34. House accounts."), guide.indexOf("35. Growth."))]] as const) {
+      expect(doc, where).toContain("the missing ones that are not private");
+      expect(doc, where).toContain("no house account can accept the request");
+      expect(doc, where).toContain("Stop and ask instead");
+      expect(doc, where).not.toContain("follow the missing ones in the app");
+    }
   });
 
   it("16: only the key's hash, from a placeholder, never a key", () => {

@@ -339,8 +339,12 @@ once an hour, for one), and the website must be live before 0044 and
    address until a retry job catches up (about ten minutes).
 3. **B3. SQL: `15_house_reach_check.sql`** (release-1.3's copy; it only
    reads). Owner's OK required. Every row reads ok. If row 11 reads fewer
-   than every house account, sign in as `app_review` and follow the
-   missing ones in the app first, as the row says. Row 16 reads yes.
+   than every house account, sign in as `app_review` and first follow,
+   in the app, the missing ones that are not private (the file's header
+   lists them). If one is private, do not tap Follow: no house account
+   can accept the request, and row 6 then fails. Stop and ask instead:
+   only an SQL insert of an accepted follow, with the owner's OK, as the
+   loop in `10_reviewer_account.sql` does, can add it. Row 16 reads yes.
 4. **B4. SQL: 0046** ("Release 1.2" item 3). Owner's OK required.
 5. **B5. SQL: `16_removal_request_key.sql`**, with the website's key, and
    `REMOVAL_REQUEST_KEY` and `REMOVAL_CLIENT_SECRET` on Vercel, marked
@@ -2182,9 +2186,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 34. House accounts. The throwaway accounts from 31 find none in
     Explore, Search or Home. The review account (`app_review`) still has
     all 53 in Home. If it follows fewer (`15_house_reach_check.sql` row
-    11 reads 50, say), sign in as `app_review` and follow the missing
-    ones in the app, as row 11 says. Then delete the throwaway accounts
-    (as in step 20).
+    11 reads 50, say), sign in as `app_review` and follow, in the app,
+    the missing ones that are not private, as row 11 says. Do not tap
+    Follow on a private one: no house account can accept the request.
+    Stop and ask instead, as the file's header says. Then delete the
+    throwaway accounts (as in step 20).
 35. Growth. On your own account (an admin): Profile → shield → Growth
     opens. Counts under five read "fewer than 5", and activation "Starts
     on release day." until step 4's "Release 1.2" item 9 has run.
