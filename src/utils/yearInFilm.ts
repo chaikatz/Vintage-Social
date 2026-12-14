@@ -64,6 +64,8 @@ export interface YearChapter {
   span: string;
   spanSpoken: string;
   added: number;
+  /** The photographs of this year in it. */
+  ids: string[];
   fromPlace: boolean;
 }
 
@@ -152,6 +154,7 @@ export function yearInFilm<T extends YearRow>(posts: readonly T[], edits: EraEdi
         span: eraSpan(era),
         spanSpoken: eraSpanSpoken(era),
         added: these.length,
+        ids: these.map((p) => p.id),
         fromPlace: namedFromPlace(era),
       })),
       total: added.length,
@@ -228,7 +231,7 @@ export function yearInFilm<T extends YearRow>(posts: readonly T[], edits: EraEdi
 // ---------------------------------------------------------------------------
 
 const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-const MONTHS_LONG = [
+export const MONTHS_LONG = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
@@ -254,7 +257,7 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** `Three photographs and one film`, `Four photographs`, `One film`: photographs and films counted apart, at the start of a sentence. */
-function counted(total: number, filmed: number): string {
+export function counted(total: number, filmed: number): string {
   const p = total - filmed;
   const f = filmed;
   if (p > 0 && f > 0) return `${Spelled(p)} ${plural(p, "photograph", "photographs")} and ${spelled(f)} ${plural(f, "film", "films")}`;
@@ -262,13 +265,14 @@ function counted(total: number, filmed: number): string {
   return `${Spelled(f)} ${plural(f, "film", "films")}`;
 }
 
-function monthYear(iso: string): string {
+/** `January 2025`: the month a photograph was taken, as the oldest card names it. */
+export function monthYear(iso: string): string {
   const d = new Date(iso);
   return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** Sentences joined as VoiceOver reads them, each ending once. */
-function sentences(parts: (string | null | undefined)[]): string {
+export function sentences(parts: (string | null | undefined)[]): string {
   return parts
     .map((p) => p?.trim())
     .filter((p): p is string => Boolean(p))
