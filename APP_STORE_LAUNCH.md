@@ -400,8 +400,10 @@ Not in stage B: `presence_since`, and scripts 20, 22 and 23.
 - **C2.** On a phone, section 6's checks 1 to 20 and 27 to 45, 29 (a link
   opens the app), 44 (the policy card) and 45 (a forgotten password)
   among them.
-- **C3.** The owner sets and verifies the review account's password
-  (step 6): every line reads PASS. Script 15 row 16 still reads yes.
+- **C3. SQL: step 6's password, then `15_house_reach_check.sql`**: the
+  owner sets the review account's password with the SQL that step 6
+  prints, and verifies it: every line reads PASS. Script 15 row 16 still
+  reads yes. Owner's OK required.
 - **C4.** The owner retakes screenshot 8 on the TestFlight build.
 
 ### Stage D · Thursday 17 December: submit (owner's OK required)

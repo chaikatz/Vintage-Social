@@ -292,8 +292,11 @@ describe("from 1.1 to 1.3, with 1.2 not released on its own", () => {
   it("asks the owner's OK for every production step, the SQL that only reads included", () => {
     const text = flat(combined());
     const sql = text.split(/(?=\*\*[A-F]\d+\. )/).filter((step) => /^\*\*[A-F]\d+\. SQL:/.test(step));
-    expect(sql.map((step) => step.slice(2, step.indexOf(". ")))).toEqual(["B3", "B4", "B5", "B7", "B8", "B9", "B10", "B11", "B12", "B13", "E2", "E5", "F1", "F3"]);
+    expect(sql.map((step) => step.slice(2, step.indexOf(". ")))).toEqual(["B3", "B4", "B5", "B7", "B8", "B9", "B10", "B11", "B12", "B13", "C3", "E2", "E5", "F1", "F3"]);
     for (const step of sql) expect(step, step.slice(0, 40)).toContain("Owner's OK required");
+    // C3 runs two: the password SQL step 6 prints, and script 15 again.
+    expect(text).toContain("**C3. SQL: step 6's password, then `15_house_reach_check.sql`**:");
+    expect(flat(between(guide(), "### Step 6", "### Step 7"))).toContain("Paste the printed SQL into Supabase → Vintage-Production → **SQL Editor**");
     for (const step of ["**B2.", "**B6.", "**B14.", "**C1.", "**E1."]) {
       expect(text.slice(text.indexOf(step), text.indexOf("**", text.indexOf(step) + step.length + 40)), step).toContain("Owner's OK required");
     }
