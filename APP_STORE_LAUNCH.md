@@ -1923,7 +1923,10 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     out: the reminders set are gone, and none arrives.
 34. House accounts. The throwaway accounts from 31 find none in
     Explore, Search or Home. The review account (`app_review`) still has
-    all 53 in Home. Then delete the throwaway accounts (as in step 20).
+    all 53 in Home. If it follows fewer (`15_house_reach_check.sql` row
+    11 reads 50, say), sign in as `app_review` and follow the missing
+    ones in the app, as row 11 says. Then delete the throwaway accounts
+    (as in step 20).
 35. Growth. On your own account (an admin): Profile → shield → Growth
     opens. Counts under five read "fewer than 5", and activation "Starts
     on release day." until step 4's "Release 1.2" item 9 has run.

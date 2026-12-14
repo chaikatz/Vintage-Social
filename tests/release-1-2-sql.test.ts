@@ -442,6 +442,23 @@ describe("the owner's scripts", () => {
     expect(text.split(";").map((s) => s.trim()).filter(Boolean)).toHaveLength(1);
     expect(text).toContain("select n, what, found, expected, (expected = 'info' or found = expected) as ok from checks order by n;");
     expect([...text.matchAll(/select (\d+)(?: as n)?, '/g)].map((m) => Number(m[1]))).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    // Row 9 leaves out whom 0045 shows every house account: the admins and app_review.
+    const house0045 = read(FILES["0045"]);
+    expect(house0045).toContain("and not public.is_admin((select auth.uid()))");
+    expect(house0045).toContain("where username = 'app_review' and not is_house on conflict (user_id) do nothing;");
+    expect(text).toContain("exempt as (select m.id from members m where public.is_admin(m.id) or m.id in (select id from review)),");
+    const row9 = text.slice(text.indexOf("select 9, "), text.indexOf("select 10, "));
+    expect(row9).toContain("c.user_b in (select id from members) and c.user_b not in (select id from exempt)");
+    expect(row9).toContain("c.user_a in (select id from members) and c.user_a not in (select id from exempt)");
+    expect(row9).toMatch(/, '0'\n\s*union all $/);
+    // Row 11 still asks for every house account, and says what to do when it reads fewer.
+    const row11 = text.slice(text.indexOf("select 11, "), text.indexOf("select 12, "));
+    expect(row11).toContain(
+      "'house accounts app_review follows (if fewer, as 50: sign in as app_review and follow the missing ones in the app, then run this again)'",
+    );
+    expect(row11).toContain(", (select count(*) from house)::text");
+    expect(raw).toContain("-- Do not use 10_reviewer_account.sql for it: it refuses an account that\n-- already exists.");
+    expect(read("supabase/production/10_reviewer_account.sql")).toContain("raise exception 'reviewer already exists';");
   });
 
   it("16: only the key's hash, from a placeholder, never a key", () => {
