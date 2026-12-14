@@ -140,7 +140,7 @@ opens, so Where's hint can say the photograph records it; nothing is sent
 until Where is opened. Only the place a member chooses is kept. Before
 1.1 is submitted:
 
-- Put the new Privacy Policy live (step 3). It is dated December 4, 2026
+- Put the new Privacy Policy live (step 3). It is dated December 9, 2026
   and has a Places paragraph. Apple reads it at review, so it must be
   live before you submit. Deploy it only after 1.0 (build 62) has passed
   review: until then a reviewer of build 62 could read about “Use my
