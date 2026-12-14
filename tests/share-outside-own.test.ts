@@ -168,8 +168,8 @@ describe("every way a photograph leaves as a print", () => {
     // From 1.4 (the owner's design, 14 December 2026), Share your year's pictures draw each photograph as the same print.
     const drawsPrint = files.filter((f) => f !== "src/components/ExportCard.tsx" && /<ExportCard\b/.test(code(f)));
     expect(drawsPrint).toEqual(["app/export.tsx", "src/components/share/YearStoryFrame.tsx"]);
-    const sendsOut = files.filter((f) => f !== "src/utils/exportPost.ts" && /\b(capturePrint|brandVideo|shareFile)\(/.test(code(f)));
-    expect(sendsOut).toEqual(["app/export.tsx"]);
+    const sendsOut = files.filter((f) => f !== "src/utils/exportPost.ts" && /\b(capturePrint|brandVideo|shareFile|captureFrame|shareFiles)\(/.test(code(f)));
+    expect(sendsOut).toEqual(["app/export.tsx", "app/year-share.tsx"]);
     const sharing = files.filter((f) => /from "expo-sharing"|Sharing\.shareAsync/.test(code(f)));
     expect(sharing).toEqual(["src/utils/exportPost.ts"]);
     const opens = files.filter((f) => /pathname: "\/export"|["'`]\/export\b/.test(code(f)));
