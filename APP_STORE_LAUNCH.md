@@ -2460,10 +2460,13 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     day in the coming two weeks with at least 3 photographs on the phone
     from that date in earlier years, a notice "On this day" arrives at
     10:00 saying how many and from which years, with no photograph; a tap
-    opens the Memory Room on On this day. (From 1.4, when that day's
-    photographs record a country other than the one the phone's region is
-    set to, it says where instead: "7 years ago today, you were in Japan.
-    14 photographs from this day.") (A day one of your posted
+    opens the Memory Room on On this day. (From 1.4, when at least two of
+    that day's photographs, and more than half of those that record a
+    place, were taken in a country other than the one the phone's region
+    is set to, it says where instead: "7 years ago today, you were in
+    Japan. 14 photographs from this day." One photograph from abroad, on
+    a day whose others record no place, names nothing, and the notice
+    says the count and the years as before.) (A day one of your posted
     photographs was taken on is left to the server's own memory, at 15:00
     UTC, while Settings' On this day notifications are on. To see a
     reminder name the place you chose for one of your own posts, in your

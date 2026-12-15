@@ -661,22 +661,43 @@ released:
   that day (the posts the app holds, or, on a cold launch, read once
   from VINTAGE as their profile reads them), then the country the
   library's photographs of it were taken in, from the point Photos keeps
-  for at most six of them in each of at most three years (`photoPoint` in
-  `modules/vintage-places`; a binary without it reads no photograph) and
-  a map of the world's countries that comes with the app
+  for at most six of them in each of at most three years (`photoPoint`
+  in `modules/vintage-places`; a binary without it reads no photograph)
+  and a map of the world's countries that comes with the app
   (`src/memories/countryShapes.ts`, Natural Earth's 1:50m countries,
   public domain, written by `scripts/build-countries.mjs`, every outline
-  within a kilometre and a half of Natural Earth's). It names nothing
-  within three kilometres of a border or in a disputed place (all of
-  Western Sahara included; the Golan Heights, which Natural Earth draws
-  inside Israel, are left for the owner to decide), and never where the
-  member usually is: the phone's region, the country most of their
-  newest fifty posts' places are in, and, when those do not settle it, a
-  few photographs from across the last four years of the library. No
-  service is asked about the library; the place is kept with the day's
-  counts and deleted with them. The Privacy Policy's words for it, and
-  the PRIVACY POLICY card's sentence, are a draft for the owner to
-  approve.
+  within a kilometre and a half of Natural Earth's). A year's country is
+  one at least two of its photographs, and more than half of those with
+  a point, were taken in: one alone may be a friend's, AirDropped with
+  the friend's date and point. It names nothing within three kilometres
+  of a border, nor in Palestine, all of Western Sahara, the Siachen
+  Glacier, Kosovo, Northern Cyprus, Somaliland or Crimea, which the map
+  holds with no name. Nor does it name the neighbour in a place too
+  small for the 1:50m map, which leaves it to one: Gibraltar, Ceuta,
+  Melilla, Llívia, Campione d'Italia, Point Roberts and Madha name
+  nothing (Campione's box is at its middle, so the middle of Lugano,
+  across the lake and under three kilometres from it, is still
+  Switzerland). Islands the 1:50m map leaves out that lie nearer a
+  neighbour's coast than their own country's, such as Baengnyeong,
+  Saibai and Hvaler's eastern islands, are added to it, named for their
+  own country, or, where that would name a neighbour's island wrongly,
+  for none (Campobello, Carriacou), which takes the names of a few
+  islands beside them too; and Borkum, which the 1:50m map draws as
+  Dutch, is drawn as German. The script lists them all, and the few left
+  to the neighbour, where no visitor lands. Everywhere else it follows
+  Natural Earth's 1:50m lines, contested places included, left for the
+  owner to decide: Srinagar is named India, Gilgit Pakistan, Aksai Chin
+  China, Taipei Taiwan, Stanley the Falkland Islands, and the Golan
+  Heights Israel, as each is held, but Sukhumi is named Georgia,
+  Tiraspol Moldova, and Donetsk, Luhansk, Mariupol and Melitopol, which
+  Russia holds, Ukraine (Natural Earth moves only Crimea). It never
+  names where the member usually is: the phone's region, the country
+  most of their newest fifty posts' places are in, and, when those do
+  not settle it, a few photographs from across the last four years of
+  the library. No service is asked about the library; the place is kept
+  with the day's counts and deleted with them. The Privacy Policy's
+  words for it, and the PRIVACY POLICY card's sentence, are a draft for
+  the owner to approve.
 - **Presence.** The first time each UTC day the app is opened, the date
   (not the time) is noted against the account (`member_days`, 0049). It
   is used only for the admins' Growth totals, and any total under five is

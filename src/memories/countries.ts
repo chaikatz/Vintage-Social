@@ -23,10 +23,20 @@ import { COUNTRY_CODES, COUNTRY_FINE_SCALE, COUNTRY_NAMES, COUNTRY_SCALE, COUNTR
  * script), so that a border both outlines miss by the most is still
  * three kilometres off. A few places are on the map with no name
  * (Palestine, all of Western Sahara, the Siachen Glacier, Kosovo,
- * Northern Cyprus, Somaliland, Crimea, Gibraltar), so a photograph taken
- * there names nothing rather than a neighbour or a side in a dispute. The
- * Golan Heights are left as Natural Earth draws them, inside Israel's
- * outline, for the owner to decide (scripts/build-countries.mjs).
+ * Northern Cyprus, Somaliland, Crimea), so a photograph taken there names
+ * nothing rather than a side in a dispute. So are places too small for
+ * Natural Earth's map at 1:50 million, which it leaves to a neighbour
+ * (Gibraltar, Ceuta, Melilla, Llívia, Campione d'Italia, Point Roberts,
+ * Madha), so a photograph taken there names nothing rather than the
+ * neighbour; and islands it leaves out that lie nearer a neighbour's
+ * coast than their own country's are added as boxes, named for their own
+ * country or for none (Baengnyeong, Saibai, Alderney, Carriacou and a few
+ * more); and Borkum, which it draws as the Netherlands', is drawn as
+ * Germany's. Every other place, contested ones included, is named as that
+ * map draws it, for the owner to decide: Srinagar is India, Taipei
+ * Taiwan, Stanley the Falkland Islands, the Golan Heights inside Israel's
+ * outline, and Donetsk and Mariupol, which Russia holds, Ukraine. The
+ * script lists them all (scripts/build-countries.mjs).
  */
 
 export interface Country {
