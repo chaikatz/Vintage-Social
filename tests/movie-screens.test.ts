@@ -242,12 +242,14 @@ describe("for VoiceOver", () => {
   });
 
   it("names the view's own controls", () => {
-    expect(movie.Poster).toMatch(/own \? "Play your movie" : `Play \$\{member \?\? name\}’s movie`/);
+    // The button's name starts with the one word the poster shows, so "Tap Rewind" (Voice Control) presses it.
+    expect(movie.Poster).toMatch(/own \? "Rewind\. Play your movie" : `Rewind\. Play \$\{member \?\? name\}’s movie`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
     // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
     expect(movie.Poster).toMatch(/const said = posterSpoken\(reel\);/);
-    expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\. Rewind\.`, said \? `\$\{said\}\.` : ""\]/);
+    // The hint says the rest, the name and the line, without the word again.
+    expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\.`, said \? `\$\{said\}\.` : ""\]/);
     expect(movie.Poster).not.toMatch(/accessibilityHint=\{[^}]*posterMeta/);
     expect(movie.MovieView).toMatch(/accessibilityLabel=\{banner\.title\}\s+accessibilityHint=\{banner\.hint\}/);
   });
@@ -322,11 +324,18 @@ describe("a clean screen", () => {
     expect(movie.MovieScene).toMatch(/\{live \? <FilterOverlay filter=\{filter\} \/> : null\}/);
   });
 
-  it("draws only the word Paused over the film's stage, on the room's own plain dark", () => {
+  it("lays only the word Paused over the film's stage, on a small solid tag of the room's own dark, not a see-through shade", () => {
     const overlay = movie.MoviePlayer.match(/overlay=\{([\s\S]*?)\}\s*foreground=/)?.[1] ?? "";
     expect(overlay).toMatch(/!playing && !ending \?/);
     expect(overlay).toMatch(/>\s*Paused\s*<\/Text>/);
     expect(overlay.match(/<\w+/g)).toEqual(["<View", "<Text"]);
+    // The tag is opaque and from the theme: the room's dark behind the gold, nothing translucent, no hard-coded colour.
+    const paused = movie.MoviePlayer.match(/\bpaused: \{[^}]*\}/)?.[0] ?? "";
+    expect(paused).toMatch(/color: colors\.gold,/);
+    expect(paused).toMatch(/backgroundColor: colors\.camera,/);
+    expect(paused).not.toMatch(/rgba\(|"#[0-9A-Fa-f]{3,8}"|opacity/);
+    expect(movie.MoviePlayer.match(/pausedRow: \{[^}]*\}/)?.[0]).not.toMatch(/backgroundColor|opacity/);
+    expect(movie.MoviePlayer).not.toMatch(/rgba\(/);
     expect(movie.MoviePlayer).toMatch(/dark: \{ flex: 1, backgroundColor: colors\.camera \}/);
     expect(movie.StoryChrome).toMatch(/root: \{ flex: 1, backgroundColor: colors\.camera \}/);
     expect(movie.YearInFilm).toMatch(/dark: \{ flex: 1, backgroundColor: colors\.camera \}/);

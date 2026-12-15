@@ -26,8 +26,13 @@ const WORDS_INSET = 4;
  * the line under it), so they need nothing behind them to be read, on
  * paper or on black. The member's name is not set again here: it is the
  * page's own header just above, the film's title card, and what VoiceOver
- * hears. At the larger text sizes the words grow beneath the photograph,
- * which keeps its height.
+ * hears after the button's name. At the larger text sizes the words grow
+ * beneath the photograph, which keeps its height.
+ *
+ * The button's name starts with the one word it shows ("Rewind. Play your
+ * movie"), so a member who says "Tap Rewind" to Voice Control presses it;
+ * the hint says the rest without the word again: the name, the years and
+ * the counts.
  */
 export function Poster({
   reel,
@@ -43,7 +48,7 @@ export function Poster({
   onPlay: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const label = own ? "Play your movie" : `Play ${member ?? name}’s movie`;
+  const label = own ? "Rewind. Play your movie" : `Rewind. Play ${member ?? name}’s movie`;
   const meta = posterMeta(reel);
   const said = posterSpoken(reel);
   return (
@@ -53,7 +58,7 @@ export function Poster({
       accessibilityRole="button"
       accessibilityLabel={label}
       // Said as words: "2019 to 2026, 5 chapters", not the dots and the dash the line is set in.
-      accessibilityHint={[`${name}. Rewind.`, said ? `${said}.` : ""].filter(Boolean).join(" ")}
+      accessibilityHint={[`${name}.`, said ? `${said}.` : ""].filter(Boolean).join(" ")}
     >
       <View style={styles.photo} pointerEvents="none">
         {reel.newest ? <PhotoTile post={reel.newest} size={width - MARGIN * 2} height={TALL} full onPress={() => undefined} /> : null}

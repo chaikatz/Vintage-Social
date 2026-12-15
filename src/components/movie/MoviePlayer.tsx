@@ -39,10 +39,12 @@ interface Props {
  * close control to leave. Silent throughout, on purpose.
  *
  * A clean screen: the photographs crisp on the plain dark of the room,
- * and nothing laid over them. There was a film grain here once, a tile of
- * specks flickering over the whole stage; it read as fuzz, not as film,
- * and the photographs are the vintage part, so it went. The only thing
- * ever drawn over the stage is the word "Paused".
+ * with no texture, haze or shade laid over the stage. What is drawn over
+ * it is only what the film needs: the story bars and the close control
+ * (StoryChrome's), the word "Paused" on its own small solid tag while it
+ * waits, Watch again at the end, and in each scene the post's own amber
+ * stamp and, where its filter is not baked into the picture, that filter,
+ * as the feed shows it.
  *
  * It plays the film the profile cut and handed it, so it can never show a
  * photograph the page itself is not showing. Cut again while it plays (a
@@ -243,6 +245,9 @@ const styles = StyleSheet.create({
   dark: { flex: 1, backgroundColor: colors.camera },
   stage: { flex: 1 },
   pausedRow: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  // A small solid tag in the room's own dark, the Watch again button turned
+  // the other way round: crisp, not a see-through shade over the photograph,
+  // and the gold reads on it over the brightest picture in either print.
   paused: {
     fontFamily: type.mono,
     fontSize: 12,
@@ -250,7 +255,8 @@ const styles = StyleSheet.create({
     marginRight: -3.6,
     textTransform: "uppercase",
     color: colors.gold,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    backgroundColor: colors.camera,
+    borderRadius: radii.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     overflow: "hidden",

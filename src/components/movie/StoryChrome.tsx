@@ -61,7 +61,9 @@ interface Props {
  * The frame round a story, shared by the film and Year in Film: the bars
  * across the top, a close control, the tap zones, a swipe down to close,
  * and the stage between them as VoiceOver reads it. The dark room in
- * either print, plain: no grain, no haze, nothing laid over what plays.
+ * either print, plain: no texture, haze or shade over what plays. What it
+ * lays over the stage is its own bars and close control, and the overlay
+ * and foreground the story hands it (the film's Paused and Watch again).
  */
 export function StoryChrome({
   bars,
