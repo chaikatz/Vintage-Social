@@ -158,6 +158,44 @@ describe("the map of the world's countries", () => {
     expect(countryAt({ lat: 27.67, lng: -8.15 })?.name).toBe("Algeria"); // Tindouf
   });
 
+  it("never names the neighbour a place too small for the map is left to, nor an island it leaves out nearer a neighbour's coast", () => {
+    const code = (lat: number, lng: number) => countryAt({ lat, lng })?.code ?? null;
+    // Inside a neighbour's outline, or just off its coast: nothing.
+    expect(code(35.8894, -5.3213)).toBeNull(); // Ceuta, not Morocco
+    expect(code(35.897, -5.292)).toBeNull(); // Monte Hacho, Ceuta
+    expect(code(35.2923, -2.9381)).toBeNull(); // Melilla, not Morocco
+    expect(code(42.4637, 1.9817)).toBeNull(); // Llívia, not France
+    expect(code(45.968, 8.972)).toBeNull(); // Campione d'Italia, not Switzerland
+    expect(code(48.976, -123.064)).toBeNull(); // Point Roberts, not Canada
+    expect(code(25.2846, 56.3302)).toBeNull(); // Madha, not the United Arab Emirates
+    // Their neighbours, more than three kilometres off, still named; Lugano too, across the lake from Campione.
+    expect(code(35.578, -5.368)).toBe("MA"); // Tetouan
+    expect(code(35.168, -2.933)).toBe("MA"); // Nador
+    expect(code(42.5047, 2.0397)).toBe("FR"); // Font-Romeu
+    expect(code(46.0049, 8.9517)).toBe("CH"); // Lugano
+    expect(code(49.089, -123.08)).toBe("CA"); // Ladner
+    expect(code(25.339, 56.356)).toBe("AE"); // Khor Fakkan
+    // Islands named for their own country, not the neighbour whose coast is nearer.
+    expect(code(53.59, 6.72)).toBe("DE"); // Borkum, which Natural Earth draws as the Netherlands'
+    expect(code(53.677, 6.998)).toBe("DE"); // Juist
+    expect(code(53.54, 6.57)).toBe("NL"); // Rottumeroog, nearer Borkum than the Dutch coast
+    expect(code(59.024, 11.04)).toBe("NO"); // Skjærhalden, Hvaler, not Sweden
+    expect(code(37.96, 124.67)).toBe("KR"); // Baengnyeong, not North Korea
+    expect(code(37.665, 125.69)).toBe("KR"); // Yeonpyeong
+    expect(code(-9.38, 142.62)).toBe("AU"); // Saibai, not Papua New Guinea
+    expect(code(-6.9, 156.1)).toBe("SB"); // Fauro, not Papua New Guinea
+    // Islands where a box named for their own country would name a neighbour's: nothing.
+    expect(code(49.714, -2.205)).toBeNull(); // Alderney, not France
+    expect(code(44.885, -66.95)).toBeNull(); // Campobello, not the United States
+    expect(code(44.906, -66.99)).toBeNull(); // Eastport, not Canada
+    expect(code(48.783, -123.047)).toBeNull(); // East Point, Saturna, not the United States
+    expect(code(48.785, -122.965)).toBeNull(); // Patos Island, not Canada
+    expect(code(12.48, -61.455)).toBeNull(); // Carriacou
+    expect(code(12.6, -61.43)).toBeNull(); // Union Island, not Grenada
+    expect(code(25.65, 50.77)).toBeNull(); // the Hawar Islands, not Qatar
+    expect(code(22.04, 114.29)).toBeNull(); // the Dangan Islands, not Hong Kong
+  });
+
   it("cuts an outline along a line of latitude, each side closed along it", () => {
     const square = [
       [0, 0],
@@ -231,8 +269,20 @@ describe("the map of the world's countries", () => {
       { name: "the United States", code: "US" },
     ]);
     const rings = decodeShapes(encoded.shapes);
-    // Gibraltar's box, named nothing, comes last on every map the script writes.
-    expect(rings.map((r) => r.country)).toEqual([0, 1, 2, 2, 1]);
+    // The boxes named nothing come last on every map the script writes, as drawn; one named for a country only
+    // with that country.
+    const unnamed = script.BOXES.filter((b: { of?: string }) => !b.of);
+    expect(rings.map((r) => r.country)).toEqual([0, 1, 2, 2, ...unnamed.map(() => 1)]);
+    expect(Array.from(rings[4].points)).toEqual(script.BOXES[0].ring.flat());
+    const withNorway = script.encodeCountries({ features: [feature("NOR", "NO", "Norway", [square(10, 59, 1)])] });
+    expect(withNorway.countries).toEqual([
+      { name: "Norway", code: "NO" },
+      { name: "", code: "" },
+    ]);
+    expect(decodeShapes(withNorway.shapes).map((r) => r.country)).toEqual([
+      0,
+      ...script.BOXES.flatMap((b: { of?: string }) => (b.of === "NOR" ? [0] : b.of ? [] : [1])),
+    ]);
     // The large outlines in two-hundredths of a degree, the island in thousandths.
     expect(Array.from(rings[0].points)).toEqual([10, 10, 15, 10, 15, 15, 10, 15]);
     expect(Array.from(rings[3].points)).toEqual([21.1, 11.2, 21.4, 11.2, 21.4, 11.5, 21.1, 11.5]);
@@ -415,7 +465,8 @@ describe("choosing the place", () => {
   });
 
   it("reads at most three years of the day", async () => {
-    const { readYear, asked } = at({ 2015: [TOKYO] });
+    // Two points, enough to name Japan, in the fourth year.
+    const { readYear, asked } = at({ 2015: [TOKYO, TOKYO] });
     const chosen = await place.chooseDayPlace({
       day: day2026,
       tally: tally([2015, 2017, 2019, 2021, 2023], [1, 2, 3, 4, 5]),
@@ -429,7 +480,8 @@ describe("choosing the place", () => {
   });
 
   it("names the place the member chose for their own post of that day first, in their words", async () => {
-    const { readYear, asked } = at({ 2019: [TOKYO] });
+    // The library's photographs of the day, enough to name Japan, never read.
+    const { readYear, asked } = at({ 2019: [TOKYO, TOKYO] });
     const posts = [
       { taken_at: new Date(2019, 2, 1, 18).toISOString(), location: "  Kyoto ", lat: KYOTO.lat, lng: KYOTO.lng },
       // The day before, and this year: neither is the day.
