@@ -50,7 +50,7 @@ const { pageFoot } = await import("@/navigation/pageFoot");
 const { Poster } = await import("@/components/movie/Poster");
 const { MovieView } = await import("@/components/movie/MovieView");
 const { MoviePlayer } = await import("@/components/movie/MoviePlayer");
-const { TitleCard } = await import("@/components/movie/MovieCards");
+const { EndCard, TitleCard } = await import("@/components/movie/MovieCards");
 const { YearInFilm } = await import("@/components/movie/YearInFilm");
 const { STORY_MODAL } = await import("@/components/movie/StoryChrome");
 // React's own server renderer: react-dom ships no types of its own.
@@ -264,6 +264,30 @@ describe("Movie under the poster", () => {
     expect(pageFoot(Number.NaN, false, spacing.xl, spacing.xxl)).toBe(32);
   });
 
+  it("calls each frame's hint the documentary too", () => {
+    draw(onTab(view()));
+    const frames = drawnOf("PhotoTile").filter((d) => d.props.size === 64);
+    expect(frames.length).toBeGreaterThan(0);
+    for (const f of frames) expect(f.props.accessibilityHint).toBe("Plays the documentary from here.");
+  });
+
+  it("is out of VoiceOver's way while a story is up over it, and back in its way once the story has gone", () => {
+    // The film or Year in Film is up: the list, the profile's header and the poster in it, is hidden from VoiceOver
+    // (iOS) and TalkBack (Android), so a swipe past the story's × cannot land on the page under it.
+    draw(onTab(view({ covered: true })));
+    const hidden = drawnOf("FlatList")[0];
+    expect(hidden.props.accessibilityElementsHidden).toBe(true);
+    expect(hidden.props.importantForAccessibility).toBe("no-hide-descendants");
+    // Nothing up over it (the default): the page is read as ever.
+    draw(onTab(view()));
+    const shown = drawnOf("FlatList")[0];
+    expect(shown.props.accessibilityElementsHidden).toBe(false);
+    expect(shown.props.importantForAccessibility).toBe("auto");
+    // And on a member's page, where only the film comes up over it.
+    draw(view({ own: false, member: "mara", covered: true }));
+    expect(drawnOf("FlatList")[0].props.accessibilityElementsHidden).toBe(true);
+  });
+
   it("calls an empty page a documentary too", () => {
     draw(onTab(view({ reel: composeReel([]), year: null })));
     expect(drawnOf("EmptyState")[0].props.title).toBe("No documentary yet");
@@ -271,7 +295,7 @@ describe("Movie under the poster", () => {
 });
 
 describe("the player", () => {
-  const player = (from: string | null) => el(MoviePlayer, { reel, visible: true, from, name: "Mara Chen", own: true, onClose: play });
+  const player = (from: string | null) => el(MoviePlayer, { reel, visible: true, from, name: "Mara Chen", onClose: play });
 
   it("comes up over the page, which stays where it is, and leaves the status bar showing: nothing for the page to come back short from", () => {
     const out = draw(player("l1"));
@@ -286,6 +310,36 @@ describe("the player", () => {
       expect(b.props.hidden).not.toBe(true);
       expect(b.props.style).toBe("light");
     }
+  });
+
+  it("is the whole screen to VoiceOver while it is up: its root is marked modal", () => {
+    const out = draw(player("l1"));
+    // Inside the Modal: the player's dark, then the story's root, which is modal.
+    const roots = drawnOf("View").filter((d) => d.props.accessibilityViewIsModal === true);
+    expect(roots).toHaveLength(1);
+    expect(out.indexOf(roots[0])).toBe(out.findIndex((d) => d.type === "View") + 1);
+    expect(roots[0].style).toMatchObject({ flex: 1, backgroundColor: colors.camera });
+  });
+
+  it("calls itself a documentary to VoiceOver: the stage, its hint and the ×", () => {
+    draw(player("l1"));
+    const stage = drawnOf("View").find((d) => d.props.accessibilityRole === "adjustable")!;
+    expect(stage.props.accessibilityLabel).toBe("Documentary");
+    expect(stage.props.accessibilityHint).toBe("Swipe up or down to move through the documentary.");
+    const close = drawnOf("Pressable").find((d) => drawn.indexOf(d) > 0 && d.props.accessibilityLabel?.toString().startsWith("Close"))!;
+    expect(close.props.accessibilityLabel).toBe("Close the documentary");
+    const said = drawn.flatMap((d) => [d.props.accessibilityLabel, d.props.accessibilityHint]).filter((w): w is string => typeof w === "string");
+    expect(said.join(" ")).not.toMatch(/movie/i);
+  });
+
+  it("ends on three words and nothing else: To be continued.", () => {
+    const end = reel.items[reel.items.length - 1];
+    expect(end.kind).toBe("end");
+    const words = cardWords(end, reel, { name: "Mara Chen" });
+    expect(words.spoken).toBe("To be continued.");
+    draw(el(EndCard, { kicker: words.kicker, heading: words.heading, sub: words.sub }));
+    expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["To be continued."]);
+    expectPlain(drawnOf("Text")[0].style, "To be continued.");
   });
 
   it("shows how far it is through on one thin line across the top, not a mark a chapter or a scene", () => {
@@ -330,7 +384,7 @@ describe("the player", () => {
   });
 
   it("sets its cards in the same plain type: the title card says Documentary", () => {
-    const words = cardWords(reel.items[1], reel, { name: "Mara Chen", own: true });
+    const words = cardWords(reel.items[1], reel, { name: "Mara Chen" });
     expect(words).toMatchObject({ kicker: "VINTAGE presents", heading: "Mara Chen", sub: "Documentary · 2019 – 2026" });
     draw(el(TitleCard, { kicker: words.kicker, heading: words.heading, sub: words.sub }));
     expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["VINTAGE presents", "Mara Chen", "Documentary · 2019 – 2026"]);
@@ -343,6 +397,48 @@ describe("the player", () => {
 });
 
 describe("Year in Film", () => {
+  it("is the whole screen to VoiceOver while it is up, as the film is", () => {
+    draw(el(YearInFilm, { data: year, visible: true, onClose: play }));
+    expect(drawnOf("View").filter((d) => d.props.accessibilityViewIsModal === true)).toHaveLength(1);
+  });
+
+  it("sets every card as the film's cards are: plain type, light on the dark, no capitals, rules, sheet or mount", () => {
+    expect(year!.cards.length).toBeGreaterThan(1);
+    for (let i = 0; i < year!.cards.length; i++) {
+      // Each card drawn first in turn (the cards start at the first).
+      draw(el(YearInFilm, { data: { ...year!, cards: year!.cards.slice(i) }, visible: true, onClose: play }));
+      const texts = drawnOf("Text");
+      expect(texts.length).toBeGreaterThanOrEqual(2);
+      for (const t of texts) {
+        const words = textOf(t.props.children);
+        expectPlain(t.style, words);
+        expect(t.style.color, words).toBe(colors.onCamera);
+        expect(t.style.fontSize as number, words).toBeLessThanOrEqual(24);
+      }
+      // The kicker small and soft, the heading no bigger than the film's title card's.
+      expect(texts[0].style.fontSize).toBe(type.caption.fontSize);
+      expect(texts[0].style.opacity as number).toBeLessThan(1);
+      for (const v of drawnOf("View")) {
+        // No sheet of paper, no hairline between rows, no frame round the picture.
+        expect(v.style.backgroundColor, JSON.stringify(v.style)).not.toBe(colors.paperRaised);
+        expect(v.style.borderTopWidth ?? 0).toBe(0);
+        expect(v.style.borderWidth ?? 0).toBe(0);
+      }
+    }
+  });
+
+  it("puts Share your year under the last card as the film's Watch again is: a plain solid button, in sentence case", () => {
+    const share = { label: "Share your year", hint: "Opens a preview.", onPress: play };
+    draw(el(YearInFilm, { data: { ...year!, cards: year!.cards.slice(-1) }, visible: true, onClose: play, action: share }));
+    const words = textNamed("Share your year")!;
+    expectPlain(words.style, "Share your year");
+    expect(words.style.color).toBe(colors.camera);
+    const button = drawnOf("Pressable").find((d) => d.props.accessibilityLabel === "Share your year")!;
+    expect(button.style.backgroundColor).toBe(colors.onCamera);
+    expect(button.style.borderWidth ?? 0).toBe(0);
+    expect((button.style.minHeight as number) + 2 * ((button.props.hitSlop as number) ?? 0)).toBeGreaterThanOrEqual(44);
+  });
+
   it("comes up over the page as the film does, and leaves the status bar showing too", () => {
     const out = draw(el(YearInFilm, { data: year, visible: true, onClose: play }));
     expect(out.find((d) => d.type === "Modal")!.props.presentationStyle).toBe("overFullScreen");

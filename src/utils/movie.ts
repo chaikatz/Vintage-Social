@@ -424,20 +424,15 @@ export function stripLabel(post: ReelPost): string {
   return printLabel(post);
 }
 
-/** Sentences joined as VoiceOver reads them, each ending once. */
-function sentences(parts: (string | null | undefined)[]): string {
-  return parts
-    .map((p) => p?.trim())
-    .filter((p): p is string => Boolean(p))
-    .map((p) => (/[.!?…]$/.test(p) ? p : `${p}.`))
-    .join(" ");
-}
-
-/** The words of an item on the screen: a kicker over a heading, a line under it, and what VoiceOver says. */
+/**
+ * The words of an item on the screen: a kicker over a heading, a line under
+ * it, and what VoiceOver says. The end is three words and nothing else,
+ * "To be continued.": no kicker over it and no line under it.
+ */
 export function cardWords(
   item: ReelItem<ReelPost>,
   reel: Reel<ReelPost>,
-  who: { name: string; own: boolean },
+  who: { name: string },
 ): { kicker: string | null; heading: string; sub: string | null; spoken: string } {
   switch (item.kind) {
     case "leader":
@@ -474,9 +469,7 @@ export function cardWords(
         spoken: sceneLabel(item.post, item.scene + 1, reel.scenes.length),
       };
     }
-    case "end": {
-      const sub = who.own ? "Re-cut every time you post." : `Re-cut every time ${who.name} posts.`;
-      return { kicker: "The end, for now", heading: "To be continued.", sub, spoken: sentences(["The end, for now", "To be continued.", sub]) };
-    }
+    case "end":
+      return { kicker: null, heading: "To be continued.", sub: null, spoken: "To be continued." };
   }
 }

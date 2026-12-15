@@ -22,7 +22,7 @@ interface Props {
   reel: Reel<PostRow>;
   /** The film's name: VoiceOver hears it on the poster, which shows one word, "Documentary". */
   name: string;
-  /** Your own page: the end card, the empty page and Year in Film say so. */
+  /** Your own page: the poster's button, the empty page and Year in Film say so. */
   own?: boolean;
   /** Whose page it is, on a member's: their username, for the empty page's sentence and the play button. */
   member?: string;
@@ -37,6 +37,15 @@ interface Props {
   onPlay: (from: string | null) => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /**
+   * A story (the film, or Year in Film) is up over the page. The list, the
+   * profile's header in it and all, is hidden from VoiceOver and TalkBack
+   * while it is, so a swipe past the story's × never lands on the page
+   * under it. Only the list: the story is not in it to be hidden with it
+   * (a Modal's content is presented in a native view of its own, never as
+   * a native child of this list).
+   */
+  covered?: boolean;
 }
 
 /**
@@ -51,7 +60,7 @@ interface Props {
  * each row only the frames near it, so a film of hundreds of photographs
  * opens as quickly as one of ten.
  */
-export function MovieView({ reel, name, own = false, member, header, loading, year, onOpenYear, onPlay, refreshing, onRefresh }: Props) {
+export function MovieView({ reel, name, own = false, member, header, loading, year, onOpenYear, onPlay, refreshing, onRefresh, covered = false }: Props) {
   const insets = useSafeAreaInsets();
   // On the Profile tab the tab bar under the page already clears the home indicator; on a member's page the list does.
   const onTab = useContext(AgainTabContext) != null;
@@ -80,6 +89,8 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
       refreshing={refreshing}
       style={styles.list}
       contentContainerStyle={{ paddingBottom: pageFoot(insets.bottom, onTab, spacing.xl, spacing.xxl) }}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       ListHeaderComponent={
         <>
           {header}

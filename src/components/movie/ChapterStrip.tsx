@@ -61,7 +61,7 @@ export const ChapterStrip = memo(function ChapterStrip({
 const Frame = memo(function Frame({ post, label, onPlay }: { post: PostRow; label: string; onPlay: (id: string) => void }) {
   return (
     <View style={styles.cell}>
-      <PhotoTile post={post} size={FRAME} onPress={() => onPlay(post.id)} accessibilityLabel={label} accessibilityHint="Plays the movie from here." />
+      <PhotoTile post={post} size={FRAME} onPress={() => onPlay(post.id)} accessibilityLabel={label} accessibilityHint="Plays the documentary from here." />
     </View>
   );
 });

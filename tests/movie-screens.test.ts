@@ -54,9 +54,11 @@ describe("Movie on your own profile", () => {
     expect(own.indexOf('view === "movie" && eraRead === "failed"')).toBeGreaterThan(own.indexOf("<EraList"));
     expect(member.indexOf('view === "movie" && !locked && eraRead === "failed"')).toBeGreaterThan(member.indexOf("<EraList"));
     expect(own).toMatch(
-      /view === "movie" && eraRead === "failed" \? \(\s*<PhotoGrid\s+posts=\{\[\]\}\s+onOpenPost=\{openPost\}\s+header=\{header\}\s+empty=\{\s*<LoadFailed\s+what="your movie"/,
+      /view === "movie" && eraRead === "failed" \? \(\s*<PhotoGrid\s+posts=\{\[\]\}\s+onOpenPost=\{openPost\}\s+header=\{header\}\s+empty=\{\s*<LoadFailed\s+what="your documentary"/,
     );
     expect(own).toMatch(/visible=\{playing != null && view === "movie" && reel\.items\.length > 0\}/);
+    // While the film or Year in Film is up, the page's list is out of VoiceOver's way (what that does: documentary.test.ts).
+    expect(branch(own, 'view === "movie"', "MovieView")).toMatch(/covered=\{playing != null \|\| yearOpen\}/);
     // From 1.4 the own profile hands Year in Film one action, Share your year, and opens it once the cards have gone.
     expect(own).toMatch(
       /<YearInFilm\s+data=\{year\}\s+visible=\{yearOpen && year != null\}\s+onClose=\{\(\) => setYearOpen\(false\)\}\s+(?:\/\/[^\n]*\s+)?action=\{year != null && canShareYear\(\) \? \{ \.\.\.YEAR_SHARE_ACTION, onPress: openYearShare \} : undefined\}\s+onDismiss=\{goShareYear\}\s+\/>/,
@@ -79,8 +81,9 @@ describe("Movie on a member's profile", () => {
     expect(view).toMatch(/reel=\{reel\}/);
     expect(view).toMatch(/member=\{profile\.username\}/);
     expect(view).not.toMatch(/\bshown\b|taggedQ|\brows\b/);
-    expect(member).toMatch(/view === "movie" && !locked && eraRead === "failed" \? \(\s*<PhotoGrid[\s\S]*?what="their movie"/);
+    expect(member).toMatch(/view === "movie" && !locked && eraRead === "failed" \? \(\s*<PhotoGrid[\s\S]*?what="their documentary"/);
     expect(member).toMatch(/visible=\{playing != null && view === "movie" && !locked && reel\.items\.length > 0\}/);
+    expect(view).toMatch(/covered=\{playing != null\}/);
     // Year in Film is yours alone.
     expect(member).not.toMatch(/YearInFilm|yearInFilm/);
   });
@@ -227,7 +230,7 @@ describe("the screen while it plays", () => {
 describe("for VoiceOver", () => {
   it("labels every control of the player", () => {
     const player = movie.MoviePlayer;
-    expect(player).toMatch(/closeLabel="Close the movie"/);
+    expect(player).toMatch(/closeLabel="Close the documentary"/);
     expect(player).toMatch(/label: "Previous"/);
     expect(player).toMatch(/label: playing \? "Pause" : "Play"/);
     expect(player).toMatch(/label: "Next"/);
@@ -243,7 +246,7 @@ describe("for VoiceOver", () => {
     expect(chrome).toMatch(/accessibilityValue=\{\{ text: stage\.value \}\}/);
     expect(movie.MoviePlayer).toMatch(/const screenReader = useScreenReader\(\);/);
     expect(movie.MoviePlayer).toMatch(/const playing = screenReader \? listening : !paused;/);
-    expect(movie.MoviePlayer).toMatch(/hint: "Swipe up or down to move through the movie\."/);
+    expect(movie.MoviePlayer).toMatch(/hint: "Swipe up or down to move through the documentary\."/);
     expect(movie.YearInFilm).toMatch(/hint: "Swipe up or down to move through the cards\."/);
     expect(movie.YearInFilm).toMatch(/closeLabel="Close Year in Film"/);
     expect(movie.YearInFilm).toMatch(/label: last \? "Close Year in Film" : "Next card"/);
@@ -256,7 +259,7 @@ describe("for VoiceOver", () => {
     // The button's name starts with the one word the poster shows, so "Tap Documentary" (Voice Control) presses it.
     expect(movie.Poster).toMatch(/own \? "Documentary\. Play your documentary" : `Documentary\. Play \$\{member \?\? name\}’s documentary`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
-    expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
+    expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the documentary from here\."/);
     // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
     expect(movie.Poster).toMatch(/const said = posterSpoken\(reel\);/);
     // The hint says the rest, the name and the line, without the word again.
@@ -307,8 +310,8 @@ describe("the tap zones", () => {
     expect(year).toMatch(/bounces=\{false\}/);
     // Everything on the card but the words lets a touch through to the zones; the words take a tap by its side.
     expect(year).toMatch(/<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\} pointerEvents="box-none">/);
-    // The last card's sheet gives up room at its foot for the action under it, when it has one (1.4).
-    expect(year).toMatch(/<View style=\{\[styles\.sheet, \{ marginBottom: insets\.bottom \+ spacing\.xxl \+ \(acting \? ACTION_ROOM : 0\) \}\]\} pointerEvents="box-none">/);
+    // The last card gives up room at its foot for the action under it, when it has one (1.4).
+    expect(year).toMatch(/<View style=\{\[styles\.card, \{ marginBottom: insets\.bottom \+ spacing\.xxl \+ \(acting \? ACTION_ROOM : 0\) \}\]\} pointerEvents="box-none">/);
     expect(year).toMatch(/style=\{styles\.picture\}[\s\S]{0,200}pointerEvents="none"/);
     expect(year).toMatch(/const tapWords = \(e: GestureResponderEvent\) => \(e\.nativeEvent\.pageX < width \/ 2 \? back\(\) : next\(\)\);/);
     expect(year).toMatch(/<ScrollView[\s\S]*?<Pressable onPress=\{tapWords\} accessible=\{false\} focusable=\{false\}[\s\S]*?<\/Pressable>\s*<\/ScrollView>/);

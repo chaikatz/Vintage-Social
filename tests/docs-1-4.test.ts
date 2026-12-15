@@ -100,7 +100,8 @@ describe("the launch guide for 1.4", () => {
       '"Paused"',
       '"To be continued." and Watch again. No sound at any point.',
       "tap Watch again: the countdown runs at once, with no tap to start it.",
-      '"Close the movie"',
+      '"Close the documentary"',
+      "swipe past the × in the film and in Year in Film: focus never lands on the profile or the tab bar",
       '"Your 2026 in film"',
       '"Scene 3 of 12. Photograph, …"',
     ]) {
@@ -122,6 +123,8 @@ describe("the launch guide for 1.4", () => {
     // What build 68 showed is asked to be gone, not looked for.
     expect(phone).toContain('No sprocket holes, no "Rewind", no "Re-cut with every post", no "Interlude".');
     expect(phone).not.toMatch(/Re-cut with every post ·|amber edge|year's "Interlude"/);
+    // One name inside the view and the player: the documentary, never "the movie" (the toggle alone says Movie).
+    expect(phone).not.toMatch(/the movie|"Close the movie"|SHARE YOUR YEAR|bordered/);
     // Year in Film is about the year the banner names, and needs three posts in it.
     expect(phone).toContain("with three or more posts in that year");
     expect(phone).toContain("Check the counts against your own posts in the year the banner names");
@@ -155,7 +158,7 @@ describe("the launch guide for 1.4", () => {
 
   it("checks Share your year on the phone where only a phone can say: the size, the sheet, Instagram, VoiceOver, the time", () => {
     for (const words of [
-      'a bordered "SHARE YOUR YEAR"',
+      'a plain light button, "Share your year"',
       "With Places off, no place on any picture or print label",
       "Save 7 Images: iOS asks once to add to Photos",
       "each 1080 × 1920 (Info), with no place in their details. Do it on a 3× and a 2× phone.",

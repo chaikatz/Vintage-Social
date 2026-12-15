@@ -24,8 +24,6 @@ interface Props {
   from: string | null;
   /** The name on the title card. */
   name: string;
-  /** Your own film: the end card says so. */
-  own: boolean;
   onClose: () => void;
 }
 
@@ -56,7 +54,7 @@ interface Props {
  * VoiceOver runs (until asked to play); the screen is kept on only while
  * it runs. The next scenes' pictures are fetched ahead onto the disk.
  */
-export function MoviePlayer({ reel, visible, from, name, own, onClose }: Props) {
+export function MoviePlayer({ reel, visible, from, name, onClose }: Props) {
   // Closed from outside (the film emptied, the page locked): the profile is told, so it does not open again by itself.
   const was = useRef(false);
   useEffect(() => {
@@ -66,12 +64,12 @@ export function MoviePlayer({ reel, visible, from, name, own, onClose }: Props) 
   if (!visible) return null;
   return (
     <Modal visible {...STORY_MODAL} onRequestClose={onClose}>
-      <Playing reel={reel} from={from} name={name} own={own} onClose={onClose} />
+      <Playing reel={reel} from={from} name={name} onClose={onClose} />
     </Modal>
   );
 }
 
-function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
+function Playing({ reel, from, name, onClose }: Omit<Props, "visible">) {
   const still = useReducedMotion();
   const screenReader = useScreenReader();
   const insets = useSafeAreaInsets();
@@ -156,7 +154,7 @@ function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
   }, [item, at, reel]);
 
   const bars = useMemo(() => reelBars(reel, at), [reel, at]);
-  const words = item ? cardWords(item, reel, { name, own }) : null;
+  const words = item ? cardWords(item, reel, { name }) : null;
   const [box, setBox] = useState(() => ({
     width: window.width,
     height: Math.max(0, window.height - insets.top - CHROME_TOP - insets.bottom),
@@ -169,7 +167,7 @@ function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
       <StoryChrome
         bars={bars}
         progress={progress}
-        closeLabel="Close the movie"
+        closeLabel="Close the documentary"
         onClose={onClose}
         zones={[
           { flex: 1, label: "Previous", onPress: back },
@@ -179,9 +177,9 @@ function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
         showZones={!ending}
         onHold={setHeld}
         stage={{
-          label: "Movie",
+          label: "Documentary",
           value: words.spoken,
-          hint: "Swipe up or down to move through the movie.",
+          hint: "Swipe up or down to move through the documentary.",
           onIncrement: next,
           onDecrement: back,
           onActivate: ending ? again : toggle,

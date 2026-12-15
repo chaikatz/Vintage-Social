@@ -92,6 +92,14 @@ interface Props {
  * back only as the story was being dismissed, mid-transition (STORY_MODAL
  * says what came of that). The bars sit under it, inside the safe area, as
  * they always did.
+ *
+ * To VoiceOver the story is the whole screen: its root is marked modal
+ * (accessibilityViewIsModal). Over the page, the profile, the tabs'
+ * header and the tab bar stay in the window under the story, and React
+ * Native's Modal does not mark what it presents as modal (its own host
+ * view sets no such thing), so without this a swipe past the × could go
+ * on to the page under it. The page hides its own list from VoiceOver
+ * while a story is up as well (MovieView's `covered`).
  */
 export function StoryChrome({
   bars,
@@ -220,7 +228,7 @@ export function StoryChrome({
   ) : null;
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} accessibilityViewIsModal>
       <StatusBar style="light" />
       <Animated.View style={[styles.root, { opacity: dim, transform: [{ translateY: drag }] }]} {...pan.panHandlers}>
         <View style={{ height: top + CHROME_TOP - BAR_TOP }} />

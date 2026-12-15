@@ -108,8 +108,8 @@ export default function UserProfile() {
   usePlaceWarmup(postsQ.data ?? []);
   // Their eras as they arranged them: read here, changed only on their own page.
   const eraEdits = useEraEdits(profile?.id, !locked);
-  // Their movie: their own photographs as their Eras arrange them, cut only while Movie is the view, and
-  // nothing while the page is locked.
+  // Their documentary: their own photographs as their Eras arrange them, cut only while Movie is
+  // the view, and nothing while the page is locked.
   const reel = useMemo(
     () => (view === "movie" && !locked ? composeReel(postsQ.data ?? [], eraEdits.data?.edits) : NO_REEL),
     [view, locked, postsQ.data, eraEdits.data],
@@ -385,7 +385,7 @@ export default function UserProfile() {
           header={header}
           empty={
             <LoadFailed
-              what="their movie"
+              what="their documentary"
               onRetry={() => {
                 postsQ.refetch();
                 eraEdits.refetch();
@@ -408,6 +408,8 @@ export default function UserProfile() {
             postsQ.refetch();
             eraEdits.refetch();
           }}
+          // While the film is up over it, the page is out of VoiceOver's way.
+          covered={playing != null}
         />
       ) : (
         <PhotoGrid
@@ -439,7 +441,6 @@ export default function UserProfile() {
         visible={playing != null && view === "movie" && !locked && reel.items.length > 0}
         from={playing?.from ?? null}
         name={posterName(profile)}
-        own={isMe}
         onClose={() => setPlaying(null)}
       />
     </Screen>

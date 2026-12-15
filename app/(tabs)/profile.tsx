@@ -84,8 +84,8 @@ export default function OwnProfile() {
   // Your own posts from this date in earlier years, from the posts already here: On this day's way in.
   const today = new Date().toDateString();
   const memories = useMemo(() => onThisDay(posts.data ?? [], new Date(today)), [posts.data, today]);
-  // Your movie: your own photographs, as your Eras arrange them, cut afresh whenever they change while
-  // Movie is the view (and not at all otherwise). Nothing is kept.
+  // Your documentary: your own photographs, as your Eras arrange them, cut afresh whenever they
+  // change while Movie is the view (and not at all otherwise). Nothing is kept.
   const reel = useMemo(
     () => (view === "movie" ? composeReel(posts.data ?? [], eraEdits.data?.edits) : NO_REEL),
     [view, posts.data, eraEdits.data],
@@ -249,7 +249,7 @@ export default function OwnProfile() {
             header={header}
             empty={
               <LoadFailed
-                what="your movie"
+                what="your documentary"
                 onRetry={() => {
                   posts.refetch();
                   eraEdits.refetch();
@@ -273,6 +273,8 @@ export default function OwnProfile() {
               posts.refetch();
               eraEdits.refetch();
             }}
+            // While the film or Year in Film is up over it, the page is out of VoiceOver's way.
+            covered={playing != null || yearOpen}
           />
         ) : gridRead === "empty" && firstThree ? (
           // Nothing posted yet, and the card is due: it stands where "No photographs yet" would.
@@ -322,7 +324,6 @@ export default function OwnProfile() {
           visible={playing != null && view === "movie" && reel.items.length > 0}
           from={playing?.from ?? null}
           name={posterName(profile)}
-          own
           onClose={() => setPlaying(null)}
         />
         <YearInFilm

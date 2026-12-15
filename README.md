@@ -1045,7 +1045,10 @@ below at a calm size, the photograph as it was posted (its own filter and
 its own amber stamp, nothing added), and one thin line across the top for
 how far it is through. Tap right for the next, left for the one before,
 the middle to pause; hold to wait; swipe down or the × to leave. "To be
-continued." and Watch again at the end. Silent, on purpose.
+continued." alone and Watch again at the end. Silent, on purpose. Inside
+the view and the player it is the documentary throughout: "Couldn’t load
+your documentary", "Close the documentary", "Plays the documentary from
+here".
 
 The player and Year in Film come up over the page (`STORY_MODAL` in
 `src/components/movie/StoryChrome.tsx`: a fade, `overFullScreen`) and
@@ -1057,10 +1060,19 @@ iOS lay it out again on the way back as the bar reappeared, and the
 profile came back with a band of empty page at its foot (the owner's
 report; read from the code paths, not reproduced off the phone). Now the
 page underneath is never taken out or laid out again, and the status bar
-never changes. On the Profile tab,
-Movie's list also leaves only its own margin at its foot (`pageFoot`, in
-`src/navigation/pageFoot.ts`): the tab bar under it already clears the
-home indicator, where build 68 cleared it twice.
+never changes. On the Profile tab, Movie's list also leaves only its own
+margin at its foot (`pageFoot`, in `src/navigation/pageFoot.ts`): the tab
+bar under it already clears the home indicator, where build 68 cleared it
+twice.
+
+Over the page, the profile, the tabs' header and the tab bar stay in the
+window under a story, and React Native's Modal does not mark what it
+presents as modal, so VoiceOver could swipe from the story onto the page
+under it. StoryChrome's root is marked modal (`accessibilityViewIsModal`),
+and while a story is up the page hands Movie's list `covered`, which hides
+the list from VoiceOver and TalkBack; the story is not inside the list (a
+Modal's content is presented in a native view of its own). Not yet checked
+on a phone: the launch guide's check 53 does.
 
 It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
 the rows the grid already holds, the chapters being the eras as `editEras`
@@ -1074,7 +1086,12 @@ A film plays muted and looping over its poster, on the scene's own clock
 (3 to 6 s), so a slow clip can never hold the film up.
 
 Year in Film (your own profile, December and January): up to five cards,
-all worked out from the same rows: how many you posted, the chapters you
+set as the documentary's own cards are, straight on the dark of the room
+in the plain type (a small soft line, a heading of 24 points, a line or a
+short list with no rules between its rows, the year's photograph under
+them, and on the last card a plain light "Share your year" like Watch
+again; no paper sheet, no capitals, no serif), all worked out from the
+same rows: how many you posted, the chapters you
 added to, your places, the oldest photograph you posted that year (the
 first taken, with a card only if it went up 45 days or more after it was
 taken), and the day you posted most from (the capture day the most of the

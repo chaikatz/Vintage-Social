@@ -2379,35 +2379,39 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     screen, with no band of empty page above or below it; scroll Movie to
     its end: the last row sits just above the tab bar. Do the same with
     Year in Film (check 54).
-49. A film in the movie plays without sound, and the movie moves on
-    after a few seconds. In Airplane Mode its first frame shows and the
-    movie still moves on.
+49. A film in the documentary plays without sound, and the documentary
+    moves on after a few seconds. In Airplane Mode its first frame shows
+    and the documentary still moves on.
 50. Post a photograph taken in the same place and the same year as one
     of your eras (with its place and the date it was taken, as the
     era's own photographs have): on Movie it is in that chapter's row,
     and the count is one more. A photograph with no date taken, or the
     only one of its place and year, is under that year's own heading
-    instead. Delete it: it is gone from the row and the movie.
+    instead. Delete it: it is gone from the row and the documentary.
 51. From the second account's profile → Movie: only its own photographs,
     not the ones it was tagged in. Report one: it leaves Movie at once.
     Block the account: its Movie is gone with the rest. A private account
     you don't follow shows no Movie.
 52. Reduce Motion on: Play: no pan or zoom, the scenes fade in, the
     countdown has no sweeping hand.
-53. VoiceOver on: Play. The movie does not move on by itself; swipe up
-    and down to go scene to scene, each read as "Scene 3 of 12.
-    Photograph, …"; the × reads "Close the movie". Then VoiceOver off,
-    and Settings → Accessibility → Display & Text Size → Larger Text at
-    the largest: in the movie a scene's place and caption stay on the
+53. VoiceOver on: Play. The documentary does not move on by itself;
+    swipe up and down to go scene to scene, each read as "Scene 3 of 12.
+    Photograph, …"; the × reads "Close the documentary". With VoiceOver
+    on, swipe past the × in the film and in Year in Film: focus never
+    lands on the profile or the tab bar. Then VoiceOver off, and
+    Settings → Accessibility → Display & Text Size → Larger Text at the
+    largest: in the documentary a scene's place and caption stay on the
     screen, clear of the bars and the × (the photograph gets smaller),
     and the cards between scenes fit, a long title set smaller. In Year
     in Film the words read whole: where they run long, drag them to
     scroll; a tap on them still goes on (right) or back (left).
 54. In December or January, with three or more posts in that year:
     Movie → "Your 2026 in film" (one plain line under the poster, with a
-    chevron; in January it names the year just ended). Up to five cards;
-    tap right and left; the last closes. Check the counts against your
-    own posts in the year the banner names, photographs and films
+    chevron; in January it names the year just ended). Up to five cards,
+    set as the documentary's cards are: plain light words on the dark, a
+    photograph of the year under them, no capitals, no paper sheet, no
+    rules. Tap right and left; the last closes. Check the counts against
+    your own posts in the year the banner names, photographs and films
     counted apart.
 55. Settings → Appearance → Dark: Movie is in the black print (the word
     Documentary, the year's line and the chapters white and grey on
@@ -2416,9 +2420,9 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     scenes quickly: each photograph is there at once or within a moment,
     and nothing stutters.
 57. Share your year, in December or January, with three or more posts in
-    the year the banner names: Movie → "Your 2026 in film", tap
-    to the last card: under the card, a bordered "SHARE YOUR YEAR". Tap
-    it: the cards close, and "Share your year" opens over the profile.
+    the year the banner names: Movie → "Your 2026 in film", tap to the
+    last card: under the card, a plain light button, "Share your year".
+    Tap it: the cards close, and "Share your year" opens over the profile.
     The member page of the second account has no such button.
 58. The preview: the pictures about two thirds of the screen wide, "1 of
     7" under them; the title says the year, "in film." and your

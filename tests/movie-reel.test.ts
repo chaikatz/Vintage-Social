@@ -402,8 +402,7 @@ describe("the words", () => {
   });
 
   it("on each card", () => {
-    const own = { name: "Mara Chen", own: true };
-    const member = { name: "Mara Chen", own: false };
+    const own = { name: "Mara Chen" };
     const item = (key: string) => reel.items.find((i) => i.key === key)!;
     expect(cardWords(item("leader"), reel, own)).toEqual({ kicker: null, heading: "3", sub: null, spoken: "Countdown" });
     expect(cardWords(item("title"), reel, own)).toEqual({
@@ -428,13 +427,9 @@ describe("the words", () => {
       sub: null,
       spoken: "Scene 1 of 9. Photograph, Jun 14, 2019, Lisbon. The 28, before the heat.",
     });
-    expect(cardWords(item("end"), reel, own)).toEqual({
-      kicker: "The end, for now",
-      heading: "To be continued.",
-      sub: "Re-cut every time you post.",
-      spoken: "The end, for now. To be continued. Re-cut every time you post.",
-    });
-    expect(cardWords(item("end"), reel, member).sub).toBe("Re-cut every time Mara Chen posts.");
+    // The end is three words, and nothing over or under them, on anyone's film.
+    expect(cardWords(item("end"), reel, own)).toEqual({ kicker: null, heading: "To be continued.", sub: null, spoken: "To be continued." });
+    expect(cardWords(item("end"), reel, { name: "tomas" })).toEqual(cardWords(item("end"), reel, own));
   });
 });
 

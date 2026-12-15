@@ -10,7 +10,7 @@ import type { PostRow } from "@/types/db";
 
 /** Below this much room, the card keeps its words and leaves the picture out. */
 const PICTURE_MIN = 96;
-/** What the last card's sheet gives up at its foot for the action under it: the button and a gap. */
+/** What the last card gives up at its foot for the action under it: the button and a gap. */
 const ACTION_ROOM = 64;
 
 /**
@@ -23,9 +23,6 @@ export interface YearAction {
   hint: string;
   onPress: () => void;
 }
-/** The picture's mount: paper this wide round it, and a hairline. */
-const MOUNT = 10;
-
 /**
  * Year in Film: a few cards about what you posted in a year, on your own
  * Movie in December and January. Tapped through at your own pace, as the
@@ -34,16 +31,20 @@ const MOUNT = 10;
  * out from the photographs the profile already holds (src/utils/yearInFilm.ts);
  * nothing about it is kept.
  *
- * Each card is a sheet of paper in the dark room: a kicker, a headline,
- * a line or a short list, and a photograph of the year at the foot. At
- * the largest text sizes the words scroll, and the picture gives way
- * before a word is cut. The tap zones lie under the card, so a drag on
+ * Each card is set as the film's own cards are, straight on the dark of
+ * the room in the app's plain type (the theme's type.body and
+ * type.caption, light on the dark): a small soft line, a heading of a
+ * modest size, a line or a short list, and a photograph of the year at
+ * the foot, as it was posted. No sheet of paper, no capitals, no
+ * tracking, no serif, no rules between the rows, no mount round the
+ * picture. At the largest text sizes the words scroll, and the picture
+ * gives way before a word is cut. The tap zones lie under the card, so a drag on
  * the words scrolls them; a tap on the words still goes on or back by
  * the side it lands on, and a tap anywhere else falls through to the
  * zones. While the words are scrolled down, a swipe down scrolls them
  * back before it closes.
  *
- * The last card may carry one action under its sheet, in the chrome's
+ * The last card may carry one action under it, in the chrome's
  * foreground, clear of the tap zones and reachable by VoiceOver: the
  * profile's, with its own words (YearAction). The Modal stays mounted
  * while closed, so `onDismiss` says when its fade has finished and the
@@ -95,7 +96,7 @@ function Cards({ data, onClose, action }: { data: YearData<PostRow>; onClose: ()
   const next = () => (last ? onClose() : setAt(i + 1));
   const back = () => setAt(Math.max(0, i - 1));
   const bars = { count: data.cards.length, fills: data.cards.map((_, j) => (j <= i ? 1 : 0)), current: null };
-  // The action, on the last card only, under the sheet, which gives up that much room at its foot.
+  // The action, on the last card only, under the card, which gives up that much room at its foot.
   const acting = last && action != null;
   // A tap on the words: on or back by the half of the screen it lands in, as the zones under them split it.
   const tapWords = (e: GestureResponderEvent) => (e.nativeEvent.pageX < width / 2 ? back() : next());
@@ -140,7 +141,7 @@ function Cards({ data, onClose, action }: { data: YearData<PostRow>; onClose: ()
         }
       >
         <FadeIn key={i} ms={still ? 300 : 600}>
-          <View style={[styles.sheet, { marginBottom: insets.bottom + spacing.xxl + (acting ? ACTION_ROOM : 0) }]} pointerEvents="box-none">
+          <View style={[styles.card, { marginBottom: insets.bottom + spacing.xxl + (acting ? ACTION_ROOM : 0) }]} pointerEvents="box-none">
             <ScrollView
               style={styles.words}
               contentContainerStyle={styles.wordsInner}
@@ -198,7 +199,6 @@ function pictureOf(card: YearCard<PostRow>): PostRow {
 /** The card's photograph, in whatever room the words leave; none when that is too little. */
 function Picture({ post }: { post: PostRow }) {
   const [room, setRoom] = useState({ width: 0, height: 0 });
-  const inner = { width: room.width - (MOUNT + 1) * 2, height: room.height - (MOUNT + 1) * 2 };
   return (
     <View
       style={styles.picture}
@@ -209,10 +209,8 @@ function Picture({ post }: { post: PostRow }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {room.height >= PICTURE_MIN && inner.width > 0 ? (
-        <View style={styles.mount} pointerEvents="none">
-          <PhotoTile post={post} size={inner.width} height={inner.height} full onPress={() => undefined} />
-        </View>
+      {room.height >= PICTURE_MIN && room.width > 0 ? (
+        <PhotoTile post={post} size={room.width} height={room.height} full onPress={() => undefined} />
       ) : null}
     </View>
   );
@@ -235,66 +233,29 @@ function FadeIn({ ms, children }: { ms: number; children: React.ReactNode }) {
 const styles = StyleSheet.create({
   dark: { flex: 1, backgroundColor: colors.camera },
   fill: { flex: 1 },
-  sheet: {
-    flex: 1,
-    marginHorizontal: 22,
-    marginTop: spacing.lg,
-    paddingHorizontal: 22,
-    paddingTop: 26,
-    paddingBottom: 22,
-    borderRadius: radii.sm,
-    backgroundColor: colors.paperRaised,
-  },
+  card: { flex: 1, marginHorizontal: spacing.xl, marginTop: spacing.lg },
   words: { flexGrow: 0, flexShrink: 1 },
   wordsInner: { paddingBottom: spacing.sm },
-  kicker: {
-    fontFamily: type.mono,
-    fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 2.6,
-    textTransform: "uppercase",
-    color: colors.accent,
-  },
-  headline: { fontFamily: type.serif, fontSize: 30, lineHeight: 34, color: colors.ink, marginTop: 14 },
-  body: { fontSize: 16, lineHeight: 22, color: colors.inkSoft, marginTop: spacing.md },
-  list: { marginTop: spacing.lg },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    paddingVertical: 9,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  left: { flexShrink: 1, fontFamily: type.serif, fontSize: 17, lineHeight: 22, color: colors.ink },
-  right: { fontFamily: type.mono, fontSize: 12, lineHeight: 17, color: colors.inkSoft },
+  // The film's cards' sizes: a soft caption over a heading of 24 points, a soft line under it.
+  kicker: { ...type.caption, color: colors.onCamera, opacity: 0.7 },
+  headline: { ...type.body, fontSize: 24, lineHeight: 30, fontWeight: "500", color: colors.onCamera, marginTop: spacing.sm },
+  body: { ...type.body, fontSize: 16, lineHeight: 22, color: colors.onCamera, opacity: 0.7, marginTop: spacing.sm },
+  list: { marginTop: spacing.md },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: spacing.sm, paddingVertical: 6 },
+  left: { ...type.body, flexShrink: 1, fontSize: 16, lineHeight: 22, color: colors.onCamera },
+  right: { ...type.caption, color: colors.onCamera, opacity: 0.7 },
   picture: { flex: 1, flexShrink: 1, minHeight: 0, marginTop: spacing.lg },
-  actionRow: { position: "absolute", left: 22, right: 22, alignItems: "center" },
+  actionRow: { position: "absolute", left: spacing.xl, right: spacing.xl, alignItems: "center" },
+  // The film's Watch again: a plain solid button, its words in sentence case.
   action: {
     minHeight: 44,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: 11,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.onCamera,
+    backgroundColor: colors.onCamera,
     borderRadius: radii.sm,
   },
   actionPressed: { opacity: 0.6 },
-  actionText: {
-    fontFamily: type.mono,
-    fontSize: 12,
-    letterSpacing: 2.4,
-    textTransform: "uppercase",
-    color: colors.onCamera,
-  },
-  mount: {
-    flex: 1,
-    padding: MOUNT,
-    backgroundColor: colors.paperRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+  actionText: { ...type.body, fontWeight: "600", color: colors.camera },
 });
