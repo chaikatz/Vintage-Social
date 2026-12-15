@@ -40,9 +40,9 @@ const UPDATED_1_3 = "December 15, 2026";
 const NEWS_1_3 =
   "VINTAGE now notes the date you open the app, not the time, to count how many members use it; admins see only totals. A photograph the admins remove is kept privately for 90 days, or longer when the law requires it, even if its member deletes their account. On this day can now remind you of photographs on this iPhone, if you turn it on in Settings: it works that out on the phone and sends us nothing about your library. Admins can now note which circle of friends a member belongs to; only they see it. For each new member’s first week they see how many members follow them back, how many photographs the members they follow posted, and how many they posted, never what anyone opens or looks at. Each invitation is now for one person, and we keep who made it and who used it. Notices of new photographs come at most once an hour. When the admins delete an account, we keep that they did and why, never its name. A forgotten password is reset by an email sent through our email provider. And the three house rules are now in the Terms of Use, and in Settings.";
 
-/** This publication's news (LEGAL_UPDATED, 1.4's). */
+/** This publication's news (LEGAL_UPDATED, 1.4's): Share your year, which first ships in 1.3.1, so it names no version. */
 const NEWS =
-  "From 1.4, in December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
+  "In December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
 
 /**
  * The publications a member may not have been told of yet, oldest first:

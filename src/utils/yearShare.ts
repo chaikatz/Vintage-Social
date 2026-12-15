@@ -31,9 +31,8 @@ import type { PostRow } from "@/types/db";
  *
  * Places stay off unless the member turns them on: with them off no place
  * is on any print's label, there is no places picture, the oldest picture
- * names only its month, and a chapter whose name the app made from a place
- * shows its span alone. Names the member wrote stay; they are their own
- * words, and the preview shows them before anything leaves.
+ * names only its month, and every chapter shows its span alone, a name the
+ * member wrote included, since it may name a place ("Lisbon with Ana").
  *
  * Never on a picture: a caption, the member's full name, a tag, a like, a
  * comment, a link, a code. The words are neutral, never "you" or "your",
@@ -119,6 +118,21 @@ function postedIn(row: { created_at: string }, year: number): boolean {
  */
 export function ownRows<T extends Row>(rows: readonly T[] | null | undefined, viewerId: string | null | undefined): T[] {
   return (rows ?? []).filter((r) => sharesOutside(r, viewerId) && r.removed_at == null);
+}
+
+/**
+ * The member's own photographs, by id, as the read just before a share
+ * found them; null when that read failed. A refetch that fails still
+ * resolves, with `isError` set and the rows of the read before it, and a
+ * share never goes ahead on those: a photograph deleted or removed since
+ * could be among them. Fail closed: no rows, no share.
+ */
+export function stillOwnIds<T extends Row>(
+  fresh: { isError: boolean; data?: readonly T[] | null },
+  viewerId: string | null | undefined,
+): Set<string> | null {
+  if (fresh.isError || !Array.isArray(fresh.data)) return null;
+  return new Set(ownRows(fresh.data, viewerId).map((r) => r.id));
 }
 
 /** The member's own rows posted in `year`: the only photographs a picture may hold. */
@@ -266,9 +280,13 @@ export type PrintPost = ReturnType<typeof printPost>;
 /** The end picture's three lines, and nothing else: never a username, a link or "by invitation only". */
 export const END_WORDS = { wordmark: "VINTAGE", tagline: "Members only", site: "vintagesocial.app" } as const;
 
-/** A chapter's name as a picture shows it: its span alone when Places are off and the app made the name from a place. */
-export function chapterName(ch: { title: string; span: string; fromPlace: boolean }, places: boolean): string {
-  return !places && ch.fromPlace ? ch.span : ch.title;
+/**
+ * A chapter's name as a picture shows it: with Places off, its span alone,
+ * whatever its name (one the member wrote, "Lisbon with Ana", can name a
+ * place as surely as one the app made from it); with them on, its name.
+ */
+export function chapterName(ch: { title: string; span: string }, places: boolean): string {
+  return places ? ch.title : ch.span;
 }
 
 const NONE: YearShareWords = { kicker: null, headline: null, body: null, list: [], foot: null };

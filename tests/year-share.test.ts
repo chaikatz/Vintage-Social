@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { YEAR_MIN_POSTS, yearInFilm, yearInFilmYear, type YearInFilm } from "@/utils/yearInFilm";
 import {
@@ -7,6 +8,7 @@ import {
   YEAR_SHARE_DEFAULTS,
   YEAR_SHARE_LINES,
   YEAR_SHARE_MOST,
+  chapterName,
   framesToShare,
   ownRows,
   ownYearRows,
@@ -14,6 +16,7 @@ import {
   printingLabel,
   shareAllLabel,
   sheetLine,
+  stillOwnIds,
   yearShareFileName,
   yearShareFrames,
   yearShareSpoken,
@@ -38,6 +41,7 @@ import {
 } from "@/utils/yearShareLayout";
 import { exportLabelText, exportLayout, memberCredit, placeLineCount } from "@/utils/exportLayout";
 import { NO_EDITS, renameEra } from "@/utils/eraEdits";
+import { retryRead } from "@/utils/retry";
 import type { PostRow } from "@/types/db";
 
 /**
@@ -239,6 +243,53 @@ describe("only your own photographs", () => {
   it("makes nothing without a year", () => {
     expect(yearShareFrames(null, fullYear(), ME, opts())).toEqual([]);
   });
+
+  it("are read again before a share: what came back keeps the member's own, and a read that failed keeps nothing", () => {
+    const rows = fullYear();
+    const theirs = row("2018-01-01T09:00:00", null, "2026-04-02T10:00:00", { id: "theirs", author_id: OTHER });
+    const gone = row("2018-01-01T09:00:00", null, "2026-04-03T10:00:00", { id: "gone", removed_at: "2026-05-01T10:00:00" });
+    expect(stillOwnIds({ isError: false, data: [...rows, theirs, gone] }, ME)).toEqual(new Set(rows.map((r) => r.id)));
+    expect(stillOwnIds({ isError: false, data: [] }, ME)).toEqual(new Set());
+    expect(stillOwnIds({ isError: false, data: rows }, "")).toEqual(new Set());
+    // Failed, whatever rows it kept, or with none to show: no share at all (null), not a share of the old rows.
+    expect(stillOwnIds({ isError: true, data: rows }, ME)).toBeNull();
+    expect(stillOwnIds({ isError: true, data: undefined }, ME)).toBeNull();
+    expect(stillOwnIds({ isError: false, data: undefined }, ME)).toBeNull();
+    expect(stillOwnIds({ isError: false, data: null }, ME)).toBeNull();
+  });
+
+  it("stop a share whose re-read failed, though react-query resolves that read with the rows of the one before", async () => {
+    // The app's own read options (src/lib/queryClient.ts), and a refusal, which is not tried again.
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, networkMode: "offlineFirst", retry: retryRead } } });
+    const rows = fullYear();
+    let refuse = false;
+    const observer = new QueryObserver<PostRow[]>(client, {
+      queryKey: ["user-posts", ME],
+      queryFn: async () => {
+        if (refuse) throw Object.assign(new Error("permission denied for table posts"), { status: 403 });
+        return rows;
+      },
+    });
+    const stop = observer.subscribe(() => undefined);
+    try {
+      const first = await observer.refetch();
+      expect(stillOwnIds(first, ME)).toEqual(new Set(rows.map((r) => r.id)));
+      // Say the oldest picture's photograph was deleted, and the re-read before the share fails: its result still holds it.
+      refuse = true;
+      const fresh = await observer.refetch();
+      expect(fresh.isError).toBe(true);
+      expect(fresh.data?.map((r) => r.id)).toContain("old");
+      expect(stillOwnIds(fresh, ME)).toBeNull();
+      // Read again once it can be, the share goes ahead on what came back.
+      refuse = false;
+      const again = await observer.refetch();
+      expect(again.isError).toBe(false);
+      expect(stillOwnIds(again, ME)).toEqual(new Set(rows.map((r) => r.id)));
+    } finally {
+      stop();
+      client.clear();
+    }
+  });
 });
 
 describe("places", () => {
@@ -261,18 +312,47 @@ describe("places", () => {
     for (const f of frames) if (f.post) expect(printPost(f.post, opts(), MEMBER.username).location).toBeNull();
   });
 
-  it("keep a name the member wrote, even with places off, and the seasons' names", () => {
+  it("keep a name the member wrote, and the seasons' names, with places on; with them off, every chapter is its span", () => {
     const rows = [
       ...fullYear(),
       row("2026-01-10T09:00:00", null, "2026-01-12T10:00:00", { id: "w1" }),
       row("2026-01-11T09:00:00", null, "2026-01-13T10:00:00", { id: "w2" }),
     ];
-    const edits = renameEra(NO_EDITS, "Lisbon 2026", "The long weekend", rows);
-    const { data } = plan(rows, {}, edits);
-    const list = yearShareWords("chapters", data, opts(), MEMBER).list.map((r) => r.left);
-    expect(list).toContain("The long weekend");
-    expect(list).toContain("Winter 2026");
-    expect(list).not.toContain("Lisbon 2026");
+    // A name the member wrote can name a place as surely as the app's own.
+    const edits = renameEra(NO_EDITS, "Lisbon 2026", "Lisbon with Ana", rows);
+    const chapters = (data: YearInFilm<PostRow>) => data.cards.find((c) => c.kind === "chapters")!;
+    const on = plan(rows, { places: true }, edits);
+    const card = chapters(on.data);
+    if (card.kind !== "chapters") throw new Error("no chapters");
+    const names = card.chapters.map((ch) => ch.title);
+    expect(names).toContain("Lisbon with Ana");
+    expect(names).toContain("Winter 2026");
+
+    // On: each by its name, its span beside it.
+    const listOn = yearShareWords("chapters", on.data, opts({ places: true }), MEMBER).list;
+    expect(listOn.map((r) => r.left)).toEqual(expect.arrayContaining(["Lisbon with Ana", "Winter 2026"]));
+    expect(listOn.map((r) => r.left)).not.toContain("Lisbon 2026");
+    for (const ch of card.chapters.slice(0, listOn.length)) expect(listOn).toContainEqual({ left: ch.title, right: ch.span });
+    expect(yearShareWords("chapter-photo", on.data, opts({ places: true }), MEMBER).kicker).toBe(card.chapters[0].title);
+
+    // Off: each by its span alone, the member's name and the season's too; nothing beside it.
+    const off = plan(rows, {}, edits);
+    const listOff = yearShareWords("chapters", off.data, opts(), MEMBER).list;
+    const shown = card.chapters.slice(0, listOff.length);
+    expect(listOff.slice(0, shown.length)).toEqual(shown.map((ch) => ({ left: ch.span, right: "" })));
+    expect(yearShareWords("chapter-photo", off.data, opts(), MEMBER).kicker).toBe(card.chapters[0].span);
+    const said = everything(off.data, off.frames, opts()).join("\n");
+    for (const word of ["Lisbon", "Ana", "Winter"]) expect(said, word).not.toContain(word);
+    // So the switch's hint stays true.
+    expect(YEAR_SHARE_LINES.placesHint).toBe("Off: no place name appears in the pictures.");
+  });
+
+  it("name a chapter by its span alone while places are off, whoever named it", () => {
+    for (const fromPlace of [true, false]) {
+      const ch = { title: "Lisbon with Ana", span: "Mar 2026", fromPlace };
+      expect(chapterName(ch, false)).toBe("Mar 2026");
+      expect(chapterName(ch, true)).toBe("Lisbon with Ana");
+    }
   });
 
   it("come back, on the pictures and the labels, only when turned on", () => {

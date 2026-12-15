@@ -787,6 +787,8 @@ date, `tests/policy-news.test.ts` fails until the two are equal. If 1.3
 and 1.4 reach members together, change nothing else there: while the two
 dates are the same it says 1.3's news, then 1.4's.
 
+Share your year first ships to TestFlight in 1.3.1, with `LEGAL_UPDATED` and the web left as they are: setting the legal date and redeploying the website, as above, is an owner step before any App Store release that includes it.
+
 ### Step 4 · Database changes from the sweep (only after you approve them)
 
 The backend work in this sweep is in the merged branch and is **not**

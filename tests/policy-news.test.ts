@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LEGAL_UPDATED, PRIVACY_POLICY } from "@/legal/documents";
@@ -59,6 +59,15 @@ describe("whether the card is due", () => {
 });
 
 const root = path.resolve(import.meta.dirname, "..");
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(path.join(root, dir))) {
+    const rel = path.join(dir, name);
+    if (statSync(path.join(root, rel)).isDirectory()) out.push(...sourceFiles(rel));
+    else if (/\.(ts|tsx)$/.test(name)) out.push(rel.split(path.sep).join("/"));
+  }
+  return out;
+}
 function code(file: string): string {
   return readFileSync(path.join(root, file), "utf8")
     .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
@@ -144,11 +153,27 @@ describe("the card", () => {
 describe("the card for 1.4", () => {
   const card = code("src/components/PolicyNews.tsx");
   const NEWS_1_4 =
-    "From 1.4, in December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
+    "In December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
 
   it("says Share your year, in these words", () => {
     expect(card).toContain(`const NEWS =\n  "${NEWS_1_4}";`);
     expect(NEWS_1_4).not.toMatch(/!|Wrapped|exclusive|invitation only/i);
+  });
+
+  it("names no version, as nothing the app says of Share your year does: it first ships in 1.3.1, and reads true in any version", () => {
+    // The news as the card says it.
+    const said = policyNewsText("2026-11-01T10:00:00+00:00", [{ updated: LEGAL_UPDATED, seen: false, body: NEWS_1_4 }]);
+    expect(said).toBe(NEWS_1_4);
+    expect(said).toMatch(/^In December and January, you can share your Year in Film outside VINTAGE: /);
+    expect(said).not.toMatch(/\b\d+\.\d+\b/);
+    // No string in the app (comments aside) says "From 1.4" or "In 1.4".
+    const files = [...sourceFiles("app"), ...sourceFiles("src")];
+    expect(files.length).toBeGreaterThan(50);
+    const strings = (file: string) => code(file).match(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g) ?? [];
+    for (const file of files) {
+      for (const s of strings(file)) expect(s, file).not.toMatch(/\b(from|in|since) (version |release )?1\.4\b/i);
+    }
+    expect(strings("src/components/PolicyNews.tsx").some((s) => s.includes("In December and January, you can share your Year in Film"))).toBe(true);
   });
 
   it("says 1.3's news first while LEGAL_UPDATED still has 1.3's date, and on its own before 1.4's once it does not", () => {

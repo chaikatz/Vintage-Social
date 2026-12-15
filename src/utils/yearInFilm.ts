@@ -55,8 +55,9 @@ export type YearCard<T> =
 /**
  * A chapter on the chapters card. `fromPlace`: its name is the automatic
  * one the app made from a place and a year ("Lisbon 2026"), not one the
- * member wrote or a season's ("Winter 2026"), so a picture that leaves
- * places out shows its span alone.
+ * member wrote or a season's ("Winter 2026"). Share your year does not
+ * go by it: with Places off, every chapter is its span alone
+ * (chapterName, src/utils/yearShare.ts).
  */
 export interface YearChapter {
   key: string;

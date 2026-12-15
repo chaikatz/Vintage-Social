@@ -47,6 +47,7 @@ import {
   printingLabel,
   shareAllLabel,
   sheetLine,
+  stillOwnIds,
   yearShareFileName,
   yearShareFrames,
   yearShareSpoken,
@@ -251,8 +252,10 @@ export default function YearShare() {
     let keepFiles = false;
     try {
       // Read again: a photograph deleted, or removed, since the preview was drawn drops out.
+      // A read that failed keeps the rows it had: nothing is shared from those, and the failure is said.
       const fresh = await posts.refetch();
-      const still = new Set(ownRows(fresh.data, userId).map((p) => p.id));
+      const still = stillOwnIds(fresh, userId);
+      if (!still) throw new Error("The posts could not be read again");
       const set = toShare.filter((f) => (only ? f.kind === only : true)).filter((f) => !f.post || still.has(f.post.id));
       if (set.length === 0) throw new Error("Nothing left to share");
       clearYearFiles();
@@ -566,10 +569,12 @@ function nextFrame(): Promise<void> {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   waiting: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // The page's paper, not the sunken well: each picture is drawn on its paper's well (exportPalette(paper).well),
+  // and a well behind them lost their edges. The same two shades as Share outside's card on its box, the other way round.
   previewBox: {
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
-    backgroundColor: colors.paperSunken,
+    backgroundColor: colors.paper,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     alignItems: "stretch",

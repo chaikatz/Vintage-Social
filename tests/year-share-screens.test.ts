@@ -61,9 +61,20 @@ describe("the share", () => {
 
   it("reads the posts again first, and drops a picture whose photograph has gone or is no longer the member's", () => {
     const body = shareBody();
-    expect(body).toMatch(/const fresh = await posts\.refetch\(\);\s*const still = new Set\(ownRows\(fresh\.data, userId\)\.map\(\(p\) => p\.id\)\);/);
+    expect(body).toMatch(/const fresh = await posts\.refetch\(\);\s*const still = stillOwnIds\(fresh, userId\);/);
     expect(body).toMatch(/\.filter\(\(f\) => !f\.post \|\| still\.has\(f\.post\.id\)\)/);
     expect(body.indexOf("posts.refetch()")).toBeLessThan(body.indexOf("captureOne("));
+  });
+
+  it("stops, and says it failed, when that read fails: never a share from the rows the read before left", () => {
+    const body = shareBody();
+    // stillOwnIds is null for a read that failed (tests/year-share.test.ts); the share throws into the failure alert.
+    expect(body).toMatch(/const still = stillOwnIds\(fresh, userId\);\s*if \(!still\) throw new Error\("[^"]+"\);/);
+    const stop = body.indexOf("if (!still) throw");
+    for (const step of ["still.has(", "clearYearFiles()", "captureOne(", "shareFiles("]) expect(body.indexOf(step), step).toBeGreaterThan(stop);
+    expect(body.slice(stop)).toMatch(/\} catch \{[\s\S]*?if \(mounted\.current\) showAlert\(YEAR_SHARE_LINES\.failedTitle, YEAR_SHARE_LINES\.failedBody\);/);
+    // Nothing else in the share reads the rows a failed read keeps.
+    expect(body).not.toMatch(/fresh\.data|posts\.data/);
   });
 
   it("makes each picture alone and hands them to the share sheet together, then deletes them whatever happened", () => {
