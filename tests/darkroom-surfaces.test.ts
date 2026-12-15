@@ -317,13 +317,15 @@ describe("the ordinary picker", () => {
     expect(hasPlace(params)).toBe(false);
   });
 
-  it("does not ask for EXIF for a video, which has none", async () => {
+  it("takes a video from the same picker as photographs, and its date from the library alone", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
-    ios.picked = { uri: "file:///clip.mov", width: 1920, height: 1080, duration: 12_000, assetId: "V1", exif: null };
-    const params = await pickFromLibrary("video");
-    expect(ios.pickerOptions[0]).toMatchObject({ mediaTypes: ["videos"], exif: false });
+    ios.picked = { uri: "file:///clip.mov", type: "video", width: 1920, height: 1080, duration: 12_000, assetId: "V1", exif: null };
+    const params = await pickFromLibrary("any");
+    // EXIF is asked for a photograph's date; a clip hands none over, and nothing of one is read.
+    expect(ios.pickerOptions[0]).toMatchObject({ mediaTypes: ["images", "videos"], exif: true });
     expect(ios.dated[0]).toEqual({ exif: null, assetId: "V1" });
     expect(params).toMatchObject({ uri: "file:///clip.mov", mediaType: "video", duration: "12" });
+    expect(hasPlace(params)).toBe(false);
   });
 
   it("cuts the camera's metadata down the same way", async () => {
@@ -365,8 +367,8 @@ describe("the ordinary picker", () => {
   it("hands over nothing for a clip, a camera photograph, a photograph with no point, or off the iPhone", async () => {
     const { pickFromLibrary, takeForCompose } = await import("@/utils/pickForCompose");
     const { photoPointHandedOver } = await import("@/utils/photoPoint");
-    ios.picked = { uri: "file:///clip.mov", width: 1920, height: 1080, duration: 12_000, assetId: "V1", exif: { ...SHOT_EXIF } };
-    const clip = await pickFromLibrary("video");
+    ios.picked = { uri: "file:///clip.mov", type: "video", width: 1920, height: 1080, duration: 12_000, assetId: "V1", exif: { ...SHOT_EXIF } };
+    const clip = await pickFromLibrary("any");
     expect(photoPointHandedOver(clip!.uri)).toBeNull();
     ios.picked = { uri: "file:///shot.jpg", width: 3024, height: 4032, exif: { ...SHOT_EXIF } };
     const shot = await takeForCompose();
@@ -475,7 +477,9 @@ describe("the Post tab", () => {
   });
 
   it("reads through the room's own gate, in bounded pages and with no cursor", () => {
-    expect(roll).toMatch(/return s \? gated\(s\) : null;/);
+    // The roll's own question (photographs and clips) through the gate the room's photographs have: one
+    // gate between them. tests/post-videos-roll.test.ts holds it with Photos' answers held.
+    expect(roll).toMatch(/return s \? gatedWith\(s, darkroomSource\(\) \?\? s\) : null;/);
     for (const f of postFiles) expect(code(f), f).not.toMatch(/\bafter\s*:/);
     expect(roll).toMatch(/first: ROLL_FIRST, order: "desc"/);
     expect(roll).toMatch(/first: ROLL_PAGE, order: "desc"/);

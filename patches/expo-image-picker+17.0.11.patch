@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-image-picker/ios/MediaHandler.swift b/node_modules/expo-image-picker/ios/MediaHandler.swift
-index 6e4fbe1..ac5fe62 100644
+index 6e4fbe1..8c78707 100644
 --- a/node_modules/expo-image-picker/ios/MediaHandler.swift
 +++ b/node_modules/expo-image-picker/ios/MediaHandler.swift
 @@ -303,7 +303,10 @@ internal struct MediaHandler {
@@ -14,3 +14,62 @@ index 6e4fbe1..ac5fe62 100644
        let resources = PHAssetResource.assetResources(for: asset)
        if let resource = resources.first(where: { $0.type == .fullSizeVideo }) ?? resources.first(where: { $0.type == .video }) {
          let originalFilename = resource.originalFilename
+@@ -375,12 +378,22 @@ internal struct MediaHandler {
+     // asset as *adjusted* and will re-render a temporary file for us. Copying the resource bytes
+     // ourselves is dramatically faster because it just streams the already-existing file.
+ 
++    // VINTAGE patch: the Post tab's LIBRARY picks videos here, and the app has Photos access, so
++    // this path runs for most clips. Three changes. Photos may bring the resource down from
++    // iCloud: without options it will not, and a clip 'Optimize iPhone Storage' sent away failed
++    // every time. A failure is caught, and the item provider below is asked instead, as the
++    // comment at the end says it would be. And a slow-motion clip, or one edited in Photos whose
++    // edit has not been rendered to a file of its own, never takes this path: its resource here
++    // is the original, which plays at normal speed or untrimmed, and the item provider renders
++    // the version the member sees in Photos.
+     if options.videoExportPreset == .passthrough, let assetId = selectedVideo.assetIdentifier {
+       let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil)
+-      if let asset = fetchResult.firstObject {
++      if let asset = fetchResult.firstObject, !asset.mediaSubtypes.contains(.videoHighFrameRate) {
+         // Prefer the full-size resource when available, otherwise fall back to the default `.video`.
+         let resources = PHAssetResource.assetResources(for: asset)
+-        if let resource = resources.first(where: { $0.type == .fullSizeVideo }) ??
++        let rendered = resources.contains(where: { $0.type == .fullSizeVideo })
++        let adjusted = resources.contains(where: { $0.type == .adjustmentData })
++        if rendered || !adjusted, let resource = resources.first(where: { $0.type == .fullSizeVideo }) ??
+           resources.first(where: { $0.type == .video }) {
+           // Determine the file extension from the original filename so we preserve it (e.g. .MOV / .MP4)
+           let originalFilename = resource.originalFilename
+@@ -389,16 +402,23 @@ internal struct MediaHandler {
+ 
+           // Stream the resource into our cache directory. This API is asynchronous but doesn't require
+           // a temporary file like `loadFileRepresentation`.
+-          try await PHAssetResourceManager.default().writeData(for: resource, toFile: destinationUrl, options: nil)
+-
+-          // Build and return the result using the helper.
+-          let mimeType = getMimeType(from: destinationUrl.pathExtension)
+-          return try buildVideoResult(
+-            for: destinationUrl,
+-            withName: originalFilename,
+-            mimeType: mimeType,
+-            assetId: assetId
+-          )
++          let requestOptions = PHAssetResourceRequestOptions()
++          requestOptions.isNetworkAccessAllowed = true
++          do {
++            try await PHAssetResourceManager.default().writeData(for: resource, toFile: destinationUrl, options: requestOptions)
++
++            // Build and return the result using the helper.
++            let mimeType = getMimeType(from: destinationUrl.pathExtension)
++            return try buildVideoResult(
++              for: destinationUrl,
++              withName: originalFilename,
++              mimeType: mimeType,
++              assetId: assetId
++            )
++          } catch {
++            // Whatever was written is not kept; the item provider is asked below.
++            try? FileManager.default.removeItem(at: destinationUrl)
++          }
+         }
+       }
+       // If anything above fails we'll gracefully fall back to the existing (slower) path below.

@@ -8,9 +8,10 @@ import {
   selectionSheetsOpened,
   type LibraryAccess,
 } from "@/darkroom/access";
-import { gated } from "@/darkroom/discovery";
+import { gatedWith } from "@/darkroom/discovery";
 import { developedAt } from "@/darkroom/history";
-import { darkroomAvailable, darkroomSource } from "@/darkroom/source";
+import { clipPostedAt } from "@/darkroom/postedClips";
+import { darkroomAvailable, darkroomSource, rollSource } from "@/darkroom/source";
 import type { LibrarySource, Print } from "@/darkroom/types";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { watchLibrary } from "@/utils/library";
@@ -37,15 +38,22 @@ import { afterTabSettles } from "./settle";
 
 /**
  * The Post tab's roll: the member's own photographs, newest first, read
- * on this phone a bounded page at a time, and the one selected.
+ * on this phone a bounded page at a time, and the one selected. Their
+ * clips stand among them, in the order they were taken, as the iPhone's
+ * own camera roll shows them (`rollSource`): each is a `Print` with its
+ * length, selected, shown and posted as a photograph is, and opened as a
+ * clip (`openPrint`). The Memory Room's own reads are photographs only.
  *
  * Nothing happens until the tab is in front. The pager mounts it beside
  * Search and Activity before the member has gone near it, so until it is
  * first focused it asks nothing — not even what access it has — and
  * draws no photograph. Once in front, after the tab's own animation, it
  * reads the access iOS already gave (which never asks), and with full or
- * limited access the newest page: 60 photographs, through the Memory
- * Room's own gate, which keeps no more than two questions outstanding.
+ * limited access the newest page: 60 photographs and clips, through the
+ * Memory Room's own gate (`gatedWith`), which keeps no more than two
+ * questions outstanding between them: the roll's question of Photos is a
+ * different one from the room's, photographs and clips together, but it
+ * waits in the same line, in front of the room's own reading.
  * Each page after that is one more bounded question, a stretch of time
  * older than the last photograph read, as the member scrolls toward the
  * end; 1,200 at most: further back is the Memory Room's, a tap or a slide away.
@@ -73,7 +81,9 @@ import { afterTabSettles } from "./settle";
  * the background counted as time away; a photograph newer than the
  * newest shown (one just taken, or just shared) is selected as it
  * arrives; and once the selected photograph has been posted, the
- * selection moves to the newest not yet posted.
+ * selection moves to the newest not yet posted. A clip posted from the
+ * roll moves it on too, for as long as the app stays open: it is noted in
+ * memory only, never written (`clipPostedAt`).
  */
 export interface Roll {
   phase: RollPhase;
@@ -114,11 +124,20 @@ const ALL_PAGES = Math.ceil(ROLL_CAP / ROLL_PAGE) + 1;
 
 const allowedAccess = (a: LibraryAccess | null) => a === "full" || a === "limited";
 
+/**
+ * When one of the roll's photographs or clips was posted from this phone:
+ * a photograph from the Memory Room's history, kept on the phone; a clip
+ * from this session's memory only (`clipPostedAt`), since nothing is
+ * written of a clip.
+ */
+const postedFromHere = (id: string): number | null => developedAt(id) ?? clipPostedAt(id);
+
 export function useRoll(focused: boolean): Roll {
   const available = darkroomAvailable();
   const source = useMemo<LibrarySource | null>(() => {
-    const s = available ? darkroomSource() : null;
-    return s ? gated(s) : null;
+    const s = available ? rollSource() : null;
+    // Through the Memory Room's own gate: the roll's question is another of the same Photos.
+    return s ? gatedWith(s, darkroomSource() ?? s) : null;
   }, [available]);
 
   const [phase, setPhaseState] = useState<RollPhase>(available ? "waiting" : "unavailable");
@@ -222,7 +241,7 @@ export function useRoll(focused: boolean): Roll {
       }
       let moved: string | null | undefined;
       try {
-        moved = afterPosting(sel, shown.current, developedAt);
+        moved = afterPosting(sel, shown.current, postedFromHere);
       } catch {
         moved = undefined;
       }

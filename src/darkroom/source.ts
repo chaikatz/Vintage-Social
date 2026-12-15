@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { isDemoMode } from "@/lib/env";
-import { nativeSource } from "./nativeSource";
+import { nativeRollSource, nativeSource } from "./nativeSource";
 import type { LibrarySource } from "./types";
 
 /**
@@ -17,6 +17,22 @@ export function darkroomAvailable(): boolean {
 
 export function darkroomSource(): LibrarySource | null {
   if (Platform.OS === "ios") return nativeSource;
+  return demoLibrary();
+}
+
+/**
+ * What the Post tab's roll reads, wherever the room can be: on the iPhone,
+ * the same library with its clips among the photographs, as the camera
+ * roll shows them (`nativeRollSource`); the Memory Room keeps to
+ * photographs (`darkroomSource`). The browser's demo library has
+ * photographs only, and is the same for both.
+ */
+export function rollSource(): LibrarySource | null {
+  if (Platform.OS === "ios") return nativeRollSource;
+  return demoLibrary();
+}
+
+function demoLibrary(): LibrarySource | null {
   if (Platform.OS !== "web") return null;
   if (!isDemoMode()) return null;
   // Required lazily so the phone's bundle never evaluates the demo library.

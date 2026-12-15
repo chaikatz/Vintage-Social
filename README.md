@@ -187,8 +187,9 @@ builds, and most only to demo mode:
   compose flow).
 - **The Post tab:** its roll reads the demo library (about thirty bundled
   photographs, the newest some hundred days old; no camera tile, and the
-  clip's limit is written under the line, since the browser's picker has
-  no trimmer). Recent slides to the Memory Room's door under a mouse or a
+  clip's limit is written under the line, since the demo's roll holds no
+  clips to wear their lengths and the browser has no trimmer to offer).
+  Recent slides to the Memory Room's door under a mouse or a
   finger in the same pager, by the same rule, as on the phone (`PostPager`,
   `src/post/slide.ts`); in the browser only, a mouse dragged across it
   picks up no picture and selects no words, and the click that ends a
@@ -795,15 +796,21 @@ room's door. Top to bottom:
   iCloud says IN ICLOUD in its corner after twelve seconds. A tap on it
   opens the editor.
 - **The line.** LIBRARY at the left, the iPhone's own picker, which needs
-  no permission, in small, widely spaced capitals in the soft ink; VIDEO
-  beside it, the clip's picker, up to 60 seconds (it stays its own word:
-  its picker is the one with the trimmer, and one picker for both would
-  have lost the trimmer and handed the editor a different file); and
-  POST → at the right, in bold capitals in ink, which opens the selected
+  no permission, in small, widely spaced capitals in the soft ink: it
+  offers photographs and videos together, as Photos keeps them (from
+  1.4; there used to be a VIDEO beside it, the clip's own picker with the
+  system trimmer, and members did not see that a video could be posted).
+  No system editor is asked for: a clip over a minute is refused as it is
+  picked, "Too long", in VIDEO's old words. On the iPhone the refusal
+  offers TRIM beside CANCEL, which opens the iPhone's trimmer, VIDEO's old
+  picker (videos only, cut to the minute before it is handed over): the
+  member chooses the clip again there and cuts it to length without
+  leaving VINTAGE, or trims it in Photos. POST → at the right, in bold capitals in ink, opens the selected
   photograph in the editor. POST, a tap on the photograph, or a second
   tap on the selected cell (400 ms after selecting, so a double tap does
-  not post) opens the editor. Under the line, only where there is no
-  trimmer (a browser), "Clips up to 60 seconds."
+  not post) opens the editor. Under the line, everywhere but the iPhone
+  (a browser, Android), "Clips up to 60 seconds."; LIBRARY's VoiceOver
+  hint says it on the iPhone.
 - **The roll.** Newest first, four to a row, edge to edge, two points
   between; on the iPhone the camera first, a tile of paper ruled in the
   strong line with the camera's small mark; the selected photograph in a
@@ -811,7 +818,14 @@ room's door. Top to bottom:
   selects it; tapped from far down the roll, the page goes back up to it.
   Under full access screenshots are left out, as the room leaves them
   out; under limited access every photograph the member chose shows, and
-  the tile after the camera is SHARE MORE.
+  the tile after the camera is SHARE MORE. The member's clips stand among
+  the photographs where they were taken, as on the iPhone's camera roll
+  (`nativeRollSource`, from 1.4; the Memory Room still reads photographs
+  only): each wears its length in the bottom-right corner ("0:12"), small
+  figures in white lifted by a shadow, and VoiceOver hears "Video, 12
+  seconds, …". A clip is selected, shown and posted as a photograph is:
+  in the frame it is its first frame, stamped, its length in the
+  top-right corner.
 
 **The Memory Room, by the header or a slide.** The page is a two-page
 pager (`PostPager`), the app's own on the iPhone and in the browser
@@ -856,20 +870,36 @@ Leaving the tab or the app stops it, and a copy that still arrives is
 deleted. Only if Photos cannot make that rendition is the photograph's
 own file read instead, as the picker's last resort (iOS brings the
 original down for it, and leaving the tab does not stop that read),
-then decoded to the editor's size. One way in opens at a time; every
-control, and the pager, rests while it does.
+then decoded to the editor's size. A clip from the roll is opened as a
+picked clip is (`clipParamsFor`): Photos hands over its file, bringing
+it down from iCloud when it must (waited for up to three minutes, or
+until the tab is left), and it is copied into the app's caches; the
+editor opens it as a video with the size, length and date the roll read,
+and every rule a picked clip meets there and in the outbox follows. One
+over the minute is refused first, "Too long" (with TRIM, as LIBRARY's),
+before its file is asked for; but Photos is asked once how long it is
+now (`clipSecondsNow`), since the length the roll read further down can
+be from before the member trimmed it in Photos. A clip Photos refuses
+outright (a slow-motion clip it cannot write out) says to try again or
+choose it in LIBRARY, not that it is in iCloud. No library identifier
+goes with a clip, so nothing reads where it was made and the Memory Room
+hears nothing of it; the roll alone notes, in memory and for the
+session only, which clip each copy came from, so that once the outbox
+has the post the selection moves on past it as it does past a posted
+photograph (`src/darkroom/postedClips.ts`). One way in opens at
+a time; every control, and the pager, rests while it does.
 
 Its states, all in the same frame, in the paper ruled in the strong
 line: before the tab has been in front, a well and wells; never asked,
 "Your photographs, right here." and CONTINUE, which is when iOS asks;
 refused, CHOOSE A PHOTOGRAPH (the picker, which needs no access) and
-under it the way to Settings (LIBRARY, VIDEO and the camera still work);
+under it the way to Settings (LIBRARY and the camera still work);
 reading, a well with a spinner after 400 ms; an empty library, or an
 empty selection with SHARE MORE; a library that would not answer, TRY
 AGAIN, never shown as empty. Without a library (Android, a browser
 outside the demo) there is no room and no pager: the header keeps the
-plain "Post", and the page is CHOOSE A PHOTOGRAPH, LIBRARY, VIDEO, the
-camera and the clip's limit.
+plain "Post", and the page is CHOOSE A PHOTOGRAPH, LIBRARY, the camera
+and the clip's limit.
 
 It reads nothing before it is first in front — the pager mounts it
 beside Search and Activity — and draws no photograph until then; once in
@@ -902,9 +932,10 @@ pure, in `src/post/roll.ts`, `slide.ts`, `stamp.ts` and `panels.ts`;
 - Videos (≤60s) upload as recorded with a poster-frame thumbnail — the
   poster is made whether or not it is uploaded, because a grid square can't
   play a movie. They live in the normal feed and grid; there is no
-  video-specific surface. Picking one opens the system trimmer on iOS, so a
-  long clip is cut to length in the picker instead of being chosen and then
-  refused.
+  video-specific surface. A clip is chosen where the photographs are, in
+  the Post tab's roll and in LIBRARY; one over the minute is refused as it
+  is chosen, and on iOS the refusal's TRIM opens the system trimmer, which
+  cuts it to length before it is handed over.
 - A video's filter is applied live on every play rather than burned into the
   file — burning it in means a server-side transcode VINTAGE doesn't do yet,
   and the original footage is kept intact meanwhile. Photographs are baked,

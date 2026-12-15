@@ -2279,7 +2279,9 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 7. Post tab → Continue → allow access (if VINTAGE was allowed before, the
    roll is already there and iOS does not ask). The page is "Recent ·
    Memory Room" at the top, the newest photograph large with its date
-   stamp, LIBRARY · VIDEO and POST → under it, the roll under that. Tap a
+   stamp, LIBRARY and POST → under it (no VIDEO: from 1.4 videos are in
+   LIBRARY and the roll), the roll under that, its clips among the
+   photographs, each with its length in the corner. Tap a
    photograph, then POST → editor (the stamp is on) → Share to VINTAGE;
    it appears at the top of Home. Back on the Post tab, the frame shows
    the newest photograph not yet posted, not the one just posted. Then
@@ -2292,8 +2294,24 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    opens again. A slow slide let go short of half, a quick short flick
    (a thumb's width), a scroll of the roll or a diagonal drag does not:
    the page stays, or slides back to Recent.
-8. Post a photograph from Library, and a short film from Video. Both play
-   and show when opened.
+8. Post a photograph from Library, and a short film twice: once by
+   tapping a clip in the roll (its length in the corner) and then POST →,
+   once picked from Library. The editor opens each as a video. Back on
+   the Post tab after the roll's clip has posted, the frame moves on to
+   the newest not yet posted, as it does after a photograph (until the
+   app is quit: a clip is remembered in memory only). A clip over a
+   minute, from either, says "Too long" with Cancel and Trim: Cancel
+   opens nothing; Trim opens the iPhone's trimmer on your videos, and the
+   clip chosen there again and cut to the minute opens in the editor.
+   Trim a long clip in Photos instead, come back and tap it in the roll:
+   it opens (the roll's corner may still show the old length). Pick a
+   clip kept only in iCloud (Settings → Photos → Optimize iPhone Storage)
+   from Library, and a slow-motion clip from Library and from the roll:
+   each opens, and the slow-motion one plays slowed as in Photos (this
+   needs a native build with this round's image-picker patch). If the
+   roll's slow-motion clip will not open, it says "Try again in a moment,
+   or choose it in Library", not iCloud, and Library then opens it. Both
+   play and show when opened.
 9. From the second account: like and comment on it. Activity shows both;
    a notification arrives if allowed. Under it, your own account reads
    "1 like" (before, "No likes yet"), and a tap lists the second account;

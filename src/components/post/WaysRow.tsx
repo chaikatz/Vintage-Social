@@ -11,15 +11,14 @@ import { MAX_VIDEO_SECONDS } from "@/utils/validation";
  * no permission), and POST → at the right, in bold, widely spaced
  * capitals in ink, which opens the selected photograph in the editor.
  *
- * Beside LIBRARY, in its type, VIDEO: the clip's way in (up to a minute,
- * in the same feed and grid). The picker the clip needs is the iPhone's
- * own with its trimmer (expo-image-picker's UIImagePickerController,
- * `allowsEditing`), which holds a clip to the minute; LIBRARY's is the
- * photo picker (PHPicker), which has no trimmer and would crop a
- * photograph square if it were asked to edit. One picker for both would
- * hand the editor a different file for a clip and lose the trimmer, so
- * the two stay two words on the one line. Where there is no roll on a
- * phone (Android) the camera is a word here too.
+ * LIBRARY is the one way in from the iPhone's picker, for photographs and
+ * videos alike, as Photos keeps them together (`pickFromLibrary("any")`).
+ * There used to be a VIDEO beside it, the clip's own picker, and members
+ * did not see that a video could be posted at all: a clip is chosen where
+ * the photographs are now, in the picker and in the roll under the line,
+ * where each clip wears its length. The minute a clip may run is said in
+ * LIBRARY's hint, and to anyone who picks a longer one. Where there is no
+ * roll on a phone (Android) the camera is a word here too.
  *
  * POST stands only while there is a photograph to post; in every other
  * state its place is kept empty, so the line keeps its shape. At the
@@ -29,7 +28,13 @@ import { MAX_VIDEO_SECONDS } from "@/utils/validation";
 
 const BAR_TYPE_CAP = 1.8;
 
-export type WayName = "camera" | "video" | "photo";
+/**
+ * The ways in that may be opening: the line's own two (LIBRARY, and the
+ * camera where it is a word), and the frame's panel's CHOOSE A PHOTOGRAPH
+ * (the picker for photographs), which holds the line while it opens but
+ * spins only in the panel.
+ */
+export type WayName = "camera" | "library" | "photo";
 
 export function WaysRow({
   frame,
@@ -39,7 +44,6 @@ export function WaysRow({
   busy,
   held,
   onLibrary,
-  onVideo,
   onCamera,
   onPost,
 }: {
@@ -53,7 +57,6 @@ export function WaysRow({
   busy: WayName | null;
   held: boolean;
   onLibrary: () => void;
-  onVideo: () => void;
   onCamera?: () => void;
   onPost: () => void;
 }) {
@@ -63,18 +66,10 @@ export function WaysRow({
         <Way
           testID="post-way-library"
           label="Library"
-          hint="Opens your photo library. Nothing is shared until you choose Share to VINTAGE."
-          busy={busy === "photo"}
+          hint={`Opens your photo library: photographs, and videos up to ${MAX_VIDEO_SECONDS} seconds. Nothing is shared until you choose Share to VINTAGE.`}
+          busy={busy === "library"}
           held={held}
           onPress={onLibrary}
-        />
-        <Way
-          testID="post-way-video"
-          label="Video"
-          hint={`Up to ${MAX_VIDEO_SECONDS} seconds, same feed, same grid`}
-          busy={busy === "video"}
-          held={held}
-          onPress={onVideo}
         />
         {camera && onCamera ? (
           <Way testID="post-way-camera" label="Camera" hint="Take one now" busy={busy === "camera"} held={held} onPress={onCamera} />
@@ -115,7 +110,7 @@ function Way({
   onPress,
 }: {
   testID: string;
-  /** What the line prints and VoiceOver reads: one name, so Voice Control's "Tap Video" finds what the eye sees. */
+  /** What the line prints and VoiceOver reads: one name, so Voice Control's "Tap Library" finds what the eye sees. */
   label: string;
   hint: string;
   busy: boolean;

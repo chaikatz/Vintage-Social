@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import Feather from "@expo/vector-icons/Feather";
 import { printSource } from "@/darkroom/printSource";
 import type { Print } from "@/darkroom/types";
-import { CAMERA_LINE, CAMERA_MARK, cellLabel, GAP, SELECTED_BORDER, type RollRow as Row } from "@/post/roll";
+import { CAMERA_LINE, CAMERA_MARK, cellLabel, CLIP_MARK, clipLength, GAP, isClip, SELECTED_BORDER, type RollRow as Row } from "@/post/roll";
 import { colors, type } from "@/theme";
 
 /**
@@ -17,6 +17,14 @@ import { colors, type } from "@/theme";
  * the paper, ruled in the strong line, with the camera's small mark in
  * ink. Under a limited selection the tile after it is SHARE MORE, in the
  * same paper, the way to let VINTAGE see more.
+ *
+ * A clip stands among the photographs where it was taken, as the
+ * iPhone's camera roll shows it: its first frame, with its length in the
+ * bottom-right corner in small figures ("0:12"), white on the picture and
+ * lifted off a light one by a soft shadow, never by a band laid over it
+ * (`CLIP_MARK`). The mark is for the eye; VoiceOver hears the length in
+ * the cell's name ("Video, 12 seconds, …"). A tap selects it and a tap
+ * on it selected opens it, as a photograph's does; it opens as a video.
  *
  * A row is drawn again only when something in it changes: the selection
  * moving in or out of it, a cell opening, the tab letting its pictures go.
@@ -145,6 +153,17 @@ export const RollCell = React.memo(function RollCell({
           accessibilityIgnoresInvertColors
         />
       )}
+      {isClip(print) && !released ? (
+        <Text
+          testID="post-cell-length"
+          style={styles.length}
+          maxFontSizeMultiplier={CLIP_MARK.typeCap}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        >
+          {clipLength(print.duration)}
+        </Text>
+      ) : null}
       {selected ? <View testID="post-cell-box" style={styles.box} pointerEvents="none" /> : null}
       {busy ? (
         <View style={styles.scrim} pointerEvents="none">
@@ -221,6 +240,18 @@ const styles = StyleSheet.create({
   },
   more: { gap: 8 },
   moreWord: { fontFamily: type.mono, fontSize: 9, letterSpacing: 1.8, textTransform: "uppercase", color: colors.ink, textAlign: "center" },
+  // The clip's length, as the camera roll sets it: the corner, small figures, white lifted by a shadow.
+  length: {
+    position: "absolute",
+    right: CLIP_MARK.cell.inset,
+    bottom: CLIP_MARK.cell.inset,
+    fontFamily: type.mono,
+    fontSize: CLIP_MARK.cell.size,
+    color: colors.onPhotoWord,
+    textShadowColor: colors.onPhotoWordShadow,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: CLIP_MARK.shadow,
+  },
   well: { backgroundColor: colors.paperSunken },
   wellDim: { opacity: 0.7 },
 });

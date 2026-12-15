@@ -1,12 +1,12 @@
 // The Post tab, walked through the real interface in the demo web build, as
 // the owner's mock draws it: RECENT and MEMORY ROOM in the header; the
-// selected photograph large on the paper with its date stamp; LIBRARY,
-// VIDEO and POST → under it; the roll → the page measured against the mock
+// selected photograph large on the paper with its date stamp; LIBRARY
+// and POST → under it, and no VIDEO; the roll → the page measured against the mock
 // at 390 points → a photograph tapped, selected and seen large, a landscape
 // one standing in the middle of the same frame → POST into the editor (the
 // stamp on), and back to the same one → the photograph itself tapped → the
 // selected cell tapped again → a cell tapped from far down brings the
-// frame back → LIBRARY and VIDEO → the Memory Room: MEMORY ROOM tapped, and
+// frame back → LIBRARY, for photographs and videos alike → the Memory Room: MEMORY ROOM tapped, and
 // back lands on Recent; a slow slide past half, by mouse and by finger; a
 // short slide, a quick nudge, a vertical scroll and a diagonal drift that
 // do not; the tabs' own pager held still while the tab is in front, and
@@ -26,8 +26,10 @@
 // The browser build reads the room's small bundled demo library
 // (src/darkroom/demoSource.ts): about thirty photographs, the newest some
 // hundred days old. It has no camera, so the roll has no camera tile, and
-// LIBRARY and VIDEO open the browser's file chooser; the clip's limit is
-// written under the line, since the browser's picker has no trimmer. To see
+// LIBRARY opens the browser's file chooser, for images and videos alike
+// (there is no VIDEO beside it any more); the clip's limit is written under
+// the line, since the demo's roll holds photographs only and shows no
+// clip's length. To see
 // the states the demo cannot reach (access never asked, refused, limited; a
 // library empty, failing, slow) and the iPhone's camera tile, the served
 // bundle is patched in the browser only (page.route), as round 26's walks
@@ -277,10 +279,12 @@ await wait(1200);
 const words = await text();
 check("The header names the two pages, Recent and Memory Room", /Recent/.test(words) && /Memory Room/.test(words));
 check(
-  "…the page says LIBRARY, VIDEO and POST, and nothing of the old doors",
-  ["Library", "Video", "Post"].every((w) => words.includes(w)) &&
+  "…the page says LIBRARY and POST, and nothing of the old doors, VIDEO among them",
+  ["Library", "Post"].every((w) => words.includes(w)) &&
+    !/\bVideo\b/.test(words) &&
     !/Rediscover something worth sharing|Every year, on this date|Further back|Enter the Memory Room|Set aside ·|Short video/.test(words),
 );
+check("…and no button is called Video", (await page.getByRole("button", { name: /^Video$/ }).count()) === 0);
 check("…and the page has no title of its own: the header's Post stays unseen", (await page.evaluate(() =>
   [...document.querySelectorAll("div")].some((d) => d.children.length === 0 && d.textContent === "Post" && getComputedStyle(d).opacity === "0"),
 )));
@@ -471,20 +475,23 @@ check(
   JSON.stringify({ down, visibleCell, heroBack, top: await rollTop() }),
 );
 
-// --- 7. LIBRARY and VIDEO ------------------------------------------------------------------------------------------
-// Each is let go with nothing chosen, as a member who cancels the picker does, and the page rests again.
+// --- 7. LIBRARY, for photographs and videos alike -------------------------------------------------------------------
+// It is let go with nothing chosen, as a member who cancels the picker does, and the page rests again. What the
+// chooser offers is read before it is let go: images and videos both, since there is no other way in for a clip.
 const chooser = async (name) => {
   const wanted = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
   await seen(page.getByRole("button", { name })).first().click();
   const opened = await wanted;
+  const accept = opened ? await opened.element().getAttribute("accept") : null;
   if (opened) await opened.setFiles([]);
   await wait(800);
-  return opened;
+  return { opened, accept };
 };
 const library = await chooser(/^Library$/);
-check("LIBRARY opens the browser's own chooser, for a photograph", library != null);
-const video = await chooser(/^Video$/);
-check("VIDEO opens it too, for a clip", video != null);
+check("LIBRARY opens the browser's own chooser", library.opened != null);
+const accepts = (library.accept ?? "").split(",").map((t) => t.trim());
+check("…which takes photographs and videos alike: image/* and video/*", accepts.includes("image/*") && accepts.includes("video/*"), String(library.accept));
+check("…and there is no VIDEO beside it", (await page.getByRole("button", { name: /^Video$/ }).count()) === 0);
 check("…and a picker let go with nothing chosen leaves the page as it was", !(await byId("post-post").first().isDisabled()) && path() === "/create");
 
 // --- 8. the Memory Room ----------------------------------------------------------------------------------------------
@@ -635,7 +642,7 @@ const state = async (init, ms = 3200) => {
     tile && tile.first && tile.bg === "rgb(250, 246, 239)" && tile.border === "1px" && tile.line === "rgb(213, 203, 184)" && tile.mark && tile.label === "Camera",
     JSON.stringify(tile),
   );
-  check("…and no clip note, its picker trimming the clip", (await p.locator('[data-testid="post-clip-note"]').count()) === 0);
+  check("…and no clip note: there the roll's clips wear their lengths, and a longer one is told so", (await p.locator('[data-testid="post-clip-note"]').count()) === 0);
   await shot("iphone", p);
   await p.context().close();
 }
@@ -706,14 +713,15 @@ for (const [w, h] of [[320, 568], [440, 956]]) {
   const frame = await boxOn(p, "post-hero");
   check(`…the frame 27 in from either edge, POST in view without scrolling, on its right edge`, frame && Math.abs(frame.x - 27) < 1 && post && post.bottom <= h - 49 && Math.abs(post.right - (w - 27)) < 1, JSON.stringify({ frame, post }));
   const line = await p.evaluate(() =>
-    ["Library", "Video", "Post"].every((word) =>
+    ["Library", "Post"].every((word) =>
       [...document.querySelectorAll("body *")].some((d) => {
         const r = d.getBoundingClientRect();
         return d.children.length === 0 && d.textContent?.trim() === word && r.width > 0 && r.right <= window.innerWidth && r.left >= 0;
       }),
     ),
   );
-  check(`…with LIBRARY, VIDEO and POST on the one line`, line);
+  check(`…with LIBRARY and POST on the one line`, line);
+  check(`…and no VIDEO on it`, (await p.getByRole("button", { name: /^Video$/ }).count()) === 0);
   await shot(String(w), p);
   await p.context().close();
 }

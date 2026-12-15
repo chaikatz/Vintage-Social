@@ -1,11 +1,12 @@
 import { Linking, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
-import { File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { INSTANT_MAX, isLostDate } from "@/darkroom/eligibility";
 import { cancelDevelop, developImage, libraryModule, onDevelopProgress } from "@/darkroom/nativeLibrary";
 import { prepareImage } from "@/media/nativeMedia";
 import { captureDateFromEpoch } from "./exif";
 import { sameNightWindow } from "./memories";
+import { clipSeconds } from "./composeDraft";
 import { PICKED_MAX_SIDE, PICKED_QUALITY } from "./pickForCompose";
 
 /**
@@ -593,4 +594,189 @@ export async function composeParamsFor(
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// A clip of the Post tab's roll
+// ---------------------------------------------------------------------------
+
+/** A clip of the roll, as the roll read it: a photograph's fields, and its length. */
+export interface LibraryClip extends LibraryPhoto {
+  /** Seconds, as Photos reports it. */
+  duration: number;
+}
+
+/**
+ * However long a clip takes to come down from iCloud, it is waited for no
+ * longer than this. Photos says nothing of a clip's progress through this
+ * door, so there is no stall to watch for, as there is for a photograph
+ * (`OPEN_TIMEOUT_MS`): only the whole wait is bounded. Leaving the tab
+ * ends the wait sooner. The request itself cannot be stopped from here,
+ * and runs on in Photos, as the photograph's last resort does
+ * (`composeParamsFor`); a file it writes into the app's caches after the
+ * wait is over is deleted as it comes.
+ */
+export const CLIP_OPEN_LONGEST_MS = 3 * 60_000;
+
+/** The app's own copies of the roll's clips, in its caches, which iOS clears in time. */
+const CLIPS = "roll-clips";
+
+let clipCopies = 0;
+
+/** A file address as the editor and the outbox read one: the library writes some as a bare path. */
+function asFileUri(uri: string | null | undefined): string | null {
+  if (typeof uri !== "string" || uri === "") return null;
+  if (uri.startsWith("file:")) return uri;
+  return uri.startsWith("/") ? `file://${uri}` : null;
+}
+
+/** Whether a file is in this app's own caches, and so the app's to keep or delete. */
+function inOwnCaches(uri: string): boolean {
+  const caches = Paths.cache.uri.replace(/\/+$/, "");
+  return uri.startsWith(`${caches}/`);
+}
+
+/**
+ * The clip as a file that is the app's own. Photos hands back the clip's
+ * own file in the library, which is copied into the caches at once (a copy
+ * on the same disk costs next to nothing), so the editor and the outbox
+ * read the app's file, as they read a picked clip, whatever Photos does
+ * with its library meanwhile. A slow-motion clip, kept by Photos as an
+ * edit over its original, is written out by the library into the app's
+ * caches already: that file is used as it is. Only the app's own copies
+ * are noted to be deleted (`keep`); the library's file never is.
+ */
+function ownCopy(found: string): string | null {
+  if (inOwnCaches(found)) return keep(found);
+  try {
+    const dir = new Directory(Paths.cache, CLIPS);
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    const ext = found.match(/\.([A-Za-z0-9]{2,4})$/)?.[1]?.toLowerCase() ?? "mov";
+    clipCopies += 1;
+    const copy = new File(Paths.cache, CLIPS, `${Date.now().toString(36)}-${clipCopies}.${ext}`);
+    new File(found).copy(copy);
+    return keep(copy.uri);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A clip's length as Photos has it now, in seconds, or null when Photos
+ * no longer has the clip (or would not say). One question over the clip's
+ * own millisecond, as the roll reads one instant (`INSTANT_MAX`), the clip
+ * found among its answers by its identifier; nothing else is read.
+ *
+ * The roll's length can be old. It reads Photos again from the top when
+ * the app comes back, but keeps what it read further down as it was
+ * (`mergeNewest`), so a clip the member has just trimmed in Photos, as
+ * "Too long" told them to, can still wear its old length there. Before a
+ * clip is refused for its length, this is asked.
+ */
+export async function clipSecondsNow(clip: Pick<LibraryClip, "id" | "creationTime">): Promise<number | null> {
+  try {
+    const page = await MediaLibrary.getAssetsAsync({
+      mediaType: "video",
+      createdAfter: clip.creationTime - 1,
+      createdBefore: clip.creationTime + 1,
+      first: INSTANT_MAX,
+    });
+    const found = page.assets.find((a) => a.id === clip.id);
+    return found && Number.isFinite(found.duration) && found.duration > 0 ? found.duration : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the editor is handed for a clip of the roll: the parameters a picked clip comes with. */
+export type ClipParams = {
+  uri: string;
+  mediaType: "video";
+  width: string;
+  height: string;
+  duration: string;
+  takenAt: string;
+};
+
+/**
+ * How opening a clip of the roll ended: its parameters; stopped (the tab
+ * was left, nothing to say); no file came (`"cloud"`: not on this phone,
+ * and not brought down from iCloud in time); or Photos refused it outright,
+ * or its copy could not be made (`"unreadable"`: a slow-motion clip the
+ * library could not write out among them, which no wait will mend).
+ */
+export type ClipOpened = { status: "ok"; params: ClipParams } | { status: "stopped" | "cloud" | "unreadable" };
+
+/**
+ * What the editor opens on a clip of the Post tab's roll: the same
+ * parameters the picker hands over for one (`pickFromLibrary`), so the
+ * clip goes the way a picked clip goes from there: the editor's still
+ * and its film, its play and sound, and the outbox's develop, its size
+ * cap and its upload. Its size and length are the ones the roll read
+ * with it; its date is when Photos says it was taken, read as a
+ * photograph's is.
+ *
+ * Photos is asked for the clip (`getAssetInfoAsync`), and brings it down
+ * from iCloud when it must. That call answers with more than this wants,
+ * the place the clip was made among it: the file's address is the one
+ * answer read, and nothing else of it is kept or passed on. No library
+ * identifier goes with the clip either, so nothing reads its place for
+ * the Where sheet, and the Memory Room's list of what was posted never
+ * hears of it.
+ *
+ * Not opened (`ClipOpened`) when the clip is gone from the library, when
+ * Photos refuses it, when iCloud does not answer in
+ * `CLIP_OPEN_LONGEST_MS`, and when `signal` stopped it: a screen the
+ * member has left opens nothing, and a copy that comes late is deleted as
+ * it comes.
+ */
+export async function clipParamsFor(clip: LibraryClip, opts: { signal?: AbortSignal } = {}): Promise<ClipOpened> {
+  const { signal } = opts;
+  if (signal?.aborted) return { status: "stopped" };
+  const asked = MediaLibrary.getAssetInfoAsync(clip.id, { shouldDownloadFromNetwork: true });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: () => void = () => undefined;
+  const late = new Promise<"stopped" | "waited">((resolve) => {
+    timer = setTimeout(() => resolve("waited"), CLIP_OPEN_LONGEST_MS);
+    onAbort = () => resolve("stopped");
+    signal?.addEventListener("abort", onAbort);
+  });
+  // Photos refusing outright (an exception, not an empty answer) is told apart from a file that did not come.
+  const answer = await Promise.race([asked.catch(() => "refused" as const), late]);
+  if (timer) clearTimeout(timer);
+  signal?.removeEventListener("abort", onAbort);
+  if (answer === "stopped" || answer === "waited") {
+    // A slow-motion clip the library writes out all the same, into the app's caches, is not kept.
+    asked
+      .then((after) => {
+        const file = asFileUri(after?.localUri);
+        if (file && inOwnCaches(file)) throwAway(file);
+      })
+      .catch(() => undefined);
+    return { status: answer === "stopped" ? "stopped" : "cloud" };
+  }
+  if (answer === "refused") return { status: signal?.aborted ? "stopped" : "unreadable" };
+  const found = asFileUri(answer?.localUri);
+  if (!found || signal?.aborted) {
+    if (found && inOwnCaches(found)) throwAway(found);
+    return { status: signal?.aborted ? "stopped" : "cloud" };
+  }
+  const uri = ownCopy(found);
+  if (!uri) return { status: signal?.aborted ? "stopped" : "unreadable" };
+  if (signal?.aborted) {
+    discardOpened(uri);
+    return { status: "stopped" };
+  }
+  return {
+    status: "ok",
+    params: {
+      uri,
+      mediaType: "video",
+      width: String(Math.round(clip.width)),
+      height: String(Math.round(clip.height)),
+      // Whole seconds, held to the 1 to 60 the posts table accepts, as a picked clip's are.
+      duration: String(clipSeconds(clip.duration * 1000)),
+      takenAt: captureDateFromEpoch(clip.creationTime) ?? "",
+    },
+  };
 }

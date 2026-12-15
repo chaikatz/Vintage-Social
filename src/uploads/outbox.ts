@@ -13,6 +13,7 @@ import { prepareImage } from "@/media/nativeMedia";
 import { bakeVideo, inspectVideo, isInterruptedBake } from "@/filters/bakeVideo";
 import { getFilter } from "@/filters/presets";
 import { markDeveloped } from "@/darkroom/posted";
+import { noteClipPosted } from "@/darkroom/postedClips";
 import { rememberPlace } from "@/utils/reverseGeocode";
 import { showAlert } from "@/utils/alert";
 import { ownedPath } from "@/utils/storagePath";
@@ -982,6 +983,14 @@ async function followUpStep(live: Live, signal: AbortSignal): Promise<void> {
       markDeveloped(d.assetId);
     } catch {
       // Best-effort: a repeat later, never the post.
+    }
+  }
+  // A clip of the Post tab's roll, which carries no library identifier: the roll, in memory only, moves on past it.
+  if (d.kind === "video") {
+    try {
+      noteClipPosted(d.sourceUri);
+    } catch {
+      // Best-effort, as above.
     }
   }
   // The town it was taken in, learned now so the places view already knows.

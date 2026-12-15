@@ -332,6 +332,7 @@ vi.mock("@/api/tags", () => ({
   }),
 }));
 vi.mock("@/darkroom/posted", () => ({ markDeveloped: vi.fn() }));
+vi.mock("@/darkroom/postedClips", () => ({ noteClipPosted: vi.fn() }));
 vi.mock("@/utils/reverseGeocode", () => ({ rememberPlace: vi.fn(async () => undefined) }));
 vi.mock("@/utils/alert", () => ({ showAlert: vi.fn() }));
 vi.mock("@/demo/photos", () => ({ DEMO_PREFIX: "demo:" }));
@@ -366,6 +367,7 @@ const { queryClient } = await import("@/lib/queryClient");
 const { supabase } = await import("@/lib/supabase");
 const { tagMembers } = await import("@/api/tags");
 const { markDeveloped } = await import("@/darkroom/posted");
+const { noteClipPosted } = await import("@/darkroom/postedClips");
 const { rememberPlace } = await import("@/utils/reverseGeocode");
 const { showAlert } = await import("@/utils/alert");
 const { bakeVideo } = await import("@/filters/bakeVideo");
@@ -604,6 +606,8 @@ describe("a photograph, start to finish", () => {
 
     expect(tagMembers).toHaveBeenCalledWith(draft.id, "u1", ["u2"]);
     expect(markDeveloped).toHaveBeenCalledWith("asset-1");
+    // A photograph is the history's; only a clip is named to the roll's memory.
+    expect(noteClipPosted).not.toHaveBeenCalled();
     expect(rememberPlace).toHaveBeenCalledWith({ lat: 55.975, lng: -3.17 });
     expect(refresh).toHaveBeenCalledTimes(1);
 
@@ -711,6 +715,10 @@ describe("a clip, start to finish", () => {
     // The source copy goes once it has been developed.
     expect(h.files.has(jobPath(draft.id, "source.mov"))).toBe(false);
     expect(h.files.has(jobPath(draft.id, "media.mp4"))).toBe(true);
+    // Once the server has it, the roll is told which file went up (the draft's own, as compose handed it over),
+    // so a clip of the roll is moved on past; nothing else of it is said.
+    expect(noteClipPosted).toHaveBeenCalledTimes(1);
+    expect(noteClipPosted).toHaveBeenCalledWith(draft.sourceUri);
   });
 
   it("waits for the app to be open when the bake was interrupted, then develops it again", async () => {
@@ -824,6 +832,7 @@ describe("failures and retries", () => {
     expect(h.inserts).toHaveLength(0);
     expect(tagMembers).not.toHaveBeenCalled();
     expect(markDeveloped).not.toHaveBeenCalled();
+    expect(noteClipPosted).not.toHaveBeenCalled();
     expect(getPendingPosts()[0].state).toBe("failed");
   });
 

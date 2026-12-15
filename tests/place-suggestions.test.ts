@@ -351,7 +351,8 @@ describe("the files that leave the phone", () => {
     expect(prepare).not.toMatch(/return \{ uri(,| \})/);
     // The camera's photograph and the system picker's both come through it.
     expect(pick).toMatch(/return paramsForPicked\(withDatesOnly\(result\.assets\[0\]\), "photo"\);/);
-    expect(pick).toMatch(/const params = await paramsForPicked\(asset, mediaType\);/);
+    // LIBRARY's picker hands photographs and videos alike: whatever is not a clip is a photograph, and decoded.
+    expect(pick).toMatch(/const params = await paramsForPicked\(asset, isVideo \? "video" : "photo"\);/);
     // The outbox posts a None photograph as it is only when it is already a JPEG small enough: the editor's copy.
     expect(code("src/uploads/outbox.ts")).toMatch(/const final = d\.filterBaked && sourceLong <= FEED_MAX && \/\\\.jpe\?g\$\/i\.test\(source\.split\("\?"\)\[0\]\);/);
   });

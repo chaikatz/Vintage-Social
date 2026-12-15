@@ -3,9 +3,12 @@ import { DEMO_PREFIX } from "@/demo/photos";
 import { connection, developLocal, discardDeveloped } from "@/darkroom/develop";
 import type { Print } from "@/darkroom/types";
 import { showAlert } from "@/utils/alert";
-import { composeParamsFor, discardOpened } from "@/utils/library";
+import { clipTooLong } from "@/utils/composeDraft";
+import { noteClipOpened } from "@/darkroom/postedClips";
+import { clipParamsFor, clipSecondsNow, composeParamsFor, discardOpened } from "@/utils/library";
 import { forgetPhotoPoint } from "@/utils/photoPoint";
-import type { PickedParams } from "@/utils/pickForCompose";
+import { pickFromLibrary, sayClipTooLong, type PickedParams } from "@/utils/pickForCompose";
+import { isClip } from "./roll";
 
 /**
  * A photograph from the Post tab's roll, opened in the editor.
@@ -23,12 +26,31 @@ import type { PickedParams } from "@/utils/pickForCompose";
  * opened as the room opens them. Either way the editor slides in as it
  * does from the pickers: nothing here says it came from the room.
  *
+ * A clip of the roll goes the way a clip picked in LIBRARY goes
+ * (`clipParamsFor`): the editor is handed the same parameters, a file of
+ * the app's own with the clip's size, length and date, and opens it as a
+ * video, with every rule a picked clip meets there and in the outbox. One
+ * over the minute is refused before its file is asked for, in the
+ * picker's own words (`sayClipTooLong`); but first Photos is asked how long
+ * it is now (`clipSecondsNow`), since the length the roll read can be from
+ * before the member trimmed it in Photos. On the iPhone the refusal offers
+ * TRIM, which opens the iPhone's trimmer to choose it again and cut it to
+ * the minute (`pickFromLibrary("trim")`), and the trimmed clip goes to the
+ * editor instead. Its library identifier does not go with it, so nothing
+ * reads where it was made, and the Memory Room, which holds photographs
+ * only, is told nothing of it; only the roll, in memory, notes which clip
+ * the copy came from, to move on past it once it is posted
+ * (`noteClipOpened`).
+ *
  * `signal` is the tab's: leaving it, or the app going to the background,
  * stops the work, and the answer is null. A photograph that could not be
  * opened is said so here, after the fact, in the words the library
- * picker uses, and the answer is null too.
+ * picker uses, and the answer is null too. A clip Photos refused outright
+ * (a slow-motion clip it could not write out, say) is not said to be in
+ * iCloud: waiting will not mend it, and LIBRARY's picker may.
  */
 export async function openPrint(print: Print, signal?: AbortSignal): Promise<PickedParams | null> {
+  if (isClip(print)) return openClip(print, signal);
   if (typeof print.uri === "number" || print.uri.startsWith(DEMO_PREFIX)) {
     const result = await developLocal(print, { signal });
     if (result.status === "ok") {
@@ -44,6 +66,33 @@ export async function openPrint(print: Print, signal?: AbortSignal): Promise<Pic
   );
   if (params) return { ...params, assetId: print.id };
   if (!signal?.aborted) await sayNotOpened();
+  return null;
+}
+
+/** A clip of the roll, opened as a clip; one over the minute is refused, as LIBRARY refuses it. */
+async function openClip(print: Print, signal?: AbortSignal): Promise<PickedParams | null> {
+  let seconds = print.duration ?? 0;
+  if (clipTooLong(seconds * 1000)) {
+    const now = await clipSecondsNow({ id: print.id, creationTime: print.takenAt });
+    if (signal?.aborted) return null;
+    if (now != null) seconds = now;
+  }
+  if (clipTooLong(seconds * 1000)) {
+    const trim = await sayClipTooLong();
+    return trim && !signal?.aborted ? pickFromLibrary("trim") : null;
+  }
+  const opened = await clipParamsFor(
+    { id: print.id, uri: String(print.uri), width: print.width, height: print.height, creationTime: print.takenAt, duration: seconds },
+    { signal },
+  );
+  if (opened.status === "ok") {
+    noteClipOpened(opened.params.uri, print.id);
+    return opened.params;
+  }
+  if (opened.status === "cloud") await sayNotOpened();
+  else if (opened.status === "unreadable") {
+    showAlert("Couldn’t open that one", "It couldn’t be read here. Try again in a moment, or choose it in Library.");
+  }
   return null;
 }
 

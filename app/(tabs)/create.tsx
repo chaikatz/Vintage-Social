@@ -59,16 +59,22 @@ export { RecoverPage as ErrorBoundary } from "@/navigation/Recover";
  * photographs, and the one they tap, large, one tap from the editor.
  *
  * One photograph per post. Short videos are allowed but live in the same
- * feed and grid as everything else — there is no separate video surface.
+ * feed and grid as everything else — there is no separate video surface,
+ * and no separate way in for one either: a clip is found where the
+ * photographs are, as on the iPhone's own camera roll.
  *
  * Two pages, side by side, named in the header the tabs share
  * (`PostHeader`): RECENT, which this is, and MEMORY ROOM. Recent, top to
  * bottom: the selected photograph on the paper, in a 4:5 frame 27 points
  * in from either edge, at the shape the editor will post it, with
  * VINTAGE's date stamp on it as its post will carry it; LIBRARY (the
- * iPhone's own picker) and VIDEO at the left of the line under it, POST →
- * at the right; then the roll: newest first, four to a row, edge to edge,
- * the camera first on the iPhone. Every state without a photograph to
+ * iPhone's own picker, photographs and videos together) at the left of
+ * the line under it, POST → at the right; then the roll: newest first,
+ * the clips among the photographs, each wearing its length, four to a
+ * row, edge to edge, the camera first on the iPhone. A clip is selected,
+ * shown and posted as a photograph is, and opens in the editor as a
+ * video, held to the minute as a picked one is (`openPrint`). The Memory
+ * Room stays a room of photographs. Every state without a photograph to
  * show (never asked, refused, empty, failed, loading) is a panel in the
  * same frame, so the page keeps one shape.
  *
@@ -317,8 +323,8 @@ export default function Create() {
   );
 
   const onCamera = useMemo(() => (native ? () => openWith("camera", takeForCompose) : undefined), [native, openWith]);
-  const onVideo = () => openWith("video", () => pickFromLibrary("video"));
-  const onLibrary = () => openWith("photo", () => pickFromLibrary("photo"));
+  // The iPhone's picker, photographs and videos together: there is no other way in for a clip.
+  const onLibrary = () => openWith("library", () => pickFromLibrary("any"));
 
   const ready = roll.phase === "ready";
   const more = roll.access === "limited" && roll.prints.length > 0;
@@ -337,7 +343,9 @@ export default function Create() {
 
   const ways = busy && busy.way !== "print" ? busy.way : null;
   const panel = panelFor({ available: room, phase: roll.phase, access: roll.access, empty: roll.prints.length === 0 });
-  // The clip's limit, where no trimmer holds a clip to it.
+  // The clip's limit, under the line, where there is no roll to show the clips' lengths in (and on the
+  // browser's demo, whose roll holds photographs only). On the iPhone the page keeps the mock's shape:
+  // the roll's clips wear their lengths, LIBRARY's hint says the minute, and a longer clip is told so.
   const clipNote =
     Platform.OS !== "ios" ? (
       <View style={[styles.note, { marginLeft: frame.left, width: frame.width }]} pointerEvents="none">
@@ -385,7 +393,6 @@ export default function Create() {
           busy={ways}
           held={held}
           onLibrary={onLibrary}
-          onVideo={onVideo}
           onCamera={onCamera}
           onPost={noop}
         />
@@ -435,7 +442,6 @@ export default function Create() {
         busy={ways}
         held={held}
         onLibrary={onLibrary}
-        onVideo={onVideo}
         onPost={() => roll.selected && post(roll.selected)}
       />
       {clipNote}
@@ -493,7 +499,7 @@ export default function Create() {
   );
 }
 
-type Way = "photo" | "camera" | "video" | "print";
+type Way = "library" | "photo" | "camera" | "print";
 
 const noop = () => undefined;
 

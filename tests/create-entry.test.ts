@@ -45,10 +45,13 @@ describe("the page's parts", () => {
 });
 
 describe("the ways in", () => {
-  it("go through the ordinary picker, the camera and the clip picker, then the editor", () => {
+  it("go through the ordinary picker, photographs and videos together, and the camera, then the editor", () => {
     expect(tab).toMatch(/import \{ pickFromLibrary, takeForCompose, type PickedParams \} from "@\/utils\/pickForCompose"/);
-    expect(tab).toMatch(/openWith\("photo", \(\) => pickFromLibrary\("photo"\)\)/);
-    expect(tab).toMatch(/openWith\("video", \(\) => pickFromLibrary\("video"\)\)/);
+    // LIBRARY: one picker for both. The panel's CHOOSE A PHOTOGRAPH stays the picker for photographs.
+    expect(tab).toMatch(/const onLibrary = \(\) => openWith\("library", \(\) => pickFromLibrary\("any"\)\);/);
+    expect(tab).toMatch(/else void openWith\("photo", \(\) => pickFromLibrary\("photo"\)\);/);
+    // No way in for a clip alone.
+    expect(tab).not.toMatch(/onVideo|openWith\("video"|pickFromLibrary\("video"\)/);
     expect(tab).toMatch(/const params = await get\(stop\?\.signal\);/);
     expect(open).toMatch(/if \(params\) router\.push\(\{ pathname: "\/compose", params: way === "print" \? stampedParams\(params\) : params \}\);/);
     expect(tab.match(/pathname: "\/compose"/g)).toHaveLength(1);
@@ -56,16 +59,21 @@ describe("the ways in", () => {
     for (const [name, src] of Object.entries(parts)) expect(src, name).not.toMatch(/\/compose/);
   });
 
-  it("keep the picker's clip path as it was: VIDEO is the trimmer's picker, LIBRARY the photo picker", () => {
+  it("keep one picker for photographs and videos: LIBRARY, with no VIDEO beside it", () => {
     const picker = code("src/utils/pickForCompose.ts");
-    expect(picker).toMatch(/mediaTypes: isVideo \? \["videos"\] : \["images"\],/);
-    expect(picker).toMatch(/allowsEditing: isVideo && Platform\.OS === "ios",/);
-    expect(picker).toMatch(/videoMaxDuration: MAX_VIDEO_SECONDS,/);
-    expect(picker).toMatch(/if \(isVideo && clipTooLong\(asset\.duration\)\)/);
+    expect(picker).toMatch(/mediaTypes: kind === "any" \? \["images", "videos"\] : \["images"\],/);
+    expect(picker).toMatch(/allowsEditing: false,/);
+    expect(picker).toMatch(/const isVideo = kind !== "photo" && picked\.type === "video";/);
+    expect(picker).toMatch(/if \(isVideo && clipTooLong\(asset\.duration\)\) \{\s*return \(await sayClipTooLong\(kind !== "trim"\)\) \? pickFromLibrary\("trim"\) : null;\s*\}/);
+    // The trimmer is opened only from the refusal's TRIM, never from a word on the page.
+    for (const [name, src] of Object.entries(parts)) expect(src, name).not.toMatch(/pickFromLibrary\("trim"\)/);
+    expect(tab).not.toMatch(/pickFromLibrary\("trim"\)/);
     expect(parts.WaysRow).toMatch(/testID="post-way-library"[\s\S]*?onPress=\{onLibrary\}/);
-    // One name for the eye, VoiceOver and Voice Control ("Tap Video"); the 60 seconds are its hint.
-    expect(parts.WaysRow).toMatch(/testID="post-way-video"\s+label="Video"\s+hint=\{`Up to \$\{MAX_VIDEO_SECONDS\} seconds, same feed, same grid`\}/);
-    expect(parts.WaysRow).not.toMatch(/word=|Short video/);
+    // One name for the eye, VoiceOver and Voice Control ("Tap Library"); what it opens, and the 60 seconds, are its hint.
+    expect(parts.WaysRow).toMatch(
+      /testID="post-way-library"\s+label="Library"\s+hint=\{`Opens your photo library: photographs, and videos up to \$\{MAX_VIDEO_SECONDS\} seconds\. Nothing is shared until you choose Share to VINTAGE\.`\}/,
+    );
+    expect(parts.WaysRow).not.toMatch(/post-way-video|label="Video"|onVideo|word=|Short video/);
   });
 
   it("keep the camera to the phone: the roll's first tile on the iPhone, a word on the line where there is no roll", () => {
@@ -155,10 +163,10 @@ describe("the ways in", () => {
     expect(tab).toMatch(/const frame = useMemo\(\(\) => previewFrame\(W, recentHeight\(windowH, insets\.top, insets\.bottom\)\), \[W, windowH, insets\.top, insets\.bottom\]\);/);
   });
 
-  it("says the clip's limit under the line only where no trimmer holds a clip to it", () => {
+  it("says the clip's limit under the line where there is no roll of clips to show it, and in LIBRARY's hint everywhere", () => {
     expect(tab).toMatch(/import \{ MAX_VIDEO_SECONDS \} from "@\/utils\/validation"/);
     expect(tab).toMatch(/Platform\.OS !== "ios" \? \(\s*<View style=\{\[styles\.note, \{ marginLeft: frame\.left, width: frame\.width \}\]\} pointerEvents="none">\s*<Text testID="post-clip-note"[^>]*>\s*Clips up to \{MAX_VIDEO_SECONDS\} seconds\.\s*<\/Text>/);
-    expect(parts.WaysRow).toMatch(/hint=\{`Up to \$\{MAX_VIDEO_SECONDS\} seconds, same feed, same grid`\}/);
+    expect(parts.WaysRow).toMatch(/hint=\{`Opens your photo library: photographs, and videos up to \$\{MAX_VIDEO_SECONDS\} seconds\./);
   });
 
   it("is told by the tab bar when Post is tapped again: Recent, the top, the newest", () => {
@@ -288,7 +296,9 @@ describe("one tap, one editor", () => {
     expect(roll).toMatch(/if \(state === "background"\) \{\s*if \(focusedRef\.current && leftAt\.current == null\) leftAt\.current = Date\.now\(\);/);
     expect(roll).toMatch(/state === "active" && focusedRef\.current\) \{\s*setRelease\("none"\);\s*if \(leftAt\.current != null\) \{\s*settle\(leftAt\.current\);\s*leftAt\.current = null;/);
     expect(roll).toMatch(/setHeroReleased\(false\);\s*settle\(leftAt\.current\);\s*leftAt\.current = null;/);
-    expect(roll).toMatch(/moved = afterPosting\(sel, shown\.current, developedAt\);/);
+    expect(roll).toMatch(/moved = afterPosting\(sel, shown\.current, postedFromHere\);/);
+    // A photograph from the room's history; a clip from this session's memory, never written.
+    expect(roll).toMatch(/const postedFromHere = \(id: string\): number \| null => developedAt\(id\) \?\? clipPostedAt\(id\);/);
     expect(roll).toMatch(/if \(fromTop && newerArrived\(before, visible\[0\]\)\) \{\s*choose\(visible\[0\]\.id\);/);
     expect(roll.match(/apply\([^;]*, true\);/g)).toHaveLength(3);
     expect(roll.match(/apply\([^;]*, false\);/g)).toHaveLength(1);
@@ -316,12 +326,12 @@ describe("the page's words", () => {
       [parts.DoorPage, "One photograph at a time."],
       [parts.RollHero, '"In iCloud"'],
       [parts.RollHero, 'accessibilityHint="Opens it in the editor."'],
-      [parts.RollHero, "accessibilityLabel={`Selected: ${date}. ${age}.`}"],
+      [parts.RollHero, "`Selected: ${date}. ${age}.`"],
+      [parts.RollHero, "`Selected video, ${clipWords(print.duration)}: ${date}. ${age}.`"],
       [parts.WaysRow, "Post"],
       [parts.WaysRow, 'accessibilityHint="Opens the selected photograph in the editor. Nothing is shared until you choose Share to VINTAGE."'],
       [parts.WaysRow, 'label="Library"'],
-      [parts.WaysRow, 'label="Video"'],
-      [parts.WaysRow, 'hint="Opens your photo library. Nothing is shared until you choose Share to VINTAGE."'],
+      [parts.WaysRow, "hint={`Opens your photo library: photographs, and videos up to ${MAX_VIDEO_SECONDS} seconds. Nothing is shared until you choose Share to VINTAGE.`}"],
       [parts.RollCell, 'accessibilityLabel="Camera"'],
       [parts.RollCell, 'accessibilityHint="Take one now"'],
       [parts.RollCell, "Share more"],
@@ -365,6 +375,8 @@ describe("the page's words", () => {
       "VINTAGE sees only the photographs you chose.\n",
       "On this day",
       'label="Short video"\n        hint={`Up to ${MAX_VIDEO_SECONDS} seconds, same feed, same grid`}\n        icon',
+      'label="Video"',
+      "same feed, same grid",
     ]) {
       expect(page, gone).not.toContain(gone);
     }
@@ -445,7 +457,11 @@ describe("what a cell is to VoiceOver", () => {
   it("hears the photograph in the frame as the selected one, by its date and how long ago, and opens it", () => {
     const photo = parts.RollHero.slice(parts.RollHero.indexOf('testID="post-hero-photo"'), parts.RollHero.indexOf("<Proof"));
     expect(photo).toMatch(/accessibilityRole="imagebutton"/);
-    expect(photo).toMatch(/accessibilityLabel=\{`Selected: \$\{date\}\. \$\{age\}\.`\}/);
+    expect(photo).toMatch(/accessibilityLabel=\{label\}/);
+    // A clip, as the selected video, by its length first; a photograph as before. (Drawn in tests/post-videos.test.ts.)
+    expect(parts.RollHero).toMatch(
+      /const label = clip \? `Selected video, \$\{clipWords\(print\.duration\)\}: \$\{date\}\. \$\{age\}\.` : `Selected: \$\{date\}\. \$\{age\}\.`;/,
+    );
     expect(photo).toMatch(/accessibilityHint="Opens it in the editor\."/);
   });
 });
