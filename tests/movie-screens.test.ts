@@ -247,7 +247,7 @@ describe("for VoiceOver", () => {
   });
 
   it("names the view's own controls", () => {
-    // The button's name starts with the one word the poster shows, so "Tap Rewind" (Voice Control) presses it.
+    // The button's name starts with the one word the poster shows: the words it shows are in its name (WCAG 2.5.3, Label in Name).
     expect(movie.Poster).toMatch(/own \? "Rewind\. Play your movie" : `Rewind\. Play \$\{member \?\? name\}’s movie`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);

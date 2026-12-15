@@ -33,7 +33,6 @@ import {
   sceneWordsRoom,
   stepIndex,
   stripLabel,
-  updatedLine,
   type ReelPost,
 } from "@/utils/movie";
 import { MADE_ERA, NO_EDITS, createEra, editEras, moveToEra, renameEra } from "@/utils/eraEdits";
@@ -342,12 +341,7 @@ describe("the words", () => {
     expect(posterSpoken(NO_REEL)).toBe("");
   });
 
-  it("on how fresh it is", () => {
-    expect(updatedLine("2026-12-08T12:00:00", now)).toEqual({
-      text: "Re-cut with every post · newest 2d ago",
-      spoken: "Re-cut with every post. Newest scene posted 2 days ago.",
-    });
-    expect(updatedLine("2026-12-10T11:59:50", now).text).toBe("Re-cut with every post · newest just now");
+  it("on what is new: a scene posted within the week", () => {
     expect(isNewScene({ created_at: "2026-12-04T12:00:00" }, now)).toBe(true);
     expect(isNewScene({ created_at: "2026-12-02T12:00:00" }, now)).toBe(false);
     expect(isNewScene({ created_at: "2026-12-11T12:00:00" }, now)).toBe(false);

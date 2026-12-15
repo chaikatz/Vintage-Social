@@ -16,6 +16,8 @@ import type { PostRow } from "@/types/db";
 
 /** The film's own tag for keeping the screen on, so it never lets go of one another part of the app holds. */
 const KEEP_AWAKE_TAG = "vintage-movie";
+/** How far apart the letters of "Paused" are set. */
+const PAUSED_TRACKING = 3.6;
 
 interface Props {
   /** The film the profile cut from the rows it shows: the player never reads anything of its own. */
@@ -248,16 +250,19 @@ const styles = StyleSheet.create({
   // A small solid tag in the room's own dark, the Watch again button turned
   // the other way round: crisp, not a see-through shade over the photograph,
   // and the gold reads on it over the brightest picture in either print.
+  // The word sits in the middle of its tag: the tracking is set after every
+  // letter, the last one too, which leaves that much more room inside the
+  // tag on its right, so the tag gives as much again on its left.
   paused: {
     fontFamily: type.mono,
     fontSize: 12,
-    letterSpacing: 3.6,
-    marginRight: -3.6,
+    letterSpacing: PAUSED_TRACKING,
     textTransform: "uppercase",
     color: colors.gold,
     backgroundColor: colors.camera,
     borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
+    paddingLeft: spacing.md + PAUSED_TRACKING,
+    paddingRight: spacing.md,
     paddingVertical: spacing.sm,
     overflow: "hidden",
   },

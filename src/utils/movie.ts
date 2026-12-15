@@ -1,6 +1,6 @@
 import { NO_EDITS, dated, editEras, placedAt, type EditedEra, type EraEdits } from "@/utils/eraEdits";
 import { eraSpan, eraSpanSpoken, printLabel } from "@/components/eraBook";
-import { postedAgo, postedAgoSpoken, shortDate } from "@/utils/time";
+import { shortDate } from "@/utils/time";
 import type { PostRow } from "@/types/db";
 
 /**
@@ -378,16 +378,6 @@ export function posterSpoken(reel: Reel<unknown>): string {
   if (eras > 0) parts.push(counted(eras, "chapter", "chapters"));
   if (reel.scenes.length > 0) parts.push(counted(reel.scenes.length, "scene", "scenes"));
   return parts.filter(Boolean).join(", ");
-}
-
-/** What the view says about how fresh the film is: it is cut again with every post, and when the newest went up. */
-export function updatedLine(newestIso: string, now: Date): { text: string; spoken: string } {
-  const ago = postedAgo(newestIso, now);
-  const spoken = postedAgoSpoken(newestIso, now);
-  return {
-    text: `Re-cut with every post · newest ${ago === "Just now" ? "just now" : ago}`,
-    spoken: `Re-cut with every post. Newest scene ${spoken.charAt(0).toLowerCase()}${spoken.slice(1)}.`,
-  };
 }
 
 /** Posted within the last NEW_SCENE_DAYS days. */

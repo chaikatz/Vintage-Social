@@ -2351,10 +2351,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     Movie, and Taken is gone. Eras → a print still opens the gallery in
     the order the photographs were taken.
 47. Movie, on your own profile: the poster, your newest photograph with
-    nothing over it but the play mark, and beneath it in small type
-    "Rewind", the years and the counts; "Re-cut with every post ·
-    newest …"; your eras as strips, oldest first, under the names you
-    gave them; photographs in no era under "Interlude".
+    nothing over it but the play mark (post a film last and it still has
+    the one play mark, not a second small one), and beneath it in small
+    type "Rewind" and one line, the years and the counts, and nothing
+    more; your eras as strips, oldest first, under the names you gave
+    them; photographs in no era under "Interlude".
 48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1" (or
     "Interlude", when your oldest photographs are in no era), then each
     photograph moving slowly, its place above and caption below, the

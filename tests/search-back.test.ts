@@ -1,7 +1,7 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   emitSearchBack,
   onSearchBack,
@@ -19,10 +19,78 @@ import {
  * signed-in member sees is (the stack header's chevron); from a search
  * under way back to Search's start, and from the start back to the tab
  * the member came from (Home where that is not known), with a hint that
- * says which before it is tapped. The decisions are read as logic, the
- * hint drawn with react-dom in node, the arrow and its wiring read from
- * the source.
+ * says which before it is tapped; and VoiceOver's escape (the two-finger
+ * scrub) does what the arrow does while Search is in front. The decisions
+ * are read as logic; the hint drawn with react-dom in node; the tabs'
+ * layout drawn with React's server renderer, its views stood in for, to
+ * press the arrow and the escape and see where they go; the rest of the
+ * arrow's wiring read from the source.
  */
+
+// What the tabs' layout is drawn with, stood in for: each view and button keeps its props here, to be
+// pressed; the chevron is React Navigation's, kept by its props; the route in front is set per drawing.
+const drawn = vi.hoisted(() => ({
+  segments: [] as string[],
+  views: [] as Record<string, unknown>[],
+  buttons: [] as Record<string, unknown>[],
+  chevrons: [] as Record<string, unknown>[],
+  navigate: [] as unknown[],
+}));
+vi.mock("react-native", async () => {
+  const { createElement, Fragment } = await import("react");
+  const pass = ({ children }: { children?: React.ReactNode }) => createElement(Fragment, null, children);
+  return {
+    Platform: { OS: "ios", select: (choices: { ios?: unknown; default?: unknown }) => choices.ios ?? choices.default },
+    StyleSheet: { create: <T,>(sheet: T) => sheet, hairlineWidth: 0.5 },
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
+    Text: pass,
+    View: (props: Record<string, unknown>) => {
+      drawn.views.push(props);
+      return pass(props);
+    },
+    Pressable: (props: Record<string, unknown>) => {
+      drawn.buttons.push(props);
+      const children = props.children as React.ReactNode | ((s: { pressed: boolean }) => React.ReactNode);
+      return pass({ children: typeof children === "function" ? children({ pressed: false }) : children });
+    },
+  };
+});
+vi.mock("expo-router", () => ({
+  Redirect: () => null,
+  useRouter: () => ({ navigate: (to: unknown) => drawn.navigate.push(to), push: () => undefined }),
+  useSegments: () => drawn.segments,
+}));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: 0 }) }));
+vi.mock("@expo/vector-icons/Feather", () => ({ default: () => null }));
+vi.mock("@react-navigation/elements", () => ({
+  HeaderBackButton: (props: Record<string, unknown>) => {
+    drawn.chevrons.push(props);
+    return null;
+  },
+}));
+vi.mock("@/api/messages", () => ({ fetchUnreadMessageCount: async () => 0 }));
+vi.mock("@/components/post/PostHeader", () => ({ PostHeader: () => null }));
+vi.mock("@/darkroom/source", () => ({ darkroomAvailable: () => false }));
+vi.mock("@/navigation/SwipeTabs", () => ({ SwipeTabs: Object.assign(() => null, { Screen: () => null }) }));
+vi.mock("@/utils/tabSwipe", () => ({ useTabSwipeEnabled: () => true }));
+vi.mock("@/utils/pagerTouches", () => ({ keepPagerToOneFinger: async () => true }));
+vi.mock("@/theme", () => ({
+  colors: new Proxy({}, { get: (_, name) => String(name) }),
+  spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
+  type: { serif: "serif", mono: "mono", wordmark: {} },
+}));
+vi.mock("@/providers/SessionProvider", () => ({
+  useSession: () => ({ session: { user: { id: "member-1" } }, profile: { status: "approved", username: "ada" }, profileLoaded: true }),
+}));
+vi.mock("@/utils/homeRefresh", () => ({ emitHomeAgain: () => undefined }));
+vi.mock("@/post/again", () => ({ emitPostAgain: () => undefined }));
+vi.mock("@/navigation/tabAgain", () => ({ emitTabAgain: () => undefined }));
+vi.mock("@/utils/push", () => ({ usePushRegistration: () => undefined }));
+vi.mock("@/utils/presence", () => ({ usePresence: () => undefined }));
+vi.mock("@/memories/dayNotices", () => ({ useDayNotices: () => undefined }));
+vi.mock("@/utils/feedPaper", () => ({ useFeedBackground: () => null }));
+vi.mock("@/utils/nameFace", () => ({ useNameTitleStyle: () => ({ fontSize: 17 }) }));
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -36,6 +104,34 @@ function code(file: string): string {
 
 const layout = code("app/(tabs)/_layout.tsx");
 const search = code("app/(tabs)/search.tsx");
+
+const { default: TabsLayout } = await import("../app/(tabs)/_layout");
+const { createElement } = await import("react");
+// React's own server renderer draws the layout here, with nothing on screen: react-dom ships no types of its own.
+const server = "react-dom/server";
+const { renderToString } = (await import(/* @vite-ignore */ server)) as { renderToString: (element: unknown) => string };
+
+/**
+ * The tabs' layout drawn with the route given in front: its outermost view (which holds the header,
+ * the pages and the bar), Search's arrow and the chevron in it, where there is one.
+ */
+function drawTabs(segments: string[]) {
+  drawn.segments = segments;
+  drawn.views = [];
+  drawn.buttons = [];
+  drawn.chevrons = [];
+  drawn.navigate = [];
+  renderToString(createElement(TabsLayout));
+  return {
+    root: drawn.views[0],
+    back: drawn.buttons.find((b) => b.accessibilityLabel === "Back") as Record<string, unknown>,
+    chevron: drawn.chevrons[0],
+  };
+}
+
+afterEach(() => {
+  drawn.navigate = [];
+});
 
 describe("what back does from where Search stands", () => {
   it("puts a search under way away: letters typed, results up, or the field in hand", () => {
@@ -115,6 +211,63 @@ describe("the arrow tapped", () => {
   });
 });
 
+describe("VoiceOver's escape (the two-finger scrub)", () => {
+  it("is taken by the whole of the tabs while Search is in front: the header, the page and the bar are all in that view", () => {
+    const { root, back } = drawTabs(["(tabs)", "search"]);
+    expect(root.style).toEqual({ flex: 1, backgroundColor: "paper" });
+    expect(typeof root.onAccessibilityEscape).toBe("function");
+    expect(back).toBeDefined();
+    // The one view that takes it: none inside it does, so it reaches this one from wherever VoiceOver is.
+    expect(drawn.views.slice(1).filter((v) => v.onAccessibilityEscape != null)).toEqual([]);
+    expect(drawn.buttons.filter((b) => b.onAccessibilityEscape != null)).toEqual([]);
+  });
+
+  it("does what the arrow does: the page answers, and with no page to answer, Home", () => {
+    const { root } = drawTabs(["(tabs)", "search"]);
+    const escape = root.onAccessibilityEscape as () => void;
+    const page = vi.fn();
+    const off = onSearchBack(page);
+    escape();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(drawn.navigate).toEqual([]);
+    off();
+    escape();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(drawn.navigate).toEqual(["/(tabs)"]);
+  });
+
+  it("puts a search under way away first, then leaves for the tab the member came from, as the arrow's taps do", () => {
+    const { root } = drawTabs(["(tabs)", "search"]);
+    const escape = root.onAccessibilityEscape as () => void;
+    // The page's own answer (app/(tabs)/search.tsx), with where it stands as the escape comes.
+    let where = { query: "ada", focused: true };
+    const went: string[] = [];
+    const off = onSearchBack(() => {
+      if (searchBackStep(where) === "start") {
+        went.push("start");
+        where = { query: "", focused: false };
+        return;
+      }
+      went.push(tabs.cameFrom("search"));
+    });
+    tabs.shown("activity");
+    tabs.shown("search");
+    escape();
+    escape();
+    expect(went).toEqual(["start", "activity"]);
+    off();
+  });
+
+  it("is not taken on any other tab, nor while a screen is pushed over Search: there it does nothing here, as before", () => {
+    for (const segments of [["(tabs)"], ["(tabs)", "index"], ["(tabs)", "create"], ["(tabs)", "activity"], ["(tabs)", "profile"], ["user", "[username]"], ["gallery"]]) {
+      const { root, back } = drawTabs(segments);
+      expect(root.onAccessibilityEscape, segments.join("/")).toBeUndefined();
+      expect(back, segments.join("/")).toBeUndefined();
+    }
+    expect(drawn.navigate).toEqual([]);
+  });
+});
+
 describe("the arrow", () => {
   const arrow = layout.slice(layout.indexOf("function SearchBack("), layout.indexOf("const styles = StyleSheet.create("));
 
@@ -147,13 +300,33 @@ describe("the arrow", () => {
     expect(arrow).not.toMatch(/<HeaderBackButton[^>]*onPress/);
   });
 
-  it("is a button named Back, with the door's hit area, a hint that says what it will do, and dims when pressed", () => {
-    for (const prop of ["hitSlop={14}", 'accessibilityRole="button"', 'accessibilityLabel="Back"', "accessibilityHint={hint}"]) {
+  it("is a button named Back, with a hint that says what it will do, and dims when pressed", () => {
+    for (const prop of ['accessibilityRole="button"', 'accessibilityLabel="Back"', "accessibilityHint={hint}"]) {
       expect(arrow, prop).toContain(prop);
     }
-    expect(code("src/components/gate/GateLayout.tsx")).toContain("hitSlop={14}");
     expect(arrow).toMatch(/const hint = useSearchBackHint\(\);/);
     expect(layout).toMatch(/headerBackPressed: \{ opacity: 0\.3 \},/);
+  });
+
+  it("is a finger's size to hit, around the chevron itself: 14 points out on every side, past Apple's 44", () => {
+    const { back, chevron } = drawTabs(["(tabs)", "search"]);
+    const slop = back.hitSlop as number;
+    expect(slop).toBe(14);
+    // Its box is the chevron's own, with no size of its own set over it, at rest or pressed: only where it stands.
+    for (const pressed of [false, true]) {
+      for (const part of (back.style as (s: { pressed: boolean }) => unknown[])({ pressed }).filter(Boolean)) {
+        expect(part).not.toHaveProperty("width");
+        expect(part).not.toHaveProperty("height");
+      }
+    }
+    expect(chevron.displayMode).toBe("minimal");
+    // The chevron's box on the iPhone, as React Navigation's header button draws it bare: its 13 × 21 glyph with
+    // 8 points round it (22 after it), in a button with 8 points of padding at each side, 59 × 37; the arrow takes
+    // a touch across 87 × 65. Even about the glyph alone, top to bottom, it is 49: Apple's least is 44.
+    const box = { width: 8 + 8 + 13 + 22 + 8, height: 8 + 21 + 8 };
+    expect({ width: box.width + 2 * slop, height: box.height + 2 * slop }).toEqual({ width: 87, height: 65 });
+    expect(Math.min(box.width, box.height) + 2 * slop).toBeGreaterThanOrEqual(44);
+    expect(21 + 2 * slop).toBeGreaterThanOrEqual(44);
   });
 
   it("stays clear of the status bar and the search field", () => {
@@ -165,8 +338,17 @@ describe("the arrow", () => {
   });
 
   it("asks the page, and goes Home itself only when no page answers", () => {
-    expect(layout).toMatch(/import \{ emitSearchBack, tabs, useSearchBackHint \} from "@\/navigation\/searchBack"/);
-    expect(arrow).toMatch(/onPress=\{\(\) => \{\s*if \(!emitSearchBack\(\)\) router\.navigate\("\/\(tabs\)"\);\s*\}\}/);
+    const { back } = drawTabs(["(tabs)", "search"]);
+    const page = vi.fn();
+    const off = onSearchBack(page);
+    (back.onPress as () => void)();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(drawn.navigate).toEqual([]);
+    off();
+    // Search broken into its error page: nothing answers, and the header goes Home.
+    (back.onPress as () => void)();
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(drawn.navigate).toEqual(["/(tabs)"]);
   });
 
   it("knows the tab before, told by the pager each time a tab comes into focus", () => {

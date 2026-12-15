@@ -1025,20 +1025,27 @@ Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
 1.4; the taken order lives on where it is used (the gallery's
 `sort=taken`, an era's gallery, the eras' fallback, old links).
 
-The view is a poster (the newest photograph, clean, with a play mark in
-its corner, and beneath it on the paper one word, "Rewind", with the years
-and the counts in small type; no shade over the photograph, and the
-member's name left to the page's header, the title card and VoiceOver),
-"Re-cut with every post · newest …", and the chapters as strips of film,
-oldest first, with this week's frames edged in amber; a tap on a frame
-plays from there. The player is full screen in the dark room, a clean
-screen with nothing laid over the photographs (no grain, no haze): a 3-2-1
-leader, a title card ("VINTAGE presents", the name, "Rewind" and the
-years), a card for each chapter, then each photograph as a scene with a
-slow pan, its place above, its caption below, the amber stamp only where
-the post has one, and story bars. Tap right for the next, left for the one
-before, the middle to pause; hold to wait; swipe down or the × to leave.
-"To be continued." and Watch again at the end. Silent, on purpose.
+The view is a poster and the chapters under it. The poster is the newest
+photograph, clean, with a play mark in its corner (and not the grid's own
+small mark for a film beside it), and beneath it on the paper one word,
+"Rewind", with the years and the counts in small type: one quiet line,
+and nothing more; no shade over the photograph, and the member's name
+left to the page's header, the title card and VoiceOver. The chapters are
+strips of film, oldest first, with this week's frames edged in amber; a
+tap on a frame plays from there. That the film is cut again with every
+post is said on its last card ("Re-cut every time you post.").
+
+The player is full screen in the dark room: a 3-2-1 leader, a title card
+("VINTAGE presents", the name, "Rewind" and the years), a card for each
+chapter, then each photograph as a scene with a slow pan, its place
+above and its caption below. No grain, haze, noise or shade is laid over
+anything. On a photograph there is only the post's own amber date stamp,
+where the post has one (and a filter not baked into the picture, drawn as
+the feed draws it); over the stage, only the word "Paused" on a small
+solid tag while the film waits; and above the stage, the story bars and
+the close control (×). Tap right for the next, left for the one before,
+the middle to pause; hold to wait; swipe down or the × to leave. "To be
+continued." and Watch again at the end. Silent, on purpose.
 
 It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
 the rows the grid already holds, the chapters being the eras as `editEras`
@@ -1074,7 +1081,7 @@ zones lie under them); VoiceOver hears the film as one adjustable
 element, swiped up and down, and it moves on by itself only once asked to
 play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
-`tests/movie-screens.test.ts`.
+`tests/movie-screens.test.ts`, `tests/movie-drawn.test.ts`.
 
 Share your year (1.4, your own profile, December and January): Year in
 Film's last card has one button, "Share your year", which the own profile

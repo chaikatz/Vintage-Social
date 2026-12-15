@@ -82,7 +82,8 @@ export function PhotoGrid({ posts, onOpenPost, header, empty, onRefresh, refresh
  * is a print lifted to be dragged, as an era being arranged lifts one.
  * `bare`, it is the square's paper alone, as it stands while its picture
  * loads: a print laid out where the reader is not, asked for once they
- * come near.
+ * come near. Without its `marks`, it is the picture alone, as Movie's
+ * poster draws it, under a play mark of its own.
  */
 export function PhotoTile({
   post,
@@ -97,6 +98,7 @@ export function PhotoTile({
   accessibilityLabel,
   accessibilityHint,
   priority = "normal",
+  marks = true,
 }: {
   post: GridPost;
   size: number;
@@ -116,6 +118,8 @@ export function PhotoTile({
   accessibilityHint?: string;
   /** Fetch this square ahead of the others: the first screen of a grid. Defaults to "normal". */
   priority?: "high" | "normal";
+  /** Its small marks in the corners, a film's play mark and the tag's: drawn unless set false. */
+  marks?: boolean;
 }) {
   // A video's square is its poster frame. The media path itself is a
   // movie, which an <Image> cannot draw — so a video with no poster
@@ -175,12 +179,12 @@ export function PhotoTile({
           {isVideo ? <Feather name="film" size={18} color={colors.inkFaint} /> : null}
         </View>
       )}
-      {isVideo ? (
+      {marks && isVideo ? (
         <View style={styles.videoBadge}>
           <Feather name="play" size={11} color="#FFFFFF" />
         </View>
       ) : null}
-      {post.tagged_in ? (
+      {marks && post.tagged_in ? (
         <View style={[styles.videoBadge, styles.tagBadge]}>
           <Feather name="user" size={10} color="#FFFFFF" />
         </View>

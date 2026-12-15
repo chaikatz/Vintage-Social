@@ -48,16 +48,25 @@ describe("the README for 1.4", () => {
     expect(movie).toContain('"the day you went back to most"');
   });
 
-  it("says the screen is clean and the poster says Rewind, and the words win at the largest text sizes", () => {
-    expect(movie).toContain("a clean screen with nothing laid over the photographs (no grain, no haze)");
-    expect(movie).toContain('one word, "Rewind", with the years and the counts in small type; no shade over the photograph');
+  it("says exactly what the player draws, and the poster says Rewind and one line, and the words win at the largest text sizes", () => {
+    // What is drawn, not "nothing": no fuzz; on a photograph its own stamp; over the stage Paused; above it the bars and the ×.
+    expect(movie).toContain("No grain, haze, noise or shade is laid over anything.");
+    expect(movie).toContain("On a photograph there is only the post's own amber date stamp, where the post has one");
+    expect(movie).toContain('over the stage, only the word "Paused" on a small solid tag while the film waits');
+    expect(movie).toContain("above the stage, the story bars and the close control (×)");
+    expect(movie).not.toContain("nothing laid over the photographs");
+    expect(movie).toContain('one word, "Rewind", with the years and the counts in small type: one quiet line, and nothing more; no shade over the photograph');
+    expect(movie).toContain("not the grid's own small mark for a film beside it");
+    // The line under the poster about the re-cut is gone; the last card says it.
+    expect(movie).not.toContain("Re-cut with every post");
+    expect(movie).toContain('is said on its last card ("Re-cut every time you post.")');
     expect(movie).not.toMatch(/life in photographs|film grain|grain's flicker/);
     expect(movie).toContain("a scene's photograph gets smaller so its words stay on the stage");
     expect(movie).toContain("Year in Film's words scroll (its tap zones lie under them)");
   });
 
   it("names the tests", () => {
-    for (const t of ["tests/movie-reel.test.ts", "tests/year-in-film.test.ts", "tests/movie-screens.test.ts"]) expect(movie).toContain(t);
+    for (const t of ["tests/movie-reel.test.ts", "tests/year-in-film.test.ts", "tests/movie-screens.test.ts", "tests/movie-drawn.test.ts"]) expect(movie).toContain(t);
   });
 
   it("sits before the credentials section, and leaves the old notes as they were", () => {
@@ -77,8 +86,8 @@ describe("the launch guide for 1.4", () => {
     expect(phone).not.toContain(" 64. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
-      '"Rewind", the years and the counts',
-      '"Re-cut with every post · newest …"',
+      '"Rewind" and one line, the years and the counts, and nothing more',
+      "it still has the one play mark, not a second small one",
       '"Interlude"',
       '"VINTAGE presents", "Chapter 1"',
       '"Paused"',
@@ -94,6 +103,7 @@ describe("the launch guide for 1.4", () => {
 
   it("checks the poster and the screen are clean", () => {
     expect(phone).toContain("your newest photograph with nothing over it but the play mark");
+    expect(phone).not.toContain("Re-cut with every post");
     expect(phone).toContain("on a clean dark screen: no grain or haze over anything.");
     expect(phone).not.toContain("life in photographs");
   });

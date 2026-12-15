@@ -68,8 +68,10 @@ const SEARCH_STALE_MS = 30_000;
  *
  * The arrow at the top left (drawn in the tabs' header) is back: from a
  * search under way to Search's start, and from the start to the tab the
- * member came from (src/navigation/searchBack.ts). Tapping Search again
- * takes whichever list is showing to its top (src/navigation/tabAgain.ts).
+ * member came from (src/navigation/searchBack.ts). VoiceOver's escape
+ * (the two-finger scrub) is the same back, while Search is in front.
+ * Tapping Search again takes whichever list is showing to its top
+ * (src/navigation/tabAgain.ts).
  */
 export default function Search() {
   const router = useRouter();
@@ -79,11 +81,11 @@ export default function Search() {
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);
 
-  // Back, from the arrow in the tabs' header: a search under way is put
-  // away, the field emptied and the keyboard down, and Search is as it
-  // opened; at its start already, back is the tab the member came from,
-  // in this pager (Home where that is not known). Read as it stands when
-  // the arrow is tapped, not as it stood when this was set up.
+  // Back, from the arrow in the tabs' header or VoiceOver's escape: a
+  // search under way is put away, the field emptied and the keyboard down,
+  // and Search is as it opened; at its start already, back is the tab the
+  // member came from, in this pager (Home where that is not known). Read
+  // as it stands when back comes, not as it stood when this was set up.
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const where = useRef({ query: q, focused });
   where.current = { query: q, focused };

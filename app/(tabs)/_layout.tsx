@@ -48,6 +48,13 @@ export default function TabsLayout() {
   useDayNotices(session?.user?.id, profileLoaded ? profile?.status === "approved" : null);
   // Editorial (Preview): while Home is in front, the tab bar is on the feed's paper too.
   const paper = useFeedBackground();
+  // While Search is in front, VoiceOver's escape (the two-finger scrub) does what Search's back arrow
+  // does, wherever VoiceOver is: the header, the page and the tab bar are all inside this view, and
+  // iOS hands the escape up from the element in focus to the first view that takes it. On the other
+  // tabs nothing here takes it, as before.
+  const segments = useSegments() as string[];
+  const searchInFront = segments[0] === "(tabs)" && segments[1] === "search";
+  const searchBack = useSearchBack();
 
   if (session === null) return <Redirect href="/(gate)/landing" />;
   if (profileLoaded && profile?.status !== "approved") {
@@ -58,6 +65,7 @@ export default function TabsLayout() {
     <View
       ref={root}
       style={styles.root}
+      onAccessibilityEscape={searchInFront ? searchBack : undefined}
       onLayout={() => {
         if (toldPager.current) return;
         toldPager.current = true;
@@ -266,18 +274,19 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
  * The page decides what back means (src/navigation/searchBack.ts): a search under way is put away; at
  * Search's start, back is the tab the member came from. The hint says which, before the tap, to a
  * member listening with VoiceOver: "Clears the search.", or "Goes back to Profile.", and so on.
+ * VoiceOver's escape does the same while Search is in front (TabsLayout).
+ *
+ * To check on TestFlight: iOS 26 draws the header's buttons on glass, and this chevron is drawn bare.
  */
 function SearchBack({ top }: { top: number }) {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const hint = useSearchBackHint();
+  const back = useSearchBack();
   return (
     <Pressable
       style={({ pressed }) => [styles.headerBack, { top, left: insets.left }, pressed && styles.headerBackPressed]}
       hitSlop={14}
-      onPress={() => {
-        if (!emitSearchBack()) router.navigate("/(tabs)");
-      }}
+      onPress={back}
       accessibilityRole="button"
       accessibilityLabel="Back"
       accessibilityHint={hint}
@@ -287,6 +296,17 @@ function SearchBack({ top }: { top: number }) {
       </View>
     </Pressable>
   );
+}
+
+/**
+ * Back from Search, from its arrow or VoiceOver's escape: the page says what it means and does it
+ * (src/navigation/searchBack.ts); with no page there to answer, the header goes Home itself.
+ */
+function useSearchBack(): () => void {
+  const router = useRouter();
+  return () => {
+    if (!emitSearchBack()) router.navigate("/(tabs)");
+  };
 }
 
 const styles = StyleSheet.create({
