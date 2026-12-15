@@ -3,6 +3,7 @@ import { isDemoMode } from "@/lib/env";
 import * as demo from "@/demo/store";
 import { POST_WITH_AUTHOR } from "./posts";
 import { readInChunks } from "./batch";
+import { SHARED_POST_TTL_MS, sharedPosts, type SharedRead } from "./sharedPosts";
 import { functionMissing, noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
 import { ROWS_PER_READ } from "@/utils/eraEdits";
 import type {
@@ -266,19 +267,8 @@ async function withSharedPosts(rows: MessageRow[]): Promise<MessageWithPost[]> {
   return rows.map((m) => ({ ...m, post: m.post_id ? shared.get(m.post_id) : null }));
 }
 
-const SHARED_POST_TTL_MS = 5 * 60_000;
-interface SharedRead {
-  at: number;
-  post: Promise<PostWithAuthor | null | undefined>;
-  /** The server's last answer: undefined until it has given one. */
-  known: PostWithAuthor | null | undefined;
-}
-const sharedPosts = new Map<string, SharedRead>();
-
-/** Forget every kept photograph (tests, and a sign-out). */
-export function forgetSharedPosts(): void {
-  sharedPosts.clear();
-}
+// Kept in a module of their own (src/api/sharedPosts.ts), which a change of username forgets too.
+export { forgetSharedPosts } from "./sharedPosts";
 
 /**
  * Each post, or null when the server answered without it (it has gone, or

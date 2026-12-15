@@ -27,7 +27,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { invitationDay } from "@/utils/inviteShare";
 import { errorMessage } from "@/utils/errorMessage";
 import { USERNAME_DOT_ENDS, USERNAME_RE, USERNAME_WAIT_DAYS, normalizeUsername, validateUsername } from "@/utils/validation";
-import { forgetSharedPosts } from "@/api/messages";
+import { forgetSharedPosts } from "@/api/sharedPosts";
 
 /** What Settings is told (public.my_username), or null where the server has no such function. */
 export interface UsernameStatus {
@@ -293,7 +293,7 @@ export function statusAfterChange(prev: UsernameStatus | null | undefined, chang
  * comment, like, tag, thread and list reads its author's name with it,
  * and Settings its Username row. A thread keeps the photographs shared in
  * it, with their authors, for a few minutes outside the pages
- * (src/api/messages.ts): those are forgotten too, so the thread's next
+ * (src/api/sharedPosts.ts): those are forgotten too, so the thread's next
  * read has the new name at once. The member's own profile, held by the
  * session, is read again by the screen (refreshProfile): the Profile
  * tab's title, and what draws the pages above again.

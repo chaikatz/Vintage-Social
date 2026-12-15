@@ -458,7 +458,10 @@ describe("after a change", () => {
     expect(code("src/utils/usernameChange.ts")).toMatch(
       /removeQueries\(\{ queryKey: \["username-now"\] \}\);\s*forgetSharedPosts\(\);\s*await queryClient\.invalidateQueries\(\);/,
     );
-    expect(code("src/utils/usernameChange.ts")).toMatch(/^import \{ forgetSharedPosts \} from "@\/api\/messages";$/m);
+    // From the kept photographs' own module, which loads no client: this file stays light for what imports it.
+    expect(code("src/utils/usernameChange.ts")).toMatch(/^import \{ forgetSharedPosts \} from "@\/api\/sharedPosts";$/m);
+    expect(code("src/api/sharedPosts.ts")).toMatch(/^import type \{ PostWithAuthor \} from "@\/types\/db";$/m);
+    expect(code("src/api/sharedPosts.ts").match(/^import /gm)).toHaveLength(1);
   });
 });
 
