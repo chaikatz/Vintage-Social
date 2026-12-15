@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
-import type { LibrarySource, TimeRange } from "@/darkroom/types";
+import type { LibrarySource, PageRequest, TimeRange } from "@/darkroom/types";
 
 /**
  * On this day from this iPhone: off unless the member turns it on, worked
@@ -27,14 +27,27 @@ const h = vi.hoisted(() => ({
   source: null as unknown,
   scheduled: [] as Scheduled[],
   prefsRead: 0,
-  posts: [] as { id?: string; taken_at: string | null }[],
+  posts: [] as { id?: string; taken_at: string | null; location?: string | null; lat?: number | null; lng?: number | null }[],
   postsRead: 0,
   postsFail: false,
+  /** Whether this binary can read a photograph's point, and the points it reads, by the library's identifier. */
+  canPoint: false,
+  points: new Map<string, { lat: number; lng: number }>(),
+  pointsRead: [] as string[],
+  locale: "en_US",
 }));
 
 vi.mock("react-native", () => ({
   Platform: h.platform,
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+  Settings: { get: (key: string) => (key === "AppleLocale" ? h.locale : undefined) },
+}));
+vi.mock("@/api/places", () => ({
+  canReadPhotoPoints: () => h.canPoint,
+  photoPointFor: async (id: string) => {
+    h.pointsRead.push(id);
+    return h.points.get(id) ?? null;
+  },
 }));
 vi.mock("expo-device", () => ({ isDevice: true }));
 vi.mock("@/lib/env", () => ({ isDemoMode: () => h.demo }));
@@ -85,8 +98,10 @@ const { dayCount } = await import("@/darkroom/discovery");
 const kept = await import("@/utils/pushKept");
 
 /**
- * A library of our own that answers counts and nothing else: a page asked
- * for would be a photograph read.
+ * A library of our own that answers counts, and pages of photographs with
+ * nothing but their identifiers and dates: a page asked for is a
+ * photograph read, which only a phone that can read a photograph's point
+ * does, for its place. Each photograph's identifier is its time.
  */
 function library(photos: { at: Date; screenshot?: boolean }[]): LibrarySource & { pages: number; counts: number } {
   const lib = {
@@ -96,14 +111,27 @@ function library(photos: { at: Date; screenshot?: boolean }[]): LibrarySource & 
       lib.counts += 1;
       return photos.filter((p) => p.at.getTime() >= from && p.at.getTime() < to && (subtype !== "screenshot" || p.screenshot)).length;
     },
-    page: async () => {
+    page: async ({ range, first, order }: PageRequest) => {
       lib.pages += 1;
-      return { prints: [], hasNextPage: false };
+      const inRange = photos
+        .filter((p) => p.at.getTime() >= range.from && p.at.getTime() < range.to)
+        .sort((a, b) => (order === "asc" ? a.at.getTime() - b.at.getTime() : b.at.getTime() - a.at.getTime()));
+      const prints = inRange.slice(0, first).map((p) => ({
+        id: idOf(p.at),
+        uri: `ph://${idOf(p.at)}`,
+        width: 4032,
+        height: 3024,
+        takenAt: p.at.getTime(),
+        subtypes: p.screenshot ? ["screenshot"] : [],
+      }));
+      return { prints, hasNextPage: inRange.length > first };
     },
     oldest: async () => (photos.length ? Math.min(...photos.map((p) => p.at.getTime())) : null),
   };
   return lib;
 }
+
+const idOf = (d: Date) => `asset-${d.getTime()}`;
 
 /** The same library, its counts held until let go: a run still counting. */
 function held(photos: { at: Date; screenshot?: boolean }[]) {
@@ -165,6 +193,10 @@ beforeEach(() => {
   h.posts = [];
   h.postsRead = 0;
   h.postsFail = false;
+  h.canPoint = false;
+  h.points.clear();
+  h.pointsRead = [];
+  h.locale = "en_US";
   writeDaySwitch("u1", true);
 });
 
@@ -206,9 +238,9 @@ describe("the days counted", () => {
 
   it("are counted from the library's counts alone, screenshots left out, no photograph read", async () => {
     const lib = library(PHOTOS);
-    expect(await dayCount(lib, 2, 1, [2018, 2019, 2020, 2021, 2022, 2023, 2026])).toEqual({ total: 6, years: [2019, 2021, 2023] });
-    expect(await dayCount(lib, 2, 5, [2018, 2019])).toEqual({ total: 3, years: [2018] });
-    expect(await dayCount(lib, 2, 4, [2018, 2019])).toEqual({ total: 0, years: [] });
+    expect(await dayCount(lib, 2, 1, [2018, 2019, 2020, 2021, 2022, 2023, 2026])).toEqual({ total: 6, years: [2019, 2021, 2023], counts: [2, 2, 2] });
+    expect(await dayCount(lib, 2, 5, [2018, 2019])).toEqual({ total: 3, years: [2018], counts: [3] });
+    expect(await dayCount(lib, 2, 4, [2018, 2019])).toEqual({ total: 0, years: [], counts: [] });
     expect(lib.pages).toBe(0);
   });
 });
@@ -241,7 +273,8 @@ describe("the notices wanted", () => {
     await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
     const cached = () => (h.disk.get("day-notices.json") as Record<string, Record<string, unknown>>).u1;
     expect(Object.keys(cached())).toHaveLength(14);
-    expect(cached()["2027-03-01"]).toEqual({ total: 6, years: [2019, 2021, 2023] });
+    // With the place looked for: none, on a phone that cannot read a photograph's point and with no posts.
+    expect(cached()["2027-03-01"]).toEqual({ total: 6, years: [2019, 2021, 2023], counts: [2, 2, 2], place: null });
     // The next morning: fourteen days again, thirteen of them counted already.
     const next = library(PHOTOS);
     h.source = next;
@@ -346,6 +379,139 @@ describe("the notices wanted", () => {
     expect(days.parseTallies({ "03-01": { total: 1, years: [2020] }, "2027-03-01": { total: 1, years: [2020] } })).toEqual({
       "2027-03-01": { total: 1, years: [2020] },
     });
+  });
+});
+
+describe("naming where the member was", () => {
+  const TOKYO = { lat: 35.68, lng: 139.76 };
+  const KYOTO = { lat: 35.01, lng: 135.77 };
+  const NEW_YORK = { lat: 40.73, lng: -73.99 };
+  /** These photographs were taken here, as Photos records it. */
+  const placed = (photos: { at: Date }[], point: { lat: number; lng: number }) => {
+    for (const p of photos) h.points.set(idOf(p.at), point);
+    return photos;
+  };
+  const body = (id: string) => h.scheduled.find((s) => s.identifier === id)?.content.body;
+  const kept = (day: string) => (h.disk.get("day-notices.json") as Record<string, Record<string, Record<string, unknown>>>).u1[day];
+
+  /** 1 March: five in 2018 with no place, three in Japan in 2019, two in New York in 2023. */
+  function marchFirst() {
+    const none = many(5, at(2018, 3, 1));
+    const japan = placed(many(3, at(2019, 3, 1)), TOKYO);
+    const home = placed(many(2, at(2023, 3, 1)), NEW_YORK);
+    h.source = library([...none, ...japan, ...home]);
+    h.canPoint = true;
+  }
+
+  it("names the country of the most photographed year that has one, worked out on the phone, with the count", async () => {
+    marchFirst();
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("8 years ago today, you were in Japan. 10 photographs from this day.");
+    // Kept with the day's counts, so the next run reads nothing again.
+    expect(kept("2027-03-01")).toEqual({ total: 10, years: [2018, 2019, 2023], counts: [5, 3, 2], place: { year: 2019, name: "Japan" } });
+    const read = h.pointsRead.length;
+    const lib = library([]);
+    h.source = lib;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 1, 9) });
+    expect(body("vintage.day.2027-03-01")).toBe("8 years ago today, you were in Japan. 10 photographs from this day.");
+    expect(h.pointsRead.length).toBe(read);
+    expect(lib.pages).toBe(0);
+  });
+
+  it("never names where the member usually is: the count and the years, as before", async () => {
+    // Every photograph of the day in New York, on a phone set to the United States.
+    h.source = library([...placed(many(3, at(2019, 3, 1)), NEW_YORK), ...placed(many(2, at(2023, 3, 1)), NEW_YORK)]);
+    h.canPoint = true;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("5 photographs from this day in 2019 and 2023.");
+    expect(kept("2027-03-01").place).toBeNull();
+    // Japan, to a phone set to Japan, is home too.
+    h.locale = "ja_JP";
+    h.disk.delete("day-notices.json");
+    marchFirst();
+    h.points.clear();
+    placed(many(3, at(2019, 3, 1)), TOKYO);
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("10 photographs from this day in 2018, 2019 and 2023.");
+  });
+
+  it("knows home from the library when the phone's region says otherwise: an American living in Japan", async () => {
+    // Two photographs every two months of the last four years, all in Japan.
+    const life = Array.from({ length: 24 }, (_, i) => many(2, new Date(2023, 3 + 2 * i, 10, 12))).flat();
+    placed(life, TOKYO);
+    const day = placed(many(3, at(2019, 3, 1)), KYOTO);
+    h.source = library([...life, ...day]);
+    h.canPoint = true;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("3 photographs from this day in 2019.");
+    // The same day on a phone whose library is mostly elsewhere: named.
+    h.disk.delete("day-notices.json");
+    placed(life, NEW_YORK);
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("8 years ago today, you were in Japan. 3 photographs from this day.");
+  });
+
+  it("says the count and the years when no photograph of the day records a place", async () => {
+    h.source = library(many(4, at(2020, 3, 1)));
+    h.canPoint = true;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("4 photographs from this day in 2020.");
+    expect(kept("2027-03-01").place).toBeNull();
+  });
+
+  it("names the place the member chose for their own post of that day first, in their words", async () => {
+    marchFirst();
+    // Taken on 1 March 2018 (the most photographed year), posted as Kyoto; they do not hear memories, so the day is this phone's.
+    const posts = [{ id: "p1", taken_at: new Date(2018, 2, 1, 15).toISOString(), location: "Kyoto", lat: KYOTO.lat, lng: KYOTO.lng }];
+    await days.refreshDayNotices(
+      "u1",
+      true,
+      queries([
+        [["user-posts", "u1"], posts],
+        [["notification-prefs", "u1"], { memories: false }],
+      ]),
+      { force: true, now: MORNING },
+    );
+    expect(body("vintage.day.2027-03-01")).toBe("9 years ago today, you were in Kyoto. 10 photographs from this day.");
+    // Found in their own words: no photograph's point was read for it.
+    expect(h.pointsRead).toEqual([]);
+  });
+
+  it("reads no photograph on a phone whose binary cannot read a photograph's point", async () => {
+    marchFirst();
+    h.canPoint = false;
+    const lib = h.source as ReturnType<typeof library>;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("10 photographs from this day in 2018, 2019 and 2023.");
+    expect(lib.pages).toBe(0);
+    expect(h.pointsRead).toEqual([]);
+  });
+
+  it("still reminds the member when the place cannot be looked for, and looks again on the next run", async () => {
+    marchFirst();
+    const lib = h.source as ReturnType<typeof library>;
+    const page = lib.page;
+    lib.page = async () => {
+      throw new Error("Photos is busy");
+    };
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("10 photographs from this day in 2018, 2019 and 2023.");
+    expect("place" in kept("2027-03-01")).toBe(false);
+    lib.page = page;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: at(2027, 3, 1, 9) });
+    expect(body("vintage.day.2027-03-01")).toBe("8 years ago today, you were in Japan. 10 photographs from this day.");
+  });
+
+  it("reads only a few photographs of a day: at most three years, six from each", async () => {
+    // A heavy day in six years, none with a place.
+    const photos = [2015, 2016, 2017, 2018, 2019, 2020].flatMap((y) => many(40, at(y, 3, 1, 8)));
+    const lib = library(photos);
+    h.source = lib;
+    h.canPoint = true;
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("240 photographs from this day in 2015, 2016, 2017, 2018, 2019 and 2020.");
+    expect(h.pointsRead.length).toBeLessThanOrEqual(3 * 6);
+    expect(lib.pages).toBeLessThanOrEqual(3 * 2);
   });
 });
 
@@ -609,14 +775,30 @@ describe("in the source", () => {
   it("sends nothing anywhere from src/memories, and asks for nothing", () => {
     const dir = path.join(root, "src/memories");
     const files = readdirSync(dir).filter((f) => statSync(path.join(dir, f)).isFile() && /\.tsx?$/.test(f));
-    expect(files.sort()).toEqual(["dayCounts.ts", "dayNoticeWords.ts", "dayNotices.ts", "daySwitch.ts"]);
+    expect(files.sort()).toEqual([
+      "countries.ts",
+      "countryShapes.ts",
+      "dayCounts.ts",
+      "dayNoticeWords.ts",
+      "dayNotices.ts",
+      "dayPlace.ts",
+      "daySwitch.ts",
+    ]);
     for (const f of files) {
       const src = code(`src/memories/${f}`);
       expect(src, f).not.toMatch(/\bfetch\(/);
       expect(src, f).not.toMatch(/supabase/i);
       expect(src, f).not.toMatch(/requestPermissionsAsync|requestAccess|askForNotices|presentPermissionsPickerAsync|chooseMorePhotos/);
-      expect(src, f).not.toMatch(/\.location\b|exif|getAssetInfoAsync|console\./i);
+      expect(src, f).not.toMatch(/exif|getAssetInfoAsync|console\./i);
+      // No map service, no geocoder: a place is never asked of anyone.
+      expect(src, f).not.toMatch(/expo-location|reverseGeocode|geocode|nearbyPlaces|searchPlaces|\.nearby\(|\.search\(|rememberPlace/i);
     }
+    // A place is read from the member's own posts alone (the words they chose), never from a library photograph's metadata.
+    for (const f of files.filter((name) => name !== "dayPlace.ts")) expect(code(`src/memories/${f}`), f).not.toMatch(/\.location\b/);
+    expect(code("src/memories/dayPlace.ts").match(/[\w.]+\.location\b/g)).toEqual(["post.location", "post.location", "post.location"]);
+    // And a library photograph's point only through the module's photoPoint, by its identifier.
+    expect(code("src/memories/dayNotices.ts")).toContain('import { canReadPhotoPoints, photoPointFor } from "@/api/places";');
+    for (const f of files.filter((name) => name !== "dayNotices.ts")) expect(code(`src/memories/${f}`), f).not.toContain("@/api/places");
   });
 
   it("lives outside the room and the Post tab, which keep their own rules", () => {

@@ -653,6 +653,23 @@ released:
   (`day-notices.json`, `src/memories/dayCounts.ts`) so a day is counted
   once; switching it off deletes that member's, and any sign-out deletes
   them all.
+  From 1.4 a reminder may name where the member was on the day in one of
+  its years: "7 years ago today, you were in Japan. 14 photographs from
+  this day." (`src/memories/dayPlace.ts`). Year by year, the most
+  photographs first: the place the member chose for their own posts of
+  that day (only posts already on the phone), then the country the
+  library's photographs of it were taken in, from the point Photos keeps
+  for at most six of them in each of at most three years (`photoPoint` in
+  `modules/vintage-places`; a binary without it reads no photograph) and
+  a map of the world's countries that comes with the app
+  (`src/memories/countryShapes.ts`, Natural Earth's 1:50m countries,
+  public domain, written by `scripts/build-countries.mjs`). It names
+  nothing near a border or in a disputed place, and never where the
+  member usually is: the phone's region, the country most of their posts'
+  places are in, and, when those do not settle it, a few photographs from
+  across the last four years of the library. No service is asked; the
+  place is kept with the day's counts and deleted with them. The Privacy
+  Policy's words for it are a draft for the owner to approve.
 - **Presence.** The first time each UTC day the app is opened, the date
   (not the time) is noted against the account (`member_days`, 0049). It
   is used only for the admins' Growth totals, and any total under five is

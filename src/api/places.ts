@@ -37,6 +37,15 @@ export function canSearchNearby(): boolean {
   return native != null && typeof native.nearby === "function";
 }
 
+/**
+ * Whether this phone can read where a library photograph was taken: an
+ * iPhone binary whose module has `photoPoint`. On this day's reminders
+ * name no country of the library's without it (src/memories/dayPlace.ts).
+ */
+export function canReadPhotoPoints(): boolean {
+  return native != null && typeof native.photoPoint === "function";
+}
+
 /** What the module answered, as the picker can show it: named, on the map, with a category or none. */
 function clean(results: readonly NativePlace[]): Place[] {
   return results

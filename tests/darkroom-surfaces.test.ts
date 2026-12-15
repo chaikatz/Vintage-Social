@@ -680,7 +680,8 @@ describe("the privacy policy", () => {
       "Nothing is added to a post until you choose a place, and only the place you choose is kept, with its point on the map.",
       "VINTAGE does not track where you are and never uses your location in the background.",
       // Only the iPhone app develops every film with no metadata; a film posted from the browser goes up as recorded.
-      "In the iPhone app, VINTAGE keeps nothing of where your phone or your photograph was but the place you choose.",
+      // DRAFT for 1.4 (src/legal/documents.ts): and the place an On this day reminder names (src/memories/dayPlace.ts).
+      "In the iPhone app, VINTAGE keeps nothing of where your phone or your photograph was but the place you choose, and the place an On this day reminder names (below).",
       "A film posted from anywhere but the iPhone app, such as a web browser, is uploaded as it was recorded: whatever its file records, which can include where it was made, stays with it.",
       "You can turn location off for VINTAGE in your iPhone’s Settings at any time; typing a place works without it.",
     ]) {

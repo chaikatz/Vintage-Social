@@ -1940,7 +1940,9 @@ Sensitive Info, Diagnostics (no crash or analytics SDK), Other Data. The
 photo library is **not** collected: the Memory Room and the Post tab read it
 on the phone and only a photograph the member posts is uploaded. From 1.2,
 On this day from this iPhone (off unless the member turns it on) also
-counts photographs on the phone by their dates and sends nothing. Paste
+counts photographs on the phone by their dates and sends nothing (from
+1.4 it also reads, on the phone, where a few of them were taken, to name
+the country in a reminder, and still sends nothing). Paste
 beside Invitation reads the clipboard only when tapped, and keeps only the
 invitation. The "I am 18 or over" box (1.2) keeps only that it was ticked,
 when, and at which door (applying, an invitation, or the waiting room),
@@ -2388,7 +2390,11 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     day in the coming two weeks with at least 3 photographs on the phone
     from that date in earlier years, a notice "On this day" arrives at
     10:00 saying how many and from which years, with no photograph; a tap
-    opens the Memory Room on On this day. (A day one of your posted
+    opens the Memory Room on On this day. (From 1.4, when that day's
+    photographs record a country other than the one the phone's region is
+    set to, or one of your own posts of that day has a place, it says
+    where instead: "7 years ago today, you were in Japan. 14 photographs
+    from this day.") (A day one of your posted
     photographs was taken on is left to the server's own memory, at 15:00
     UTC, while Settings' On this day notifications are on.) With limited
     access the switch stays on and says "Needs full access to your photo

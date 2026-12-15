@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { DEFAULT_PREFS, fetchNotificationPrefs, type NotificationPrefs } from "@/api/notifications";
+import { canReadPhotoPoints, photoPointFor } from "@/api/places";
 import { fetchUserPosts } from "@/api/posts";
 import { dayCount, inBackground, ON_THIS_DAY_MINIMUM, yearIndex } from "@/darkroom/discovery";
 import { darkroomSource } from "@/darkroom/source";
@@ -12,11 +13,12 @@ import type { PostRow } from "@/types/db";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { libraryAccess } from "@/utils/library";
 import { cancelDayNotices, DAY_NOTICE_PREFIX, dayNoticeGeneration } from "@/utils/pushKept";
-import { readTallies, writeTallies, type DayTally } from "./dayCounts";
+import { readTallies, writeTallies, type DayPlace, type DayTally } from "./dayCounts";
+import { chooseDayPlace, dayPoints, homeTeller, libraryHome, phoneRegion, usualWords, type OwnPost } from "./dayPlace";
 import { readDaySwitch } from "./daySwitch";
-import { dayNoticeBody } from "./dayNoticeWords";
+import { dayNoticeBody, dayPlaceBody } from "./dayNoticeWords";
 
-export { parseTallies, type DayTally } from "./dayCounts";
+export { parseTallies, type DayPlace, type DayTally } from "./dayCounts";
 
 /**
  * On this day from this iPhone: on a day the member's own library holds
@@ -24,11 +26,22 @@ export { parseTallies, type DayTally } from "./dayCounts";
  * opens the Memory Room on that day. Only when they turned it on in
  * Settings (off for everyone until then).
  *
- * Worked out on the phone, from counts alone: how many photographs each
- * of the next fourteen days holds in the years before, never a photograph
- * read, and nothing about the library sent anywhere. The notices are the
- * phone's own, scheduled here for the fourteen days ahead and kept in
- * step each day the app is opened; there is no background task.
+ * Worked out on the phone: how many photographs each of the next fourteen
+ * days holds in the years before, from counts alone, and nothing about
+ * the library sent anywhere. The notices are the phone's own, scheduled
+ * here for the fourteen days ahead and kept in step each day the app is
+ * opened; there is no background task.
+ *
+ * From 1.4 a notice may also name where the member was on the day in one
+ * of its years, "7 years ago today, you were in Japan." (./dayPlace.ts):
+ * the place they chose for their own posts of that day, or the country
+ * the library's photographs of it were taken in, read from the point
+ * Photos keeps for a few of them and a map of the world's countries that
+ * comes with the app, never asking any service. It is looked for once for
+ * each day a notice is wanted, after the day is counted, and kept with
+ * the day's counts. A phone whose binary cannot read a photograph's point
+ * reads no photograph at all, and names only the places of the member's
+ * own posts.
  *
  * This file never asks for anything. Every condition is read as it
  * stands: the switch on, notifications allowed, the whole library shared
@@ -128,11 +141,19 @@ export async function wantedDayNotices({
   now,
   known,
   remembered,
+  where,
 }: {
   source: LibrarySource;
   now: Date;
   known: Record<string, DayTally>;
   remembered: (day: Date) => boolean | Promise<boolean>;
+  /**
+   * The place a wanted day's notice names, looked for only when its counts
+   * do not already hold one (or hold that there is none): null for none,
+   * undefined when it cannot be known on this run, so it is looked for
+   * again on the next.
+   */
+  where?: (day: Date, tally: DayTally) => Promise<DayPlace | null | undefined>;
 }): Promise<{ wanted: DayNotice[]; tallies: Record<string, DayTally> }> {
   const days = noticeDays(now);
   const tallies: Record<string, DayTally> = {};
@@ -153,10 +174,17 @@ export async function wantedDayNotices({
   }
   const wanted: DayNotice[] = [];
   for (const day of days) {
-    const tally = tallies[localDay(day)];
+    const key = localDay(day);
+    let tally = tallies[key];
     if (tally.total < ON_THIS_DAY_MINIMUM) continue;
     if (await remembered(day)) continue;
-    wanted.push({ id: DAY_NOTICE_PREFIX + localDay(day), at: day, body: dayNoticeBody(tally.total, tally.years) });
+    if (tally.place === undefined && where) {
+      // A place that could not be looked for never costs the day its notice: it says the count, and is looked for again.
+      const place = await where(day, tally).catch(() => undefined);
+      if (place !== undefined) tally = tallies[key] = { ...tally, place };
+    }
+    const body = tally.place ? dayPlaceBody(tally.place, tally.total, day) : dayNoticeBody(tally.total, tally.years);
+    wanted.push({ id: DAY_NOTICE_PREFIX + key, at: day, body });
   }
   return { wanted: wanted.slice(0, DAY_NOTICE_DAYS), tallies };
 }
@@ -277,8 +305,8 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
   // launch, before the profile is opened), read once. A read that fails
   // fails the run: tried again on the next return, never a day scheduled
   // that the server's memory may also arrive on.
-  let own: readonly Pick<PostRow, "taken_at">[] | null = queryClient.getQueryData<PostRow[]>(["user-posts", userId]) ?? null;
-  const ownPosts = async (): Promise<readonly Pick<PostRow, "taken_at">[]> => {
+  let own: readonly PostRow[] | null = queryClient.getQueryData<PostRow[]>(["user-posts", userId]) ?? null;
+  const ownPosts = async (): Promise<readonly PostRow[]> => {
     if (own) return own;
     const read = await queryClient.fetchQuery({ queryKey: ["user-posts", userId], queryFn: () => fetchUserPosts(userId), retry: false });
     own = read;
@@ -294,10 +322,33 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
     }
     return memories;
   };
+  // Where the member was, for each day a notice is wanted: their posts as
+  // they stand by then (at hand, or read above for the server's memory),
+  // never read for this alone; the library's photographs only where this
+  // binary can read their points.
+  const points = canReadPhotoPoints();
+  let home: ((code: string) => Promise<boolean>) | null = null;
+  const where = async (day: Date, tally: DayTally): Promise<DayPlace | null> => {
+    const posts: readonly OwnPost[] = own ?? [];
+    home ??= homeTeller({
+      region: phoneRegion(),
+      posts,
+      sample: points ? () => libraryHome(source, now, photoPointFor) : null,
+    });
+    return chooseDayPlace({
+      day,
+      tally,
+      posts,
+      usual: usualWords(posts),
+      isHome: home,
+      readYear: points ? (year) => dayPoints(source, year, day, photoPointFor) : null,
+    });
+  };
   const { wanted, tallies } = await wantedDayNotices({
     source,
     now,
     known: readTallies(userId),
+    where,
     // With their posts at hand, the preference is read only for a day one of
     // them was taken on; without, the preference first, so a member who does
     // not hear memories costs no read of their posts.

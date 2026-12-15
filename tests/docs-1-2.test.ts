@@ -456,14 +456,15 @@ describe("the 1.2 documents, held to the merged code", () => {
   const starting = (start: string) => policy.find((p) => p.startsWith(start)) ?? "";
 
   it("say the On this day counts are kept on the phone, which is where dayNotices.ts writes them", () => {
-    expect(starting("On this day reminders.")).toContain("The counts, and their years, are kept on this iPhone");
+    // With the place a reminder names, from 1.4 (a DRAFT for the owner, src/legal/documents.ts).
+    expect(starting("On this day reminders.")).toContain("The counts, their years and the place a reminder names are kept on this iPhone");
     expect(read("src/memories/dayCounts.ts")).toContain('const FILE = "day-notices.json";');
     expect(read("src/memories/dayNotices.ts")).toMatch(/writeTallies\(userId, tallies\);/);
   });
 
   it("say turning On this day off, or signing out, deletes the counts, as Settings and the sign-out do", () => {
     expect(starting("On this day reminders.")).toContain(
-      "Turning it off, or signing out, cancels the reminders already set and deletes the counts.",
+      "Turning it off, or signing out, cancels the reminders already set and deletes the counts and places.",
     );
     expect(read("app/settings.tsx")).toMatch(/writeDaySwitch\(userId, false\);\s*forgetDayCounts\(userId\);/);
     const kept = read("src/utils/pushKept.ts");

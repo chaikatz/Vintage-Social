@@ -662,9 +662,10 @@ export function withinDayReach(takenAt: readonly (number | null | undefined)[], 
 
 /**
  * How many photographs one calendar day holds in each of these years,
- * screenshots and lost dates left out, and which of the years hold any:
- * counts alone, no photograph read, so nothing of the library is known
- * but how many. `month` counts from 0, as Date does; the 29th of February
+ * screenshots and lost dates left out, and which of the years hold any,
+ * with how many in each (`counts`, one for each of `years`, which is how
+ * a reminder chooses the year whose place it names): counts alone, no
+ * photograph read, so nothing of the library is known but how many. `month` counts from 0, as Date does; the 29th of February
  * is the 28th in a common year, as On This Day reads it. For the notices
  * this iPhone schedules for itself (src/memories/dayNotices.ts), which ask
  * in whichever line they are handed.
@@ -683,13 +684,14 @@ export async function dayCount(
   month: number,
   day: number,
   years: number[],
-): Promise<{ total: number; years: number[] }> {
+): Promise<{ total: number; years: number[]; counts: number[] }> {
   const lib = laneOf(source);
   const list = [...new Set(years)].filter((y) => Number.isInteger(y)).sort((a, b) => a - b);
   const counts = await Promise.all(list.map((year) => photographs(lib, around(anniversary(year, month, day), 0))));
   return {
     total: counts.reduce((a, b) => a + b, 0),
     years: list.filter((_, k) => counts[k] > 0),
+    counts: counts.filter((n) => n > 0),
   };
 }
 
