@@ -4,6 +4,7 @@ import { Redirect, useRouter, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
+import { HeaderBackButton } from "@react-navigation/elements";
 import { fetchUnreadMessageCount } from "@/api/messages";
 import { PostHeader } from "@/components/post/PostHeader";
 import { darkroomAvailable } from "@/darkroom/source";
@@ -15,7 +16,7 @@ import { useSession } from "@/providers/SessionProvider";
 import { emitHomeAgain } from "@/utils/homeRefresh";
 import { emitPostAgain } from "@/post/again";
 import { emitTabAgain } from "@/navigation/tabAgain";
-import { emitSearchBack, tabs } from "@/navigation/searchBack";
+import { emitSearchBack, tabs, useSearchBackHint } from "@/navigation/searchBack";
 import { usePushRegistration } from "@/utils/push";
 import { usePresence } from "@/utils/presence";
 import { useDayNotices } from "@/memories/dayNotices";
@@ -236,23 +237,7 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
         </Text>
       )}
       {pages ? <PostHeader /> : null}
-      {tab === "search" ? (
-        // Search's way back, where every pushed screen has its chevron: drawn as the door's
-        // (src/components/gate/GateLayout.tsx), and set on the title's line, under the status bar,
-        // above the search field. The page decides what back means (src/navigation/searchBack.ts):
-        // a search under way is put away; at Search's start, back is the tab the member came from.
-        <Pressable
-          style={[styles.headerBack, { top: insets.top + spacing.sm }]}
-          hitSlop={14}
-          onPress={() => {
-            if (!emitSearchBack()) router.navigate("/(tabs)");
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Feather name="chevron-left" size={22} color={colors.ink as unknown as string} />
-        </Pressable>
-      ) : null}
+      {tab === "search" ? <SearchBack top={insets.top + spacing.sm} /> : null}
       {tab === "index" ? (
         <Pressable
           style={styles.headerAction}
@@ -268,6 +253,42 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
   );
 }
 
+/**
+ * Search's way back, where every pushed screen has its chevron, and drawn as theirs is. Every back
+ * arrow a member sees once signed in is the stack header's (app/_layout.tsx: the bare chevron, in
+ * ink), the member's page and the gallery Search opens among them; so this one is React Navigation's
+ * own drawing of that chevron (HeaderBackButton, bare, in ink), the same mark at the same weight and
+ * size, set where the header sets it, 8 points in from the edge (past the safe area on its side), and
+ * centred on the title's line, under the status bar, above the search field. Search, a member, back,
+ * and back again: one chevron in one place, not two. The chevron is the picture only; the press is
+ * this button's, and it dims under a finger as the header's chevron does.
+ *
+ * The page decides what back means (src/navigation/searchBack.ts): a search under way is put away; at
+ * Search's start, back is the tab the member came from. The hint says which, before the tap, to a
+ * member listening with VoiceOver: "Clears the search.", or "Goes back to Profile.", and so on.
+ */
+function SearchBack({ top }: { top: number }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const hint = useSearchBackHint();
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.headerBack, { top, left: insets.left }, pressed && styles.headerBackPressed]}
+      hitSlop={14}
+      onPress={() => {
+        if (!emitSearchBack()) router.navigate("/(tabs)");
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      accessibilityHint={hint}
+    >
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <HeaderBackButton displayMode="minimal" tintColor={colors.ink as unknown as string} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   header: {
@@ -280,8 +301,11 @@ const styles = StyleSheet.create({
   },
   wordmark: { ...type.wordmark, fontSize: 20, letterSpacing: 4 },
   headerAction: { position: "absolute", right: spacing.lg, bottom: spacing.sm },
-  // From the title's top to its foot, the chevron centred on its line at any size of text.
-  headerBack: { position: "absolute", left: spacing.md, bottom: spacing.sm, justifyContent: "center" },
+  // From the title's top to its foot, the chevron centred on its line at any size of text; the chevron's
+  // own box is the stack's, a little taller than the line, and reaches past it evenly above and below.
+  headerBack: { position: "absolute", bottom: spacing.sm, justifyContent: "center" },
+  // As the stack header's chevron dims under a finger (React Navigation's header buttons: 0.3).
+  headerBackPressed: { opacity: 0.3 },
   badge: {
     position: "absolute",
     top: -1,

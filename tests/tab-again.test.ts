@@ -10,7 +10,9 @@ import { emitTabAgain, onTabAgain, scrollToTop } from "@/navigation/tabAgain";
  * it should take u to the top of the page the way home does". Read from
  * the source: the tab bar's three new "again" listeners, beside Home's and
  * Post's (unchanged), and every list that answers one, whichever of the
- * profile's views is showing.
+ * profile's views is showing. What the hook those lists call does with a
+ * tap (the scroll view to its top, and only on a tab) is drawn and tapped
+ * in tests/tab-again-hook.test.ts.
  */
 
 const root = path.resolve(import.meta.dirname, "..");

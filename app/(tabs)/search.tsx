@@ -36,7 +36,7 @@ import {
 import { useSession } from "@/providers/SessionProvider";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
 import { AgainTabContext, useTopOnAgain } from "@/navigation/tabAgain";
-import { onSearchBack, searchBackStep, tabs } from "@/navigation/searchBack";
+import { onSearchBack, searchBackStep, tabs, tellSearchStep } from "@/navigation/searchBack";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
 export { RecoverPage as ErrorBoundary } from "@/navigation/Recover";
@@ -100,6 +100,12 @@ export default function Search() {
       }),
     [navigation],
   );
+  // And what the arrow will do, said before it is tapped (its hint, for
+  // VoiceOver): told each time where Search stands changes, and taken back
+  // as the page goes, when the header goes Home itself and says so.
+  const step = searchBackStep({ query: q, focused });
+  useEffect(() => tellSearchStep(step), [step]);
+  useEffect(() => () => tellSearchStep(null), []);
 
   // Search tapped while on Search: whichever list is showing to its top,
   // as Home's feed goes. Explore's grid listens for itself (PhotoGrid),

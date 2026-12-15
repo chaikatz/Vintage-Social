@@ -1,14 +1,26 @@
+import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { emitSearchBack, onSearchBack, searchBackStep, tabTrail } from "@/navigation/searchBack";
+import {
+  emitSearchBack,
+  onSearchBack,
+  searchBackHint,
+  searchBackStep,
+  tabTrail,
+  tabs,
+  tellSearchStep,
+  useSearchBackHint,
+} from "@/navigation/searchBack";
 
 /**
  * Search's back arrow, the owner's "there needs to be a back arrow from
- * the search page": at the top left, drawn as the app's other drawn back
- * arrows are; from a search under way back to Search's start, and from
- * the start back to the tab the member came from (Home where that is not
- * known). The decisions are read as logic, the arrow and its wiring from
+ * the search page": at the top left, drawn as every other back arrow a
+ * signed-in member sees is (the stack header's chevron); from a search
+ * under way back to Search's start, and from the start back to the tab
+ * the member came from (Home where that is not known), with a hint that
+ * says which before it is tapped. The decisions are read as logic, the
+ * hint drawn with react-dom in node, the arrow and its wiring read from
  * the source.
  */
 
@@ -62,12 +74,16 @@ describe("the tab the member came from", () => {
   });
 
   it("is not changed by the same tab coming back into focus (a screen pushed over it put away)", () => {
-    const trail = tabTrail();
+    const changed = vi.fn();
+    const trail = tabTrail(changed);
     trail.shown("profile");
     trail.shown("search");
+    expect(changed).toHaveBeenCalledTimes(2);
     trail.shown("search");
     trail.shown("search");
     expect(trail.cameFrom("search")).toBe("profile");
+    // Nothing changed, and nothing is told so.
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it("ignores a name that is no tab, and never sends Search back to Search", () => {
@@ -100,24 +116,44 @@ describe("the arrow tapped", () => {
 });
 
 describe("the arrow", () => {
-  const arrow = layout.slice(layout.indexOf('{tab === "search" ? ('), layout.indexOf(") : null}", layout.indexOf('{tab === "search" ? (')));
+  const arrow = layout.slice(layout.indexOf("function SearchBack("), layout.indexOf("const styles = StyleSheet.create("));
 
   it("is drawn on Search alone, in the tabs' header, at the top left", () => {
     expect(arrow.length).toBeGreaterThan(0);
+    expect(layout).toMatch(/\{tab === "search" \? <SearchBack top=\{insets\.top \+ spacing\.sm\} \/> : null\}/);
+    expect(layout.match(/<SearchBack\b/g)).toHaveLength(1);
     expect(layout.match(/accessibilityLabel="Back"/g)).toHaveLength(1);
-    expect(arrow).toMatch(/style=\{\[styles\.headerBack, \{ top: insets\.top \+ spacing\.sm \}\]\}/);
-    expect(layout).toMatch(/headerBack: \{ position: "absolute", left: spacing\.md, bottom: spacing\.sm, justifyContent: "center" \}/);
+    expect(arrow).toMatch(/style=\{\(\{ pressed \}\) => \[styles\.headerBack, \{ top, left: insets\.left \}, pressed && styles\.headerBackPressed\]\}/);
+    expect(layout).toMatch(/headerBack: \{ position: "absolute", bottom: spacing\.sm, justifyContent: "center" \}/);
   });
 
-  it("is the door's arrow: the same chevron, size, colour, hit area, role and name", () => {
-    const door = code("src/components/gate/GateLayout.tsx");
-    const chevron = '<Feather name="chevron-left" size={22} color={colors.ink as unknown as string} />';
-    expect(door).toContain(chevron);
-    expect(arrow).toContain(chevron);
-    for (const prop of ["hitSlop={14}", 'accessibilityRole="button"', 'accessibilityLabel="Back"']) {
-      expect(door, prop).toContain(prop);
+  it("is the stack header's chevron, as on the member's page and the gallery Search opens: one mark, in one place", () => {
+    const stack = code("app/_layout.tsx");
+    // Every signed-in header: the bare chevron, in ink.
+    expect(stack).toMatch(/headerTintColor: colors\.ink as unknown as string,/);
+    expect(stack).toMatch(/headerBackButtonDisplayMode: "minimal",/);
+    // Search's: React Navigation's drawing of that chevron, bare, in the same ink, at the header's own
+    // place (its own 8 points in, past the safe area), not a glyph of the app's own at a place of its own.
+    expect(layout).toMatch(/import \{ HeaderBackButton \} from "@react-navigation\/elements";/);
+    expect(arrow).toContain('<HeaderBackButton displayMode="minimal" tintColor={colors.ink as unknown as string} />');
+    expect(arrow).not.toMatch(/Feather|chevron-left|arrow-left/);
+    expect(layout).not.toMatch(/headerBack: \{[^}]*left: spacing/);
+  });
+
+  it("is one button, with the chevron its picture: no second button inside it for a finger or VoiceOver to find", () => {
+    expect(arrow).toMatch(
+      /<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">\s*<HeaderBackButton [^>]*\/>\s*<\/View>/,
+    );
+    expect(arrow).not.toMatch(/<HeaderBackButton[^>]*onPress/);
+  });
+
+  it("is a button named Back, with the door's hit area, a hint that says what it will do, and dims when pressed", () => {
+    for (const prop of ["hitSlop={14}", 'accessibilityRole="button"', 'accessibilityLabel="Back"', "accessibilityHint={hint}"]) {
       expect(arrow, prop).toContain(prop);
     }
+    expect(code("src/components/gate/GateLayout.tsx")).toContain("hitSlop={14}");
+    expect(arrow).toMatch(/const hint = useSearchBackHint\(\);/);
+    expect(layout).toMatch(/headerBackPressed: \{ opacity: 0\.3 \},/);
   });
 
   it("stays clear of the status bar and the search field", () => {
@@ -129,7 +165,7 @@ describe("the arrow", () => {
   });
 
   it("asks the page, and goes Home itself only when no page answers", () => {
-    expect(layout).toMatch(/import \{ emitSearchBack, tabs \} from "@\/navigation\/searchBack"/);
+    expect(layout).toMatch(/import \{ emitSearchBack, tabs, useSearchBackHint \} from "@\/navigation\/searchBack"/);
     expect(arrow).toMatch(/onPress=\{\(\) => \{\s*if \(!emitSearchBack\(\)\) router\.navigate\("\/\(tabs\)"\);\s*\}\}/);
   });
 
@@ -138,13 +174,109 @@ describe("the arrow", () => {
   });
 });
 
+describe("what the arrow says it will do (its hint, for VoiceOver)", () => {
+  it("clears a search under way", () => {
+    expect(searchBackHint("start", "profile")).toBe("Clears the search.");
+    expect(searchBackHint("start", "index")).toBe("Clears the search.");
+  });
+
+  it("names the tab back goes to, as the bar names it, when Search is at its start", () => {
+    expect(searchBackHint("leave", "index")).toBe("Goes back to Home.");
+    expect(searchBackHint("leave", "create")).toBe("Goes back to Post.");
+    expect(searchBackHint("leave", "activity")).toBe("Goes back to Activity.");
+    expect(searchBackHint("leave", "profile")).toBe("Goes back to Profile.");
+  });
+
+  it("says Home when no page is there to answer, where the header goes itself", () => {
+    expect(searchBackHint(null, "profile")).toBe("Goes back to Home.");
+  });
+});
+
+describe("the hint, drawn", () => {
+  it("follows where Search stands and the tab the member came from, as each changes", async () => {
+    // react-dom in node, with nothing to draw into but a container it never writes to.
+    const g = globalThis as Record<string, unknown>;
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    g.window ??= globalThis;
+    g.HTMLIFrameElement ??= class {};
+    const doc = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
+    const container = {
+      nodeType: 1,
+      nodeName: "DIV",
+      tagName: "DIV",
+      namespaceURI: "http://www.w3.org/1999/xhtml",
+      ownerDocument: doc,
+      addEventListener() {},
+      removeEventListener() {},
+      textContent: "",
+      firstChild: null,
+      removeChild() {},
+      appendChild() {},
+    };
+    const reactDomClient = "react-dom/client";
+    const { createRoot } = (await import(/* @vite-ignore */ reactDomClient)) as {
+      createRoot: (container: unknown) => { render: (node: React.ReactNode) => void; unmount: () => void };
+    };
+    const { act } = await import("react");
+
+    const heard: string[] = [];
+    function Arrow() {
+      heard.push(useSearchBackHint());
+      return null;
+    }
+    const last = () => heard[heard.length - 1];
+    const drawn = createRoot(container);
+    await act(async () => drawn.render(React.createElement(Arrow)));
+    // No page yet: the header would go Home itself.
+    expect(last()).toBe("Goes back to Home.");
+
+    // Profile, then Search; Search at its start.
+    await act(async () => {
+      tabs.shown("profile");
+      tabs.shown("search");
+      tellSearchStep("leave");
+    });
+    expect(last()).toBe("Goes back to Profile.");
+
+    // A letter typed, and taken away again.
+    await act(async () => tellSearchStep("start"));
+    expect(last()).toBe("Clears the search.");
+    await act(async () => tellSearchStep("leave"));
+    expect(last()).toBe("Goes back to Profile.");
+
+    // Over to Activity and back to Search: the trail alone changes, and the hint with it.
+    await act(async () => {
+      tabs.shown("activity");
+      tabs.shown("search");
+    });
+    expect(last()).toBe("Goes back to Activity.");
+
+    // The page gone: Home again.
+    await act(async () => tellSearchStep(null));
+    expect(last()).toBe("Goes back to Home.");
+
+    // The arrow gone itself: it hears nothing more.
+    await act(async () => drawn.unmount());
+    const count = heard.length;
+    tellSearchStep("start");
+    tellSearchStep(null);
+    expect(heard).toHaveLength(count);
+  });
+});
+
 describe("the page's answer", () => {
   it("puts a search under way away: the field emptied, the keyboard down, Search as it opened", () => {
-    expect(search).toMatch(/import \{ onSearchBack, searchBackStep, tabs \} from "@\/navigation\/searchBack"/);
+    expect(search).toMatch(/import \{ onSearchBack, searchBackStep, tabs, tellSearchStep \} from "@\/navigation\/searchBack"/);
     expect(search).toMatch(/const input = useRef<TextInput>\(null\);/);
     expect(search).toMatch(/<TextInput\s+ref=\{input\}/);
     expect(search).toMatch(
       /onSearchBack\(\(\) => \{\s*if \(searchBackStep\(where\.current\) === "start"\) \{\s*setQ\(""\);\s*input\.current\?\.blur\(\);\s*Keyboard\.dismiss\(\);\s*return;\s*\}\s*navigation\.navigate\(tabs\.cameFrom\("search"\)\);\s*\}\)/,
+    );
+  });
+
+  it("tells the arrow where it stands each time that changes, and that it has gone as it goes", () => {
+    expect(search).toMatch(
+      /const step = searchBackStep\(\{ query: q, focused \}\);\s*useEffect\(\(\) => tellSearchStep\(step\), \[step\]\);\s*useEffect\(\(\) => \(\) => tellSearchStep\(null\), \[\]\);/,
     );
   });
 
