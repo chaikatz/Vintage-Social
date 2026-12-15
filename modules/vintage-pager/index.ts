@@ -18,4 +18,10 @@ export interface VintagePagerModule {
    * builds lack it.
    */
   keepScrollToOneFinger?(viewTag: number): Promise<boolean>;
+  /**
+   * The scroll view told by `keepScrollToOneFinger` under this tag is
+   * leaving the screen: its pan follows as many fingers as it did before.
+   * Resolves true when one was found. Optional: older builds lack it.
+   */
+  releaseScrollFromOneFinger?(viewTag: number): Promise<boolean>;
 }

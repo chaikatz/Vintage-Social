@@ -9,10 +9,13 @@ import { AppState } from "react-native";
  * owner, on build 69, "when u zoom into posts the page moves with it if you
  * move ... The feed should not move up and down." The pinch is the
  * photograph's own, so while it lasts the list stands still: from the moment
- * the second finger lands until both have lifted and the picture has sprung
- * back into its frame. The photograph holds the lists for that long, and
- * every list that draws one (Home, a member's gallery, the single post)
- * reads the hold and turns its scrolling off while it is held. One finger
+ * the second finger lands until the last has lifted. The photograph holds
+ * the lists for that long, and no longer: a list held still cannot take
+ * over a touch that began while it was held, so a flick made while the
+ * picture was still springing back never scrolled, and was read as a tap
+ * on whatever it began on. Every list that draws a photograph (Home, a
+ * member's gallery, the single post) reads the hold and turns its
+ * scrolling off while it is held. One finger
  * scrolls as it always did; a double tap still likes, a tap on a clip is
  * still its sound.
  *
@@ -44,35 +47,43 @@ function watchBackground() {
   }
 }
 
-/** Hold the lists still. Returns the release; releasing twice is harmless. */
-export function holdFeedScroll(): () => void {
+function take(): object {
   const hold = {};
   holds.add(hold);
   watchBackground();
   emit();
-  return () => {
-    if (holds.delete(hold)) emit();
-  };
+  return hold;
+}
+
+function letGo(hold: object) {
+  if (holds.delete(hold)) emit();
+}
+
+/** Hold the lists still. Returns the release; releasing twice is harmless. */
+export function holdFeedScroll(): () => void {
+  const hold = take();
+  return () => letGo(hold);
 }
 
 /**
  * One pinch's hold on the lists, for a photograph whose pinch can be cut
- * short. Taken as the second finger lands and let go once the picture is
- * back in its frame; and let go by the photograph itself as it leaves the
- * screen. Taking it again while it is held keeps the one hold, so a pinch
- * begun again while the last one is still springing back carries on with
- * the hold it already has.
+ * short. Taken as the second finger lands and let go as the last lifts;
+ * and let go by the photograph itself as it leaves the screen. Taking it
+ * again while it is held keeps the one hold. A hold the background let go
+ * of is no longer held, so taking it after that holds the lists afresh,
+ * whether or not the pinch it was taken for has said it is done.
  */
 export function feedGestureHold(): { take: () => void; release: () => void } {
-  let release: (() => void) | null = null;
+  let hold: object | null = null;
   return {
     take() {
-      release ??= holdFeedScroll();
+      if (hold && holds.has(hold)) return;
+      hold = take();
     },
     release() {
-      const held = release;
-      release = null;
-      held?.();
+      const held = hold;
+      hold = null;
+      if (held) letGo(held);
     },
   };
 }
@@ -89,7 +100,7 @@ export function feedScrollHolds(): number {
   return holds.size;
 }
 
-/** Whether the lists may scroll: true unless a photograph is being pinched, or is springing back. */
+/** Whether the lists may scroll: true unless a photograph is being pinched. */
 export function useFeedScrollEnabled(): boolean {
   return useSyncExternalStore(
     (l) => {

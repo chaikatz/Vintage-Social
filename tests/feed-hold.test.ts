@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
   /** What listens for the app going into the background. */
   appState: [] as Array<(state: string) => void>,
   oneFinger: [] as unknown[],
+  /** The tags of the scroll views let go of the one-finger rule as they left. */
+  letGo: [] as Array<number | null>,
 }));
 
 vi.mock("react-native", async () => {
@@ -125,6 +127,10 @@ vi.mock("@/utils/pagerTouches", () => ({
   keepScrollToOneFinger: async (view: unknown) => {
     h.oneFinger.push(view);
     return true;
+  },
+  scrollTag: (view: { getScrollableNode?: () => number } | null) => view?.getScrollableNode?.() ?? null,
+  letScrollGoOfOneFinger: (tag: number | null) => {
+    h.letGo.push(tag);
   },
 }));
 
@@ -267,10 +273,24 @@ describe("the lists' hold", () => {
     holdFeedScroll()();
     expect(h.appState.length).toBe(1);
   });
+
+  it("is taken afresh after the background let go of it, though its pinch never said it was done", () => {
+    const pinch = feedGestureHold();
+    pinch.take();
+    h.appState[0]("background");
+    expect(feedScrollHolds()).toBe(0);
+    // Back in the app before the cut-off pinch has let go: the same photograph pinched again holds the lists.
+    pinch.take();
+    expect(feedScrollHolds()).toBe(1);
+    pinch.take();
+    expect(feedScrollHolds()).toBe(1);
+    pinch.release();
+    expect(feedScrollHolds()).toBe(0);
+  });
 });
 
 describe("a pinch on a photograph in the feed", () => {
-  it("holds the list from the second finger until both have lifted and the picture is back in its frame", async () => {
+  it("holds the list from the second finger until the last has lifted, and not through the spring back", async () => {
     const feed = await drawFeed();
     const before = { list: feedScrollHolds(), tabs: tabSwipeHolds() };
     expect(feed.scrolls()).toBe(true);
@@ -292,11 +312,13 @@ describe("a pinch on a photograph in the feed", () => {
     await feed.act(() => feed.pinch.onPanResponderMove(oneLeft));
     expect(feed.scrolls()).toBe(false);
 
-    // Both lifted: the pager goes at once, as before; the list waits for the spring back.
+    // Both lifted: the pager and the list go at once. The list cannot take over a touch begun while it
+    // was held, so a flick as the picture springs back must find it free, or it would be read as a tap.
     await feed.act(() => feed.pinch.onPanResponderRelease(noneLeft));
     expect(tabSwipeHolds()).toBe(before.tabs);
-    expect(feedScrollHolds()).toBe(before.list + 1);
-    expect(feed.scrolls()).toBe(false);
+    expect(feedScrollHolds()).toBe(before.list);
+    expect(feed.scrolls()).toBe(true);
+    // The picture is still on its way back, out of its frame, and is clipped again once it is in.
     expect(feed.unclipped()).toBe(true);
     await feed.act(() => h.springs.at(-1)!.done?.({ finished: true }));
     expect(feedScrollHolds()).toBe(before.list);
@@ -312,29 +334,38 @@ describe("a pinch on a photograph in the feed", () => {
     expect(feed.scrolls()).toBe(false);
     await feed.act(() => feed.pinch.onPanResponderTerminate(noneLeft));
     expect(tabSwipeHolds()).toBe(before.tabs);
-    expect(feed.scrolls()).toBe(false);
+    expect(feedScrollHolds()).toBe(before.list);
+    expect(feed.scrolls()).toBe(true);
+    expect(feed.unclipped()).toBe(true);
     await feed.act(() => h.springs.at(-1)!.done?.({ finished: true }));
     expect(feedScrollHolds()).toBe(before.list);
     expect(feed.scrolls()).toBe(true);
+    expect(feed.unclipped()).toBe(false);
     await feed.unmount();
   });
 
-  it("goes on holding when the next pinch begins while the last is still springing back", async () => {
+  it("holds again for the next pinch begun while the last is still springing back, which ends leaving it be", async () => {
     const feed = await drawFeed();
     const before = feedScrollHolds();
     await feed.act(() => feed.pinch.onPanResponderGrant(twoDown));
     await feed.act(() => feed.pinch.onPanResponderRelease(noneLeft));
+    expect(feedScrollHolds()).toBe(before);
     const first = h.springs.at(-1)!;
-    // Fingers down again before it settles: the new pinch stops the old spring, which ends unfinished.
+    // Fingers down again before it settles: the new pinch holds, and stops the old spring, which ends unfinished.
     await feed.act(() => feed.pinch.onPanResponderGrant(twoDown));
+    expect(feedScrollHolds()).toBe(before + 1);
     await feed.act(() => first.done?.({ finished: false }));
     expect(feedScrollHolds()).toBe(before + 1);
     expect(feed.scrolls()).toBe(false);
     expect(feed.unclipped()).toBe(true);
     await feed.act(() => feed.pinch.onPanResponderRelease(noneLeft));
+    expect(feedScrollHolds()).toBe(before);
+    expect(feed.scrolls()).toBe(true);
+    expect(feed.unclipped()).toBe(true);
     await feed.act(() => h.springs.at(-1)!.done?.({ finished: true }));
     expect(feedScrollHolds()).toBe(before);
     expect(feed.scrolls()).toBe(true);
+    expect(feed.unclipped()).toBe(false);
     await feed.unmount();
   });
 
@@ -363,6 +394,26 @@ describe("a pinch on a photograph in the feed", () => {
     await feed.act(() => feed.pinch.onPanResponderTerminate(noneLeft));
     await feed.act(() => h.springs.at(-1)!.done?.({ finished: true }));
     expect(feedScrollHolds()).toBe(0);
+    await feed.unmount();
+  });
+
+  it("holds the list for a pinch on the same photograph made back in the app before the cut-off one has sprung back", async () => {
+    const feed = await drawFeed();
+    await feed.act(() => feed.pinch.onPanResponderGrant(twoDown));
+    await feed.act(() => h.appState[0]("background"));
+    await feed.act(() => feed.pinch.onPanResponderTerminate(noneLeft));
+    const cutOff = h.springs.at(-1)!;
+    // Back in the app, its spring back still running (it was paused with the app): pinched again at once.
+    await feed.act(() => feed.pinch.onPanResponderGrant(twoDown));
+    expect(feedScrollHolds()).toBe(1);
+    expect(feed.scrolls()).toBe(false);
+    await feed.act(() => feed.pinch.onPanResponderMove(twoApart));
+    expect(feed.scrolls()).toBe(false);
+    await feed.act(() => cutOff.done?.({ finished: false }));
+    expect(feed.scrolls()).toBe(false);
+    await feed.act(() => feed.pinch.onPanResponderRelease(noneLeft));
+    expect(feedScrollHolds()).toBe(0);
+    expect(feed.scrolls()).toBe(true);
     await feed.unmount();
   });
 });
@@ -491,7 +542,11 @@ describe("the lists that carry photographs", () => {
     (list.props.onLayout as (e: unknown) => void)(layout);
     expect(laidOut).toHaveBeenCalledTimes(2);
     expect(h.oneFinger).toEqual([native]);
+    // Leaving the screen, it lets its native scroll view go of the rule, by the tag it was told under:
+    // React Native hands that view to the next scroll view drawn anywhere.
+    h.letGo.length = 0;
     await act(async () => root.unmount());
+    expect(h.letGo).toEqual([7]);
 
     // The single post's scroll view, the same.
     const again = createRoot(container());
@@ -503,7 +558,9 @@ describe("the lists that carry photographs", () => {
     (scroll.props.onLayout as (e: unknown) => void)(layout);
     (scroll.props.onLayout as (e: unknown) => void)(layout);
     expect(h.oneFinger).toEqual([native]);
+    h.letGo.length = 0;
     await act(async () => again.unmount());
+    expect(h.letGo).toEqual([7]);
   });
 
   it("are every list a photograph is drawn in: Home, a member's gallery and the single post", () => {

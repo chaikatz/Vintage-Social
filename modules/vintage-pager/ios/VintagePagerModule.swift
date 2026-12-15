@@ -60,6 +60,16 @@ public class VintagePagerModule: Module {
         promise.resolve(true)
       }
     }
+
+    // A scroll view told above is leaving the screen. Found by the tag it
+    // was told under, not by looking it up: by now the new architecture may
+    // have put it away with its tag cleared, or handed it to another scroll
+    // view under a new one, and either way it must not keep the rule.
+    AsyncFunction("releaseScrollFromOneFinger") { (viewTag: Int, promise: Promise) in
+      DispatchQueue.main.async {
+        promise.resolve(Self.releaseOneFinger(tag: viewTag))
+      }
+    }
   }
 
   /// Every pager view below `root`: the library names its view RNCPagerView
@@ -177,13 +187,30 @@ public class VintagePagerModule: Module {
     oneFinger.append(OneFinger(scroll: scroll, host: host))
   }
 
+  /// The list told under `tag` gets back the touches it followed before. A
+  /// list that was told afresh since, under a new tag, has an entry of its
+  /// own and keeps the rule.
+  private static func releaseOneFinger(tag: Int) -> Bool {
+    var found = false
+    oneFinger.removeAll { entry in
+      guard entry.tag == tag else {
+        return false
+      }
+      found = true
+      entry.scroll?.panGestureRecognizer.maximumNumberOfTouches = entry.touches
+      return true
+    }
+    return found
+  }
+
   /// The new architecture keeps an unmounted scroll view and hands it to the
   /// next scroll view mounted anywhere, rule and all; it clears the view's
-  /// tag when it puts it away and gives it a new one when it is reused. A
-  /// list told to keep to one finger whose tag has changed is no longer the
-  /// Darkroom's, so it gets back the touches it followed before. A list that
-  /// picks up the rule in between still scrolls with one finger, which is
-  /// all a list asks of a pan.
+  /// tag when it puts it away and gives it a new one when it is reused. The
+  /// lists that come and go (a gallery, a post) let go of the rule as they
+  /// leave (`releaseScrollFromOneFinger`). Any other list told to keep to
+  /// one finger whose tag has changed is no longer the one told, so it gets
+  /// back the touches it followed before. A list that picks up the rule in
+  /// between still scrolls with one finger.
   private static func releaseRecycled() {
     oneFinger.removeAll { entry in
       guard let scroll = entry.scroll, let host = entry.host else {

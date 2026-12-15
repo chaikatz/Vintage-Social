@@ -51,8 +51,26 @@ export async function keepScrollToOneFinger(scrollView: unknown): Promise<boolea
   return false;
 }
 
+/**
+ * A scroll view told to keep to one finger is leaving the screen: its pan
+ * follows any number of fingers again. React Native keeps the native view
+ * and hands it to the next scroll view drawn anywhere, which must not
+ * inherit the rule. Given the tag the scroll view had (`scrollTag`, read
+ * while it was on screen), as it is unmounted by the time this is called.
+ * A binary without this, or without the module, is left as it is.
+ */
+export function letScrollGoOfOneFinger(tag: number | null): void {
+  const release = native?.releaseScrollFromOneFinger?.bind(native);
+  if (!release || tag == null) return;
+  try {
+    void release(tag).catch(() => undefined);
+  } catch {
+    // Left as it is; the next list told to keep to one finger sets it right.
+  }
+}
+
 /** A list's own scroll view is the native view to find; a list says which it is. */
-function scrollTag(scrollView: unknown): number | null {
+export function scrollTag(scrollView: unknown): number | null {
   const list = scrollView as { getScrollableNode?: () => unknown } | null | undefined;
   if (list && typeof list.getScrollableNode === "function") {
     try {

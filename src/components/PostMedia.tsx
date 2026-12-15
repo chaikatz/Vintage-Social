@@ -238,16 +238,20 @@ export function PostMedia({
   // Where the fingers have moved since the pinch began: the picture follows them.
   const drift = React.useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   // `count` numbers the pinches: a spring back that ends after the next
-  // pinch has begun leaves that pinch, and its hold, alone.
+  // pinch has begun leaves that pinch's picture unclipped.
   const pinchRef = React.useRef({ distance: 0, x0: 0, y0: 0, count: 0 });
   // The pinch's hold on the tab pager. A card that leaves the screen
   // mid-pinch lets go of it as it goes, so the tabs swipe again.
   const [swipeHold] = React.useState(gestureHold);
   React.useEffect(() => () => swipeHold.release(), [swipeHold]);
   // The pinch's hold on the list it is in: taken with the pager's, as the
-  // second finger lands, and let go only once the picture is back in its
-  // frame, so neither the finger left down after the other lifts nor the
-  // spring back moves the page. Let go as the card leaves the screen too.
+  // second finger lands, and let go with it as the last finger lifts. The
+  // pinch is the photograph's until then, so the finger left down after
+  // the other lifts does not scroll the page. Not held through the spring
+  // back: the list cannot take over a touch that began while it was held,
+  // and a flick in that last second was read as a tap on whatever it
+  // started on (two of them a double tap, and a like). Let go as the card
+  // leaves the screen too.
   const [scrollHold] = React.useState(feedGestureHold);
   React.useEffect(() => () => scrollHold.release(), [scrollHold]);
   const box = React.useRef({ w: 1, h: 1 });
@@ -261,9 +265,10 @@ export function PostMedia({
       const [a, b] = e.nativeEvent.touches;
       return { d: Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY), x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 };
     };
-    // Back into the frame once the fingers lift, and only then is the list
-    // let go and the picture clipped again — unless another pinch has
-    // begun meanwhile, which stops this spring and goes on holding.
+    // Back into the frame once the fingers lift, and only then is the
+    // picture clipped again — unless another pinch has begun meanwhile,
+    // which stops this spring and carries on unclipped. The tabs and the
+    // list were let go as the fingers lifted.
     const springBack = () => {
       const pinch = pinchRef.current.count;
       Animated.parallel([
@@ -271,7 +276,6 @@ export function PostMedia({
         Animated.spring(drift, { toValue: { x: 0, y: 0 }, useNativeDriver: true, damping: 18, stiffness: 220 }),
       ]).start(() => {
         if (pinchRef.current.count !== pinch) return;
-        scrollHold.release();
         setPinching(false);
       });
     };
@@ -305,10 +309,12 @@ export function PostMedia({
       },
       onPanResponderRelease: () => {
         swipeHold.release();
+        scrollHold.release();
         springBack();
       },
       onPanResponderTerminate: () => {
         swipeHold.release();
+        scrollHold.release();
         springBack();
       },
     });

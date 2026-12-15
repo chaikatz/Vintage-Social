@@ -1,7 +1,7 @@
 import React from "react";
 import { FlatList, ScrollView, type FlatListProps, type LayoutChangeEvent, type ScrollViewProps } from "react-native";
 import { useFeedScrollEnabled } from "@/utils/feedHold";
-import { keepScrollToOneFinger } from "@/utils/pagerTouches";
+import { keepScrollToOneFinger, letScrollGoOfOneFinger, scrollTag } from "@/utils/pagerTouches";
 
 /**
  * The lists that carry pinchable photographs: Home's feed, a member's
@@ -17,11 +17,10 @@ import { keepScrollToOneFinger } from "@/utils/pagerTouches";
  * the native module, and the browser, carry on without it.
  *
  * And the list stops scrolling at all while a photograph in it holds the
- * lists: from the second finger landing until both have lifted and the
- * picture is back in its frame, so the finger left down after the other
- * lifts does not scroll it either. When the hold comes and goes only the
- * list draws again, not the screen around it, and the cards in it, which
- * are memoised, stay as they are.
+ * lists: from the second finger landing until the last has lifted, so the
+ * finger left down after the other lifts does not scroll it either. When
+ * the hold comes and goes only the list draws again, not the screen around
+ * it, and the cards in it, which are memoised, stay as they are.
  *
  * A list turned off by its own screen (`scrollEnabled={false}`) stays off.
  */
@@ -57,19 +56,29 @@ export function FeedScrollView({ scrollEnabled = true, onLayout, ...rest }: Scro
  * list's pan takes one finger: the first layout is the first moment its
  * native scroll view is sure to be there. The screen's own `onLayout`, if
  * it has one, is called as before.
+ *
+ * And as the list leaves the screen the native side is told to let its
+ * pan follow any number of fingers again. React Native keeps an unmounted
+ * scroll view and hands it to the next one drawn anywhere (the Explore
+ * grid, the comments, a photograph zoomed in the Timeline), which would
+ * otherwise inherit the rule; a gallery or a post is opened and closed
+ * often. Its tag is kept from the layout, as the list is gone by then.
  */
 function useOneFinger(
   view: React.RefObject<unknown>,
   onLayout: ((e: LayoutChangeEvent) => void) | null | undefined,
 ): (e: LayoutChangeEvent) => void {
   const told = React.useRef(false);
+  const tag = React.useRef<number | null>(null);
   const own = React.useRef(onLayout);
   own.current = onLayout;
+  React.useEffect(() => () => letScrollGoOfOneFinger(tag.current), []);
   return React.useCallback(
     (e: LayoutChangeEvent) => {
       own.current?.(e);
       if (told.current) return;
       told.current = true;
+      tag.current = scrollTag(view.current);
       void keepScrollToOneFinger(view.current);
     },
     [view],

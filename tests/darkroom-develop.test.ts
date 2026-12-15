@@ -771,6 +771,34 @@ describe("the pinch guard", () => {
     await expect(none.keepScrollToOneFinger(null)).resolves.toBe(false);
   });
 
+  it("lets a list's scroll view go of the rule as it leaves, by the tag it had on screen", async () => {
+    const native = { keepToOneFinger: vi.fn(), keepScrollToOneFinger: vi.fn(), releaseScrollFromOneFinger: vi.fn(async () => true) };
+    const { letScrollGoOfOneFinger, scrollTag } = await loadPager(native);
+    // Read while the list is on screen; by the time it leaves, the list has no native view to ask.
+    const tag = scrollTag({ getScrollableNode: () => 42 });
+    expect(tag).toBe(42);
+    letScrollGoOfOneFinger(tag);
+    expect(native.releaseScrollFromOneFinger).toHaveBeenCalledWith(42);
+    // Never laid out, never told: nothing to let go of.
+    letScrollGoOfOneFinger(null);
+    expect(native.releaseScrollFromOneFinger).toHaveBeenCalledTimes(1);
+    // A failure on the native side is no failure of the screen leaving.
+    native.releaseScrollFromOneFinger.mockRejectedValueOnce(new Error("gone"));
+    expect(() => letScrollGoOfOneFinger(5)).not.toThrow();
+    native.releaseScrollFromOneFinger.mockImplementationOnce(() => {
+      throw new Error("bad argument");
+    });
+    expect(() => letScrollGoOfOneFinger(6)).not.toThrow();
+  });
+
+  it("lets go of nothing in a binary that cannot", async () => {
+    const older = { keepToOneFinger: vi.fn(), keepScrollToOneFinger: vi.fn(async () => true) };
+    const { letScrollGoOfOneFinger } = await loadPager(older);
+    expect(() => letScrollGoOfOneFinger(42)).not.toThrow();
+    const none = await loadPager(null);
+    expect(() => none.letScrollGoOfOneFinger(42)).not.toThrow();
+  });
+
   it("leaves the tab pager's rule as it was", async () => {
     const native = { keepToOneFinger: vi.fn(async () => true), keepScrollToOneFinger: vi.fn(async () => true) };
     const { keepPagerToOneFinger } = await loadPager(native);
