@@ -133,7 +133,7 @@ export const RollHero = React.memo(function RollHero({
           <Text
             testID="post-hero-length"
             style={styles.length}
-            maxFontSizeMultiplier={BAR_TYPE_CAP}
+            maxFontSizeMultiplier={CLIP_MARK.typeCap}
             accessibilityElementsHidden
             importantForAccessibility="no"
           >

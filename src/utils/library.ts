@@ -662,6 +662,52 @@ function ownCopy(found: string): string | null {
 }
 
 /**
+ * A clip's length as Photos has it now, in seconds, or null when Photos
+ * no longer has the clip (or would not say). One question over the clip's
+ * own millisecond, as the roll reads one instant (`INSTANT_MAX`), the clip
+ * found among its answers by its identifier; nothing else is read.
+ *
+ * The roll's length can be old. It reads Photos again from the top when
+ * the app comes back, but keeps what it read further down as it was
+ * (`mergeNewest`), so a clip the member has just trimmed in Photos, as
+ * "Too long" told them to, can still wear its old length there. Before a
+ * clip is refused for its length, this is asked.
+ */
+export async function clipSecondsNow(clip: Pick<LibraryClip, "id" | "creationTime">): Promise<number | null> {
+  try {
+    const page = await MediaLibrary.getAssetsAsync({
+      mediaType: "video",
+      createdAfter: clip.creationTime - 1,
+      createdBefore: clip.creationTime + 1,
+      first: INSTANT_MAX,
+    });
+    const found = page.assets.find((a) => a.id === clip.id);
+    return found && Number.isFinite(found.duration) && found.duration > 0 ? found.duration : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the editor is handed for a clip of the roll: the parameters a picked clip comes with. */
+export type ClipParams = {
+  uri: string;
+  mediaType: "video";
+  width: string;
+  height: string;
+  duration: string;
+  takenAt: string;
+};
+
+/**
+ * How opening a clip of the roll ended: its parameters; stopped (the tab
+ * was left, nothing to say); no file came (`"cloud"`: not on this phone,
+ * and not brought down from iCloud in time); or Photos refused it outright,
+ * or its copy could not be made (`"unreadable"`: a slow-motion clip the
+ * library could not write out among them, which no wait will mend).
+ */
+export type ClipOpened = { status: "ok"; params: ClipParams } | { status: "stopped" | "cloud" | "unreadable" };
+
+/**
  * What the editor opens on a clip of the Post tab's roll: the same
  * parameters the picker hands over for one (`pickFromLibrary`), so the
  * clip goes the way a picked clip goes from there: the editor's still
@@ -678,63 +724,59 @@ function ownCopy(found: string): string | null {
  * the Where sheet, and the Memory Room's list of what was posted never
  * hears of it.
  *
- * `null` when it cannot be opened (gone from the library, or iCloud not
- * answering in `CLIP_OPEN_LONGEST_MS`), and when `signal` stopped it: a
- * screen the member has left opens nothing, and a copy that comes late is
- * deleted as it comes.
+ * Not opened (`ClipOpened`) when the clip is gone from the library, when
+ * Photos refuses it, when iCloud does not answer in
+ * `CLIP_OPEN_LONGEST_MS`, and when `signal` stopped it: a screen the
+ * member has left opens nothing, and a copy that comes late is deleted as
+ * it comes.
  */
-export async function clipParamsFor(
-  clip: LibraryClip,
-  opts: { signal?: AbortSignal } = {},
-): Promise<{
-  uri: string;
-  mediaType: "video";
-  width: string;
-  height: string;
-  duration: string;
-  takenAt: string;
-} | null> {
+export async function clipParamsFor(clip: LibraryClip, opts: { signal?: AbortSignal } = {}): Promise<ClipOpened> {
   const { signal } = opts;
-  if (signal?.aborted) return null;
+  if (signal?.aborted) return { status: "stopped" };
   const asked = MediaLibrary.getAssetInfoAsync(clip.id, { shouldDownloadFromNetwork: true });
   let timer: ReturnType<typeof setTimeout> | null = null;
   let onAbort: () => void = () => undefined;
-  const stopped = new Promise<"stopped">((resolve) => {
-    timer = setTimeout(() => resolve("stopped"), CLIP_OPEN_LONGEST_MS);
+  const late = new Promise<"stopped" | "waited">((resolve) => {
+    timer = setTimeout(() => resolve("waited"), CLIP_OPEN_LONGEST_MS);
     onAbort = () => resolve("stopped");
     signal?.addEventListener("abort", onAbort);
   });
-  const answer = await Promise.race([asked.catch(() => null), stopped]);
+  // Photos refusing outright (an exception, not an empty answer) is told apart from a file that did not come.
+  const answer = await Promise.race([asked.catch(() => "refused" as const), late]);
   if (timer) clearTimeout(timer);
   signal?.removeEventListener("abort", onAbort);
-  if (answer === "stopped") {
+  if (answer === "stopped" || answer === "waited") {
     // A slow-motion clip the library writes out all the same, into the app's caches, is not kept.
     asked
-      .then((late) => {
-        const file = asFileUri(late?.localUri);
+      .then((after) => {
+        const file = asFileUri(after?.localUri);
         if (file && inOwnCaches(file)) throwAway(file);
       })
       .catch(() => undefined);
-    return null;
+    return { status: answer === "stopped" ? "stopped" : "cloud" };
   }
+  if (answer === "refused") return { status: signal?.aborted ? "stopped" : "unreadable" };
   const found = asFileUri(answer?.localUri);
   if (!found || signal?.aborted) {
     if (found && inOwnCaches(found)) throwAway(found);
-    return null;
+    return { status: signal?.aborted ? "stopped" : "cloud" };
   }
   const uri = ownCopy(found);
-  if (!uri) return null;
+  if (!uri) return { status: signal?.aborted ? "stopped" : "unreadable" };
   if (signal?.aborted) {
     discardOpened(uri);
-    return null;
+    return { status: "stopped" };
   }
   return {
-    uri,
-    mediaType: "video",
-    width: String(Math.round(clip.width)),
-    height: String(Math.round(clip.height)),
-    // Whole seconds, held to the 1 to 60 the posts table accepts, as a picked clip's are.
-    duration: String(clipSeconds(clip.duration * 1000)),
-    takenAt: captureDateFromEpoch(clip.creationTime) ?? "",
+    status: "ok",
+    params: {
+      uri,
+      mediaType: "video",
+      width: String(Math.round(clip.width)),
+      height: String(Math.round(clip.height)),
+      // Whole seconds, held to the 1 to 60 the posts table accepts, as a picked clip's are.
+      duration: String(clipSeconds(clip.duration * 1000)),
+      takenAt: captureDateFromEpoch(clip.creationTime) ?? "",
+    },
   };
 }

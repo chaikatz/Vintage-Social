@@ -63,8 +63,11 @@ describe("the ways in", () => {
     const picker = code("src/utils/pickForCompose.ts");
     expect(picker).toMatch(/mediaTypes: kind === "any" \? \["images", "videos"\] : \["images"\],/);
     expect(picker).toMatch(/allowsEditing: false,/);
-    expect(picker).toMatch(/const isVideo = kind === "any" && picked\.type === "video";/);
-    expect(picker).toMatch(/if \(isVideo && clipTooLong\(asset\.duration\)\) \{\s*sayClipTooLong\(\);\s*return null;\s*\}/);
+    expect(picker).toMatch(/const isVideo = kind !== "photo" && picked\.type === "video";/);
+    expect(picker).toMatch(/if \(isVideo && clipTooLong\(asset\.duration\)\) \{\s*return \(await sayClipTooLong\(kind !== "trim"\)\) \? pickFromLibrary\("trim"\) : null;\s*\}/);
+    // The trimmer is opened only from the refusal's TRIM, never from a word on the page.
+    for (const [name, src] of Object.entries(parts)) expect(src, name).not.toMatch(/pickFromLibrary\("trim"\)/);
+    expect(tab).not.toMatch(/pickFromLibrary\("trim"\)/);
     expect(parts.WaysRow).toMatch(/testID="post-way-library"[\s\S]*?onPress=\{onLibrary\}/);
     // One name for the eye, VoiceOver and Voice Control ("Tap Library"); what it opens, and the 60 seconds, are its hint.
     expect(parts.WaysRow).toMatch(
@@ -293,7 +296,9 @@ describe("one tap, one editor", () => {
     expect(roll).toMatch(/if \(state === "background"\) \{\s*if \(focusedRef\.current && leftAt\.current == null\) leftAt\.current = Date\.now\(\);/);
     expect(roll).toMatch(/state === "active" && focusedRef\.current\) \{\s*setRelease\("none"\);\s*if \(leftAt\.current != null\) \{\s*settle\(leftAt\.current\);\s*leftAt\.current = null;/);
     expect(roll).toMatch(/setHeroReleased\(false\);\s*settle\(leftAt\.current\);\s*leftAt\.current = null;/);
-    expect(roll).toMatch(/moved = afterPosting\(sel, shown\.current, developedAt\);/);
+    expect(roll).toMatch(/moved = afterPosting\(sel, shown\.current, postedFromHere\);/);
+    // A photograph from the room's history; a clip from this session's memory, never written.
+    expect(roll).toMatch(/const postedFromHere = \(id: string\): number \| null => developedAt\(id\) \?\? clipPostedAt\(id\);/);
     expect(roll).toMatch(/if \(fromTop && newerArrived\(before, visible\[0\]\)\) \{\s*choose\(visible\[0\]\.id\);/);
     expect(roll.match(/apply\([^;]*, true\);/g)).toHaveLength(3);
     expect(roll.match(/apply\([^;]*, false\);/g)).toHaveLength(1);

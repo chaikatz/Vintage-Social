@@ -477,7 +477,9 @@ describe("the Post tab", () => {
   });
 
   it("reads through the room's own gate, in bounded pages and with no cursor", () => {
-    expect(roll).toMatch(/return s \? gated\(s\) : null;/);
+    // The roll's own question (photographs and clips) through the gate the room's photographs have: one
+    // gate between them. tests/post-videos-roll.test.ts holds it with Photos' answers held.
+    expect(roll).toMatch(/return s \? gatedWith\(s, darkroomSource\(\) \?\? s\) : null;/);
     for (const f of postFiles) expect(code(f), f).not.toMatch(/\bafter\s*:/);
     expect(roll).toMatch(/first: ROLL_FIRST, order: "desc"/);
     expect(roll).toMatch(/first: ROLL_PAGE, order: "desc"/);

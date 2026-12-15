@@ -93,9 +93,16 @@ export { ON_THIS_DAY_MINIMUM, REDISCOVERY_AGE_DAYS, ROLL_LENGTH } from "./eligib
 /** The two lines at the gate: the member's, and the room's own reading in the background. */
 type Lane = "front" | "back";
 
+/** The count of questions outstanding, and those waiting in each line: one per library, however many ask it. */
+interface Queue {
+  take: (lane: Lane) => Promise<void>;
+  give: () => void;
+}
+
 interface Gate {
   front: LibrarySource;
   back: LibrarySource;
+  queue: Queue;
 }
 
 /** One gate per library, found from the library itself or from either of its lanes. */
@@ -135,9 +142,32 @@ export function inBackground(source: LibrarySource): LibrarySource {
   return gateOf(source).back;
 }
 
+/**
+ * The same library asked another way, through the gate `library` already
+ * has: its questions wait in the same two lines and count against the same
+ * two outstanding. The Post tab's roll asks Photos for photographs and
+ * clips together (`nativeRollSource`), a different question of the same
+ * Photos as the Memory Room's photographs alone (`nativeSource`): both go
+ * to the one queue Expo's native modules share, so they share one gate,
+ * the roll's page in the front line with the room's prints, and the On
+ * this day reminders' counting behind them in the back line. Asked of the
+ * library itself, it is `gated`; a source that already has a gate keeps
+ * the one it has, so ask this before anything asks `gated` of `source`.
+ */
+export function gatedWith(source: LibrarySource, library: LibrarySource): LibrarySource {
+  if (source === library) return gated(source);
+  const known = gates.get(source);
+  if (known) return known.front;
+  return register(source, lanesOver(source, gateOf(library).queue)).front;
+}
+
 function gateOf(source: LibrarySource): Gate {
   const known = gates.get(source);
   if (known) return known;
+  return register(source, lanesOver(source, newQueue()));
+}
+
+function newQueue(): Queue {
   let active = 0;
   const waiting: Record<Lane, (() => void)[]> = { front: [], back: [] };
   const take = (lane: Lane): Promise<void> => {
@@ -152,13 +182,18 @@ function gateOf(source: LibrarySource): Gate {
     if (next) next();
     else active -= 1;
   };
+  return { take, give };
+}
+
+/** `source`'s two lines, through `queue`. */
+function lanesOver(source: LibrarySource, queue: Queue): Gate {
   const lane = (which: Lane): LibrarySource => {
     const ask = async <T>(question: () => Promise<T>): Promise<T> => {
-      await take(which);
+      await queue.take(which);
       try {
         return await question();
       } finally {
-        give();
+        queue.give();
       }
     };
     return {
@@ -167,7 +202,10 @@ function gateOf(source: LibrarySource): Gate {
       oldest: () => ask(() => source.oldest()),
     };
   };
-  const gate: Gate = { front: lane("front"), back: lane("back") };
+  return { front: lane("front"), back: lane("back"), queue };
+}
+
+function register(source: LibrarySource, gate: Gate): Gate {
   gates.set(source, gate);
   gates.set(gate.front, gate);
   gates.set(gate.back, gate);

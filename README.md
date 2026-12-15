@@ -187,8 +187,9 @@ builds, and most only to demo mode:
   compose flow).
 - **The Post tab:** its roll reads the demo library (about thirty bundled
   photographs, the newest some hundred days old; no camera tile, and the
-  clip's limit is written under the line, since the browser's picker has
-  no trimmer). Recent slides to the Memory Room's door under a mouse or a
+  clip's limit is written under the line, since the demo's roll holds no
+  clips to wear their lengths and the browser has no trimmer to offer).
+  Recent slides to the Memory Room's door under a mouse or a
   finger in the same pager, by the same rule, as on the phone (`PostPager`,
   `src/post/slide.ts`); in the browser only, a mouse dragged across it
   picks up no picture and selects no words, and the click that ends a
@@ -777,8 +778,11 @@ room's door. Top to bottom:
   1.4; there used to be a VIDEO beside it, the clip's own picker with the
   system trimmer, and members did not see that a video could be posted).
   No system editor is asked for: a clip over a minute is refused as it is
-  picked, "Too long", in VIDEO's old words, and is trimmed in Photos
-  first. POST → at the right, in bold capitals in ink, opens the selected
+  picked, "Too long", in VIDEO's old words. On the iPhone the refusal
+  offers TRIM beside CANCEL, which opens the iPhone's trimmer, VIDEO's old
+  picker (videos only, cut to the minute before it is handed over): the
+  member chooses the clip again there and cuts it to length without
+  leaving VINTAGE, or trims it in Photos. POST → at the right, in bold capitals in ink, opens the selected
   photograph in the editor. POST, a tap on the photograph, or a second
   tap on the selected cell (400 ms after selecting, so a double tap does
   not post) opens the editor. Under the line, everywhere but the iPhone
@@ -849,9 +853,17 @@ it down from iCloud when it must (waited for up to three minutes, or
 until the tab is left), and it is copied into the app's caches; the
 editor opens it as a video with the size, length and date the roll read,
 and every rule a picked clip meets there and in the outbox follows. One
-over the minute is refused first, "Too long", before Photos is asked for
-anything. No library identifier goes with a clip, so nothing reads where
-it was made and the Memory Room hears nothing of it. One way in opens at
+over the minute is refused first, "Too long" (with TRIM, as LIBRARY's),
+before its file is asked for; but Photos is asked once how long it is
+now (`clipSecondsNow`), since the length the roll read further down can
+be from before the member trimmed it in Photos. A clip Photos refuses
+outright (a slow-motion clip it cannot write out) says to try again or
+choose it in LIBRARY, not that it is in iCloud. No library identifier
+goes with a clip, so nothing reads where it was made and the Memory Room
+hears nothing of it; the roll alone notes, in memory and for the
+session only, which clip each copy came from, so that once the outbox
+has the post the selection moves on past it as it does past a posted
+photograph (`src/darkroom/postedClips.ts`). One way in opens at
 a time; every control, and the pager, rests while it does.
 
 Its states, all in the same frame, in the paper ruled in the strong
@@ -897,9 +909,10 @@ pure, in `src/post/roll.ts`, `slide.ts`, `stamp.ts` and `panels.ts`;
 - Videos (≤60s) upload as recorded with a poster-frame thumbnail — the
   poster is made whether or not it is uploaded, because a grid square can't
   play a movie. They live in the normal feed and grid; there is no
-  video-specific surface. Picking one opens the system trimmer on iOS, so a
-  long clip is cut to length in the picker instead of being chosen and then
-  refused.
+  video-specific surface. A clip is chosen where the photographs are, in
+  the Post tab's roll and in LIBRARY; one over the minute is refused as it
+  is chosen, and on iOS the refusal's TRIM opens the system trimmer, which
+  cuts it to length before it is handed over.
 - A video's filter is applied live on every play rather than burned into the
   file — burning it in means a server-side transcode VINTAGE doesn't do yet,
   and the original footage is kept intact meanwhile. Photographs are baked,

@@ -88,11 +88,15 @@ export const LINE_TYPE = {
  * lifted off a light one by a soft shadow under them and never by a band
  * laid over it. On the frame's photograph the stamp has that corner, so
  * there the length stands in the top-right one, 12 points in, a size up.
+ * Larger Text lifts the figures a little (`typeCap`, 13 points at most on
+ * a cell), not the 1.8 times the bar's words may grow: Photos' own badge
+ * stays small, and at 20 points it would cover a fifth of a 96-point cell.
  */
 export const CLIP_MARK = {
   cell: { size: 11, inset: 5 },
   hero: { size: 12, inset: 12 },
   shadow: 3,
+  typeCap: 1.2,
 } as const;
 /** The roll: four square columns, 2 points between (96 at 390). */
 export const COLUMNS = 4;

@@ -42,9 +42,17 @@ const phone = vi.hoisted(() => ({
   /** A copy that fails, as one into a full disk does. */
   copyFails: false,
   alerts: [] as { title: string; message?: string }[],
+  /** The buttons each alert offered, by their words; and which the member taps (none: the cancel one). */
+  alertButtons: [] as string[][],
+  alertTap: null as string | null,
   picked: null as null | Record<string, unknown>,
+  /** Picks after the first, in order (the trimmer's, after a TRIM); once empty, `picked` again. */
+  nextPicks: [] as Record<string, unknown>[],
   pickerOptions: [] as Record<string, unknown>[],
   access: "full" as string,
+  /** Photos' answers to the roll's and the room's questions held until let go, to see how many are outstanding. */
+  holdAssets: false,
+  heldAssets: [] as (() => void)[],
 }));
 
 const CACHES = "file:///var/mobile/Containers/Data/Application/APP/Library/Caches/";
@@ -64,6 +72,7 @@ function ms(v: unknown): number {
 vi.mock("expo-media-library", () => ({
   getAssetsAsync: async (options: Record<string, unknown>) => {
     phone.calls.push(options);
+    if (phone.holdAssets) await new Promise<void>((resolve) => phone.heldAssets.push(resolve));
     const types = ([] as unknown[]).concat(options.mediaType ?? "photo");
     let list = phone.assets.filter((a) => types.includes(a.mediaType));
     if (options.createdAfter != null) list = list.filter((a) => a.creationTime > ms(options.createdAfter));
@@ -127,8 +136,9 @@ vi.mock("expo-file-system", () => {
 
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: async (options: Record<string, unknown>) => {
+    const picked = phone.pickerOptions.length > 0 && phone.nextPicks.length > 0 ? phone.nextPicks.shift()! : phone.picked;
     phone.pickerOptions.push(options);
-    return phone.picked ? { canceled: false, assets: [phone.picked] } : { canceled: true, assets: [] };
+    return picked ? { canceled: false, assets: [picked] } : { canceled: true, assets: [] };
   },
   launchCameraAsync: async () => ({ canceled: true, assets: [] }),
   requestCameraPermissionsAsync: async () => ({ granted: true }),
@@ -150,8 +160,12 @@ vi.mock("@/darkroom/develop", () => ({
 }));
 vi.mock("@/utils/captureDate", () => ({ captureDateForAsset: async () => null }));
 vi.mock("@/utils/alert", () => ({
-  showAlert: (title: string, message?: string) => {
+  showAlert: (title: string, message?: string, buttons?: { text: string; style?: string; onPress?: () => void }[]) => {
     phone.alerts.push({ title, message });
+    phone.alertButtons.push((buttons ?? []).map((b) => b.text));
+    // iOS closes an alert only by one of its buttons: the one tapped, or the cancel one.
+    const tapped = buttons?.find((b) => b.text === phone.alertTap) ?? buttons?.find((b) => b.style === "cancel");
+    tapped?.onPress?.();
   },
 }));
 // What the roll's hook reads besides the library: the access iOS gave, the room's history, the tab's slide.
@@ -206,6 +220,8 @@ const { openPrint, discardPrintCopy } = await import("@/post/openPrint");
 const { pickFromLibrary } = await import("@/utils/pickForCompose");
 const { clipTooLong } = await import("@/utils/composeDraft");
 const { CLIP_OPEN_LONGEST_MS } = await import("@/utils/library");
+const { gated, gatedWith } = await import("@/darkroom/discovery");
+const { clipPostedAt, forgetPostedClips, noteClipPosted } = await import("@/darkroom/postedClips");
 import type { Print } from "@/darkroom/types";
 
 const HOUR = 3_600_000;
@@ -243,9 +259,15 @@ beforeEach(() => {
   phone.deleted.length = 0;
   phone.copyFails = false;
   phone.alerts.length = 0;
+  phone.alertButtons.length = 0;
+  phone.alertTap = null;
   phone.picked = null;
+  phone.nextPicks.length = 0;
   phone.pickerOptions.length = 0;
   phone.access = "full";
+  phone.holdAssets = false;
+  phone.heldAssets.length = 0;
+  forgetPostedClips();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -367,6 +389,63 @@ describe("the roll, as the tab holds it", () => {
     expect(view.roll().prints.map((p) => p.id)).toEqual(["V-chosen", "P-chosen"]);
     await view.unmount();
   });
+
+  it("asks through the Memory Room's own gate: never more than two questions of Photos outstanding between them", async () => {
+    phone.holdAssets = true;
+    // The room asks two things (its prints, and On this day's counting), and Photos has not answered.
+    const room = gated(nativeSource);
+    const dealt = room.page({ range: firstRange(NOW), first: 3, order: "desc" });
+    const counted = room.count(firstRange(NOW));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(phone.calls.map((c) => c.mediaType)).toEqual(["photo", "photo"]);
+    // The roll's first page waits behind them: a third question is not put to Photos.
+    const view = await drawRoll();
+    expect(phone.calls).toHaveLength(2);
+    expect(view.roll().prints).toEqual([]);
+    // One answer comes, and the roll's page goes in its place.
+    phone.heldAssets.shift()!();
+    await settle();
+    expect(phone.calls).toHaveLength(3);
+    expect(phone.calls[2]).toMatchObject({ mediaType: ["photo", "video"] });
+    phone.holdAssets = false;
+    for (const go of phone.heldAssets.splice(0)) go();
+    await dealt;
+    await counted;
+    await settle();
+    await settle();
+    expect(view.roll().prints.map((p) => p.id)[0]).toBe("V-newest-clip");
+    // The roll's gate is the room's, found again as it was made.
+    expect(gatedWith(nativeRollSource, nativeSource)).toBe(gatedWith(nativeRollSource, nativeSource));
+    expect(gatedWith(nativeSource, nativeSource)).toBe(room);
+    await view.unmount();
+  });
+
+  it("moves the selection off a clip once its post is confirmed, as off a photograph, in memory only", async () => {
+    let roll: Roll | null = null;
+    function Probe({ focused }: { focused: boolean }) {
+      roll = useRoll(focused);
+      return null;
+    }
+    const root = createRoot(container());
+    const draw = async (focused: boolean) => {
+      await act(async () => root.render(React.createElement(Probe, { focused })));
+      await settle();
+      await settle();
+    };
+    await draw(true);
+    expect(roll!.selected?.id).toBe("V-newest-clip");
+    // POST: the clip opens into the app's copy, and the editor takes it.
+    phone.info = { localUri: LIBRARY_FILE };
+    const params = await openPrint(roll!.selected!);
+    expect(params?.mediaType).toBe("video");
+    await draw(false);
+    // The outbox, once the server has the post, names the file that went up.
+    noteClipPosted(params!.uri, Date.now() + 1_000);
+    await draw(true);
+    // Back in front: the newest not yet posted.
+    expect(roll!.selected?.id).toBe("P-newest");
+    await act(async () => root.unmount());
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -450,12 +529,18 @@ describe("a clip of the roll, opened", () => {
     expect(phone.alerts).toEqual([]);
   });
 
-  it("refuses a clip over the minute in VIDEO's own words, before Photos is asked for anything", async () => {
+  it("refuses a clip over the minute in VIDEO's own words, with TRIM, before its file is asked for", async () => {
     phone.info = { localUri: LIBRARY_FILE };
     expect(await openPrint(clipPrint(95))).toBeNull();
     expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+    expect(phone.alertButtons).toEqual([["Cancel", "Trim"]]);
+    // Photos was asked once how long it is now, over its own millisecond; never for its file.
+    const at = clipPrint(95).takenAt;
+    expect(phone.calls).toEqual([{ mediaType: "video", createdAfter: at - 1, createdBefore: at + 1, first: expect.any(Number) }]);
     expect(phone.infoAsked).toEqual([]);
     expect(phone.copies).toEqual([]);
+    // CANCEL opens nothing.
+    expect(phone.pickerOptions).toEqual([]);
     // The same words LIBRARY's picker says for one.
     phone.alerts.length = 0;
     phone.picked = { uri: "file:///picked/long.mov", type: "video", width: 1080, height: 1920, duration: 95_000 };
@@ -463,19 +548,70 @@ describe("a clip of the roll, opened", () => {
     expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
   });
 
-  it("says, after the fact, that one could not be opened when Photos has no file for it", async () => {
+  it("opens a clip the member has trimmed in Photos since the roll read its length", async () => {
+    // The roll read 1:35 further down, and kept it; in Photos it is 42 seconds now. Another clip of the same
+    // millisecond (a burst of two) is told apart by its identifier.
+    const print = clipPrint(95);
+    phone.assets = [
+      { ...video("V-beach", 0, 42), creationTime: print.takenAt },
+      { ...video("V-twin", 0, 300), creationTime: print.takenAt },
+    ];
+    phone.info = { localUri: LIBRARY_FILE };
+    const params = await openPrint(print);
+    expect(phone.alerts).toEqual([]);
+    expect(params).toMatchObject({ mediaType: "video", duration: "42" });
+    expect(phone.infoAsked).toHaveLength(1);
+  });
+
+  it("still refuses one Photos says is over the minute, and one Photos no longer has", async () => {
+    const print = clipPrint(95);
+    phone.assets = [{ ...video("V-beach", 0, 95), creationTime: print.takenAt }];
+    expect(await openPrint(print)).toBeNull();
+    expect(phone.alerts.map((a) => a.title)).toEqual(["Too long"]);
+    phone.assets = [];
+    expect(await openPrint(print)).toBeNull();
+    expect(phone.alerts.map((a) => a.title)).toEqual(["Too long", "Too long"]);
+    expect(phone.infoAsked).toEqual([]);
+  });
+
+  it("opens the iPhone's trimmer from TRIM, and the trimmed clip goes to the editor instead", async () => {
+    phone.alertTap = "Trim";
+    phone.picked = { uri: "file:///picked/trimmed.mov", type: "video", width: 1080, height: 1920, duration: 59_800 };
+    const params = await openPrint(clipPrint(95));
+    expect(phone.pickerOptions).toEqual([{ mediaTypes: ["videos"], allowsEditing: true, quality: 1, videoMaxDuration: 60, exif: false }]);
+    expect(params).toMatchObject({ uri: "file:///picked/trimmed.mov", mediaType: "video", duration: "60" });
+    // The roll's clip itself was never asked for.
+    expect(phone.infoAsked).toEqual([]);
+  });
+
+  it("says, after the fact, that one could not be opened: iCloud only when no file came", async () => {
     phone.info = { localUri: null };
     expect(await openPrint(clipPrint(12))).toBeNull();
-    expect(phone.alerts.map((a) => a.title)).toEqual(["Couldn’t open that one"]);
+    expect(phone.alerts).toEqual([{ title: "Couldn’t open that one", message: "It may still be in iCloud. Try again in a moment." }]);
+    // Photos refusing outright (a slow-motion clip it could not write out): no wait mends that, and LIBRARY may.
     phone.alerts.length = 0;
-    phone.info = new Error("asset not found");
+    phone.info = new Error("ExportSessionFailedException");
     expect(await openPrint(clipPrint(12))).toBeNull();
-    expect(phone.alerts.map((a) => a.title)).toEqual(["Couldn’t open that one"]);
+    expect(phone.alerts).toEqual([{ title: "Couldn’t open that one", message: "It couldn’t be read here. Try again in a moment, or choose it in Library." }]);
     phone.alerts.length = 0;
     phone.info = { localUri: LIBRARY_FILE };
     phone.copyFails = true;
     expect(await openPrint(clipPrint(12))).toBeNull();
-    expect(phone.alerts.map((a) => a.title)).toEqual(["Couldn’t open that one"]);
+    expect(phone.alerts).toEqual([{ title: "Couldn’t open that one", message: "It couldn’t be read here. Try again in a moment, or choose it in Library." }]);
+  });
+
+  it("notes, in memory only, which clip each copy came from, so a confirmed post names it", async () => {
+    phone.info = { localUri: LIBRARY_FILE };
+    const params = await openPrint(clipPrint(12));
+    expect(clipPostedAt("V-beach")).toBeNull();
+    // A file the roll did not open says nothing.
+    noteClipPosted("file:///picked/clip.mov", 1_000);
+    expect(clipPostedAt("V-beach")).toBeNull();
+    noteClipPosted(params!.uri, 2_000);
+    expect(clipPostedAt("V-beach")).toBe(2_000);
+    // Quitting the app forgets it.
+    forgetPostedClips();
+    expect(clipPostedAt("V-beach")).toBeNull();
   });
 
   it("opens nothing, and says nothing, once the tab has stopped it, and never deletes the library's own file", async () => {

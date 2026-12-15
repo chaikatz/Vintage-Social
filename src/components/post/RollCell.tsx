@@ -157,7 +157,7 @@ export const RollCell = React.memo(function RollCell({
         <Text
           testID="post-cell-length"
           style={styles.length}
-          maxFontSizeMultiplier={BAR_TYPE_CAP}
+          maxFontSizeMultiplier={CLIP_MARK.typeCap}
           accessibilityElementsHidden
           importantForAccessibility="no"
         >

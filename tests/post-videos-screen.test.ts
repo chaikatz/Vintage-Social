@@ -169,6 +169,9 @@ describe("a clip's cell in the roll", () => {
       textShadowColor: colors.onPhotoWordShadow,
     });
     expect(CLIP_MARK.cell).toEqual({ size: 11, inset: 5 });
+    // Larger Text lifts it a little, never the bar's 1.8 times: 13 points at most in a 96-point cell.
+    expect(length!.props.maxFontSizeMultiplier).toBe(CLIP_MARK.typeCap);
+    expect(CLIP_MARK.cell.size * CLIP_MARK.typeCap).toBeLessThanOrEqual(13.5);
     // Nothing laid over the picture: no band, no scrim, behind the figures.
     expect(length!.style).not.toHaveProperty("backgroundColor");
     // For the eye only: VoiceOver hears the length in the cell's own name.
@@ -233,6 +236,7 @@ describe("a clip in the frame", () => {
     expect(textOf(length!.props.children)).toBe("0:12");
     expect(length!.style).toMatchObject({ position: "absolute", right: CLIP_MARK.hero.inset, top: CLIP_MARK.hero.inset, color: colors.onPhotoWord });
     expect(length!.style).not.toHaveProperty("bottom");
+    expect(length!.props.maxFontSizeMultiplier).toBe(CLIP_MARK.typeCap);
     expect(photo.props.accessibilityLabel).toMatch(/^Selected video, 12 seconds: July 4, 2026\. /);
     expect(photo.props.accessibilityHint).toBe("Opens it in the editor.");
     // The same date stamp a photograph wears in the frame, as its post will carry it.

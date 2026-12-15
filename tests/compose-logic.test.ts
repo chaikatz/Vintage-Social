@@ -31,7 +31,12 @@ import type { PostDraft } from "@/uploads";
 
 const phone = vi.hoisted(() => ({
   picked: null as null | Record<string, unknown>,
+  /** Picks after the first, in order (the trimmer's, after a TRIM); once empty, `picked` again. */
+  nextPicks: [] as Record<string, unknown>[],
   pickerOptions: [] as Record<string, unknown>[],
+  /** The buttons each alert offered, by their words; and which the member taps (none: the cancel one). */
+  alertButtons: [] as string[][],
+  alertTap: null as string | null,
   prepareCalls: [] as { uri: string; opts: Record<string, unknown> }[],
   /** Each call takes the next answer; a function is called, an Error is thrown. */
   prepareAnswers: [] as unknown[],
@@ -89,8 +94,9 @@ vi.mock("react-native", () => ({
 
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: async (options: Record<string, unknown>) => {
+    const picked = phone.pickerOptions.length > 0 && phone.nextPicks.length > 0 ? phone.nextPicks.shift()! : phone.picked;
     phone.pickerOptions.push(options);
-    return phone.picked ? { canceled: false, assets: [phone.picked] } : { canceled: true, assets: [] };
+    return picked ? { canceled: false, assets: [picked] } : { canceled: true, assets: [] };
   },
   launchCameraAsync: async (options: Record<string, unknown>) => {
     phone.pickerOptions.push(options);
@@ -121,13 +127,20 @@ vi.mock("@/utils/captureDate", () => ({
 }));
 
 vi.mock("@/utils/alert", () => ({
-  showAlert: (title: string, message?: string) => {
+  showAlert: (title: string, message?: string, buttons?: { text: string; style?: string; onPress?: () => void }[]) => {
     phone.alerts.push({ title, message });
+    phone.alertButtons.push((buttons ?? []).map((b) => b.text));
+    // iOS closes an alert only by one of its buttons: the one tapped, or the cancel one.
+    const tapped = buttons?.find((b) => b.text === phone.alertTap) ?? buttons?.find((b) => b.style === "cancel");
+    tapped?.onPress?.();
   },
 }));
 
 beforeEach(() => {
   phone.picked = null;
+  phone.nextPicks.length = 0;
+  phone.alertButtons.length = 0;
+  phone.alertTap = null;
   phone.pickerOptions.length = 0;
   phone.prepareCalls.length = 0;
   phone.prepareAnswers.length = 0;
@@ -605,12 +618,54 @@ describe("the picker hands the editor only what the renderer can read", () => {
     expect(phone.alerts).toEqual([]);
   });
 
-  it("refuses a clip over the minute before any of it is developed, in VIDEO's own words", async () => {
+  it("refuses a clip over the minute before any of it is developed, in VIDEO's own words, with TRIM on the iPhone", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
     phone.picked = { uri: "file:///picked/long.mov", type: "video", width: 1080, height: 1920, duration: 61_000 };
     expect(await pickFromLibrary("any")).toBeNull();
     expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+    expect(phone.alertButtons).toEqual([["Cancel", "Trim"]]);
+    // CANCEL: nothing more is opened.
+    expect(phone.pickerOptions).toHaveLength(1);
     expect(phone.prepareCalls).toEqual([]);
+  });
+
+  it("opens VIDEO's old trimmer from TRIM, and hands the trimmed clip on as a video", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    phone.picked = { uri: "file:///picked/long.mov", type: "video", width: 1080, height: 1920, duration: 95_000 };
+    phone.nextPicks.push({ uri: "file:///picked/trimmed.mov", type: "video", width: 1080, height: 1920, duration: 60_000 });
+    phone.alertTap = "Trim";
+    const params = await pickFromLibrary("any");
+    // The second picker is the trimmer: videos only, through the system editor, held to the minute.
+    expect(phone.pickerOptions[1]).toEqual({ mediaTypes: ["videos"], allowsEditing: true, quality: 1, videoMaxDuration: 60, exif: false });
+    expect(params).toMatchObject({ uri: "file:///picked/trimmed.mov", mediaType: "video", duration: "60" });
+    expect(phone.alerts).toHaveLength(1);
+    expect(phone.prepareCalls).toEqual([]);
+  });
+
+  it("offers no TRIM where there is no trimmer (the browser, Android): the words alone", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    const { Platform } = (await import("react-native")) as unknown as { Platform: { OS: string } };
+    Platform.OS = "web";
+    try {
+      phone.picked = { uri: "blob:long", type: "video", width: 1080, height: 1920, duration: 95_000 };
+      phone.alertTap = "Trim";
+      expect(await pickFromLibrary("any")).toBeNull();
+      expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+      expect(phone.alertButtons).toEqual([[]]);
+      expect(phone.pickerOptions).toHaveLength(1);
+    } finally {
+      Platform.OS = "ios";
+    }
+  });
+
+  it("does not offer TRIM again for a clip that has been through the trimmer", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    phone.picked = { uri: "file:///picked/odd.mov", type: "video", width: 1080, height: 1920, duration: 62_000 };
+    phone.alertTap = "Trim";
+    expect(await pickFromLibrary("trim")).toBeNull();
+    expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+    expect(phone.alertButtons).toEqual([[]]);
+    expect(phone.pickerOptions).toHaveLength(1);
   });
 
   it("takes a photograph from the same LIBRARY as a photograph, prepared for the renderer", async () => {
