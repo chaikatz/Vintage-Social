@@ -189,7 +189,7 @@
         "expo-media-library",
         {
           "photosPermission": "VINTAGE shows you the photographs in your library, and when each was taken, so you can find one to share. For the one you are posting, it can suggest places near where it was taken, found with Apple Maps. If you turn on On this day from this iPhone in Settings, it reminds you of the days some were taken. Photographs are read on this iPhone, and none is uploaded unless you post it.",
-          "savePhotosPermission": "When you choose Save Image or Save Video in the share sheet, VINTAGE adds that print to your library. It adds nothing else.",
+          "savePhotosPermission": "When you choose Save Image, Save Images or Save Video in the share sheet, VINTAGE adds the prints or film you are sharing to your library. It adds nothing else.",
           "isAccessMediaLocationEnabled": false
         }
       ],

@@ -163,16 +163,19 @@ describe("Share outside (app/export.tsx)", () => {
 });
 
 describe("every way a photograph leaves as a print", () => {
-  it("is Share outside alone, and only the send sheet's gated row opens it", () => {
+  it("is Share outside and Share your year alone, and only the send sheet's gated row opens Share outside", () => {
     const files = appFiles();
+    // From 1.4 (the owner's design, 14 December 2026), Share your year's pictures draw each photograph as the same print.
     const drawsPrint = files.filter((f) => f !== "src/components/ExportCard.tsx" && /<ExportCard\b/.test(code(f)));
-    expect(drawsPrint).toEqual(["app/export.tsx"]);
-    const sendsOut = files.filter((f) => f !== "src/utils/exportPost.ts" && /\b(capturePrint|brandVideo|shareFile)\(/.test(code(f)));
-    expect(sendsOut).toEqual(["app/export.tsx"]);
+    expect(drawsPrint).toEqual(["app/export.tsx", "src/components/share/YearStoryFrame.tsx"]);
+    const sendsOut = files.filter((f) => f !== "src/utils/exportPost.ts" && /\b(capturePrint|brandVideo|shareFile|captureFrame|shareFiles)\(/.test(code(f)));
+    expect(sendsOut).toEqual(["app/export.tsx", "app/year-share.tsx"]);
     const sharing = files.filter((f) => /from "expo-sharing"|Sharing\.shareAsync/.test(code(f)));
     expect(sharing).toEqual(["src/utils/exportPost.ts"]);
     const opens = files.filter((f) => /pathname: "\/export"|["'`]\/export\b/.test(code(f)));
     expect(opens).toEqual(["app/share.tsx"]);
+    // Share your year is opened from the member's own profile alone (Year in Film's last card).
+    expect(files.filter((f) => /["'`]\/year-share\b/.test(code(f)))).toEqual(["app/(tabs)/profile.tsx"]);
     // Nothing writes to the photo library itself: a print reaches Photos only through the share sheet.
     expect(files.filter((f) => /saveToLibraryAsync|createAssetAsync/.test(code(f)))).toEqual([]);
   });

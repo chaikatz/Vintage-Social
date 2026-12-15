@@ -9,7 +9,9 @@ import type { PostRow } from "@/types/db";
  * them alone, on their own Movie, in December and January. Every card is
  * worked out on the phone from the photographs the profile already holds
  * and the eras as the member arranged them. Nothing is recorded to make
- * it, and nothing about it is kept.
+ * it, and nothing about it is kept. It is shared outside VINTAGE only from
+ * app/year-share.tsx, as pictures made on the phone of the member's own
+ * photographs (src/utils/yearShare.ts); still nothing is kept.
  *
  * Only what those rows can say truthfully: how many, which chapters, which
  * places, the oldest photograph posted that year, and the day the most of
@@ -45,10 +47,27 @@ export type YearRow = Pick<PostRow, "id" | "taken_at" | "created_at" | "location
 
 export type YearCard<T> =
   | { kind: "count"; photographs: number; films: number; earlier: number; total: number; picture: T }
-  | { kind: "chapters"; chapters: { key: string; title: string; span: string; spanSpoken: string; added: number }[]; total: number; picture: T }
+  | { kind: "chapters"; chapters: YearChapter[]; total: number; picture: T }
   | { kind: "places"; places: { name: string; count: number; films: number }[]; total: number; repeated: number; picture: T }
   | { kind: "oldest"; post: T; days: number }
   | { kind: "day"; day: { year: number; month: number; date: number }; count: number; films: number; picture: T };
+
+/**
+ * A chapter on the chapters card. `fromPlace`: its name is the automatic
+ * one the app made from a place and a year ("Lisbon 2026"), not one the
+ * member wrote or a season's ("Winter 2026"), so a picture that leaves
+ * places out shows its span alone.
+ */
+export interface YearChapter {
+  key: string;
+  title: string;
+  span: string;
+  spanSpoken: string;
+  added: number;
+  /** The photographs of this year in it. */
+  ids: string[];
+  fromPlace: boolean;
+}
 
 export interface YearInFilm<T> {
   year: number;
@@ -61,6 +80,24 @@ export function yearInFilmYear(now: Date): number | null {
   if (month === 11) return now.getFullYear();
   if (month === 0) return now.getFullYear() - 1;
   return null;
+}
+
+/** An automatic era's name when its photographs carry no place: a season and a year (src/utils/memories.ts). */
+const SEASON_TITLE = /^(Winter|Spring|Summer|Autumn) -?\d+$/;
+
+/**
+ * Whether an era's name is the one the app made from a place: an automatic
+ * name (not one the member gave it or an era they made) that one of its
+ * photographs' places begins, or, when none does (they were moved out),
+ * any automatic name that is not a season's.
+ */
+function namedFromPlace(era: { key: string; renamed: boolean; made: boolean; posts: readonly Pick<YearRow, "location">[] }): boolean {
+  if (era.renamed || era.made) return false;
+  const fromItsPlace = era.posts.some((p) => {
+    const place = p.location?.trim();
+    return Boolean(place) && era.key.startsWith(`${place} `);
+  });
+  return fromItsPlace || !SEASON_TITLE.test(era.key);
 }
 
 function time(iso: string): number {
@@ -117,6 +154,8 @@ export function yearInFilm<T extends YearRow>(posts: readonly T[], edits: EraEdi
         span: eraSpan(era),
         spanSpoken: eraSpanSpoken(era),
         added: these.length,
+        ids: these.map((p) => p.id),
+        fromPlace: namedFromPlace(era),
       })),
       total: added.length,
       picture: pictureOf(added[0].added),
@@ -192,7 +231,7 @@ export function yearInFilm<T extends YearRow>(posts: readonly T[], edits: EraEdi
 // ---------------------------------------------------------------------------
 
 const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-const MONTHS_LONG = [
+export const MONTHS_LONG = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
@@ -218,7 +257,7 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** `Three photographs and one film`, `Four photographs`, `One film`: photographs and films counted apart, at the start of a sentence. */
-function counted(total: number, filmed: number): string {
+export function counted(total: number, filmed: number): string {
   const p = total - filmed;
   const f = filmed;
   if (p > 0 && f > 0) return `${Spelled(p)} ${plural(p, "photograph", "photographs")} and ${spelled(f)} ${plural(f, "film", "films")}`;
@@ -226,13 +265,14 @@ function counted(total: number, filmed: number): string {
   return `${Spelled(f)} ${plural(f, "film", "films")}`;
 }
 
-function monthYear(iso: string): string {
+/** `January 2025`: the month a photograph was taken, as the oldest card names it. */
+export function monthYear(iso: string): string {
   const d = new Date(iso);
   return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** Sentences joined as VoiceOver reads them, each ending once. */
-function sentences(parts: (string | null | undefined)[]): string {
+export function sentences(parts: (string | null | undefined)[]): string {
   return parts
     .map((p) => p?.trim())
     .filter((p): p is string => Boolean(p))

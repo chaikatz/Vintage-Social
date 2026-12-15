@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +31,8 @@ import { onThisDay } from "@/utils/memories";
 import { clipTiming } from "@/utils/videoTiming";
 import { NO_REEL, composeReel, posterName } from "@/utils/movie";
 import { yearInFilm, yearInFilmYear } from "@/utils/yearInFilm";
+import { YEAR_SHARE_ACTION } from "@/utils/yearShare";
+import { canShareYear } from "@/utils/exportPost";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEditor, useEraEdits } from "@/hooks/useEraEdits";
@@ -39,6 +41,9 @@ import type { PostRow } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
 export { RecoverPage as ErrorBoundary } from "@/navigation/Recover";
+
+/** If Year in Film never says its fade has finished, Share your year opens after this long all the same. */
+const YEAR_SHARE_FALLBACK_MS = 700;
 
 /**
  * Your own page: the grid, the same photographs by the day they were
@@ -92,6 +97,26 @@ export default function OwnProfile() {
   }, [view, posts.data, eraEdits.data, today]);
   const [playing, setPlaying] = useState<{ from: string | null } | null>(null);
   const [yearOpen, setYearOpen] = useState(false);
+  // Share your year, from the last card: the cards close first, and the share opens once their fade has
+  // finished (onDismiss), or after a moment if that is never said. Only here, on your own profile.
+  const shareYearNext = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const goShareYear = () => {
+    if (shareYearNext.current == null) return;
+    clearTimeout(shareYearNext.current);
+    shareYearNext.current = null;
+    router.push("/year-share");
+  };
+  const openYearShare = () => {
+    if (shareYearNext.current != null) return;
+    shareYearNext.current = setTimeout(goShareYear, YEAR_SHARE_FALLBACK_MS);
+    setYearOpen(false);
+  };
+  useEffect(
+    () => () => {
+      if (shareYearNext.current != null) clearTimeout(shareYearNext.current);
+    },
+    [],
+  );
   // A new member's first three, in place of "No photographs yet" while it is due.
   const firstThree = useFirstThree(userId, profile);
 
@@ -300,7 +325,14 @@ export default function OwnProfile() {
           own
           onClose={() => setPlaying(null)}
         />
-        <YearInFilm data={year} visible={yearOpen && year != null} onClose={() => setYearOpen(false)} />
+        <YearInFilm
+          data={year}
+          visible={yearOpen && year != null}
+          onClose={() => setYearOpen(false)}
+          // Drawn on the iPhone app alone, never in the demo, and only while there is a year.
+          action={year != null && canShareYear() ? { ...YEAR_SHARE_ACTION, onPress: openYearShare } : undefined}
+          onDismiss={goShareYear}
+        />
       </Screen>
     </AgainTabContext.Provider>
   );

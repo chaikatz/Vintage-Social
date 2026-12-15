@@ -13,7 +13,8 @@ import { LoadFailed } from "@/components/LoadFailed";
 import { readState } from "@/components/readState";
 import { authorShown } from "@/components/hiddenAuthors";
 import { ExportCard } from "@/components/ExportCard";
-import { colors, radii, spacing, type } from "@/theme";
+import { Choice } from "@/components/Choice";
+import { colors, spacing, type } from "@/theme";
 import { fetchPost } from "@/api/posts";
 import { fetchProfileById } from "@/api/profiles";
 import { ensureShareLink, fetchShareLink, recordShareEvent, revokeShareLink } from "@/api/shares";
@@ -331,40 +332,6 @@ export default function Export() {
   );
 }
 
-function Choice<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: T;
-  onChange: (v: T) => void;
-  options: [T, string][];
-}) {
-  return (
-    <View style={styles.choiceRow}>
-      <Text style={styles.choiceLabel}>{label}</Text>
-      <View style={styles.choices} accessibilityRole="radiogroup">
-        {options.map(([v, text]) => {
-          const on = v === value;
-          return (
-            <Pressable
-              key={v}
-              style={[styles.choice, on && styles.choiceOn]}
-              onPress={() => onChange(v)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-            >
-              <Text style={[styles.choiceText, on && styles.choiceTextOn]}>{text}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   previewBox: {
     alignItems: "center",
@@ -384,21 +351,6 @@ const styles = StyleSheet.create({
   },
   offscreen: { position: "absolute", left: -4000, top: 0 },
   controls: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md },
-  choiceRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  choiceLabel: { ...type.label, width: 56 },
-  choices: { flex: 1, flexDirection: "row", gap: spacing.sm },
-  choice: {
-    flex: 1,
-    paddingVertical: 9,
-    alignItems: "center",
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.paperRaised,
-  },
-  choiceOn: { backgroundColor: colors.shutter, borderColor: colors.shutter },
-  choiceText: { fontSize: 13, fontWeight: "600", color: colors.ink },
-  choiceTextOn: { color: colors.onShutter },
   note: { ...type.caption, marginTop: spacing.xs },
   hintRow: { flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center" },
   linkBlock: {

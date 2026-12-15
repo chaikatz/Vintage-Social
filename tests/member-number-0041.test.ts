@@ -114,6 +114,8 @@ describe("the number on a profile and a print", () => {
       "src/utils/membership.ts",
       "src/components/ProfileHeader.tsx",
       "app/export.tsx",
+      // Share your year (1.4): the member's own number, to the prints' labels and the title through memberCredit.
+      "app/year-share.tsx",
       "app/settings.tsx",
       "app/admin/members.tsx",
       "src/demo/store.ts",

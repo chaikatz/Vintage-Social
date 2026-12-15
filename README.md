@@ -1066,6 +1066,32 @@ play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
 `tests/movie-screens.test.ts`.
 
+Share your year (1.4, your own profile, December and January): Year in
+Film's last card has one button, "Share your year", which the own profile
+hands it on the iPhone app outside the demo. It opens `app/year-share.tsx`
+once the cards have closed: a preview of a few still pictures, 1080 × 1920,
+of your own photographs from that year, each drawn only as the 1.2 print
+(`ExportCard`, through `src/components/share/YearStoryFrame.tsx`): a title
+with your username, the count, the chapters and one chapter's photograph,
+the places and one place's photograph (only with Places on), the oldest, the
+day, and an end card with the carved V, "VINTAGE", "Members only" and
+"vintagesocial.app". At most ten, each photograph once. Places are off
+unless you turn them on: no place on any label, no places picture, the
+oldest by its month alone, and a chapter the app named from a place shown by
+its months. Date stamps follow each post's own choice. Leave out, Put back
+and Change on each picture; Dark or Light paper. Share all or Share this
+one: the posts are read again, each picture is captured alone off screen at
+1080 × 1920, and the set goes to the share sheet at once through the native
+`shareFiles` (`modules/vintage-video`); the pictures are deleted from the
+phone when the sheet closes and again when the screen next opens. The rows
+are the profile's own read of your posts, checked again as your own
+(`src/utils/yearShare.ts`); no tags, likes, comments or captions are read
+for it, there is no link, and nothing about a share is recorded. The web and
+the demo show the preview alone. The plan and the geometry are pure
+(`src/utils/yearShare.ts`, `src/utils/yearShareLayout.ts`); `shareFiles`
+needs a TestFlight build to confirm. Tests: `tests/year-share.test.ts`,
+`tests/year-share-screens.test.ts`.
+
 ## Requires credentials / external configuration
 
 The launch checklist, with every step only the owner can take, is
@@ -1223,6 +1249,8 @@ these need accounts or values that are intentionally not in this repo:
   branded natively by `modules/vintage-video` (`brand`) — the same paper and label painted around the
   moving picture with Core Animation, sound kept — then handed to the system share sheet
   (`expo-sharing`). VINTAGE posts nothing itself. Both packages are native: full EAS build required.
+  From 1.4, Share your year (see Movie (1.4)) sends a year's pictures, each photograph on them as the
+  same print, through `modules/vintage-video`'s `shareFiles`, from the member's own profile only.
 - **Migration `0020_photos_baked.sql` — applied to STAGING. NOT YET APPLIED TO PRODUCTION.** One
   statement, idempotent: it marks every photograph posted so far as `filter_baked = true`, which they
   all were (the darkroom has always baked a photograph before upload; the column was added for video

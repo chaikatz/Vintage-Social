@@ -13,7 +13,7 @@ import {
   type YearCard,
   type YearRow,
 } from "@/utils/yearInFilm";
-import { NO_EDITS, renameEra } from "@/utils/eraEdits";
+import { NO_EDITS, createEra, moveToEra, renameEra } from "@/utils/eraEdits";
 
 /**
  * Year in Film (src/utils/yearInFilm.ts): the cards about what a member
@@ -128,6 +128,45 @@ describe("the chapters", () => {
     // Heard in words, not in the abbreviations the list is set in.
     expect(w.spoken).toBe("Your chapters. You added to two chapters this year. Lisbon 2026, March 2026. Kyoto, at last, July 2025.");
     expect(words(c, 2026, JAN).headline).toBe("You added to two chapters in 2026.");
+  });
+
+  it("knows which names the app made from a place, so a picture that leaves places out can leave them out", () => {
+    const seasons = [
+      row("2026-01-10T09:00:00", null, "2026-01-12T10:00:00", { id: "w1" }),
+      row("2026-01-11T09:00:00", null, "2026-01-13T10:00:00", { id: "w2" }),
+    ];
+    const all = [...trips, ...seasons];
+    let edits = renameEra(NO_EDITS, "Kyoto 2025", "Kyoto, at last", all);
+    const made = createEra(edits, all, "Lisbon with Ana", ["l1", "l2"], () => "~abcdefghij");
+    expect(made.key).toBe("~abcdefghij");
+    edits = made.edits;
+    const c = card(yearInFilm(all, edits, 2026), "chapters");
+    const from = Object.fromEntries(c.chapters.map((ch) => [ch.title, ch.fromPlace]));
+    expect(Object.keys(from).sort()).toEqual(["Kyoto, at last", "Lisbon 2026", "Lisbon with Ana", "Winter 2026"]);
+    // The app's own name from a place and a year: from a place.
+    expect(from["Lisbon 2026"]).toBe(true);
+    // A season's name, a name the member gave, and an era they made: never from a place, even when a place is in the words.
+    expect(from["Winter 2026"]).toBe(false);
+    expect(from["Kyoto, at last"]).toBe(false);
+    expect(from["Lisbon with Ana"]).toBe(false);
+  });
+
+  it("calls a place's name from a place even when its own photographs were moved out of it", () => {
+    const pair = [
+      row("2026-05-01T09:00:00", "Porto", "2026-05-02T10:00:00", { id: "p1" }),
+      row("2026-05-02T09:00:00", "Porto", "2026-05-03T10:00:00", { id: "p2" }),
+      row("2026-05-03T09:00:00", "Braga", "2026-05-04T10:00:00", { id: "b1" }),
+      row("2026-05-04T09:00:00", "Braga", "2026-05-05T10:00:00", { id: "b2" }),
+      row("2026-05-05T09:00:00", "Braga", "2026-05-06T10:00:00", { id: "b3" }),
+    ];
+    // Porto's two moved into Braga, and one of Braga's into Porto: Porto 2026 now holds only a photograph from Braga.
+    let edits = moveToEra(NO_EDITS, pair, "p1", "Braga 2026");
+    edits = moveToEra(edits, pair, "p2", "Braga 2026");
+    edits = moveToEra(edits, pair, "b1", "Porto 2026");
+    const c = card(yearInFilm(pair, edits, 2026), "chapters");
+    const porto = c.chapters.find((ch) => ch.key === "Porto 2026");
+    expect(porto?.title).toBe("Porto 2026");
+    expect(porto?.fromPlace).toBe(true);
   });
 
   it("lists at most four, and says how many more", () => {

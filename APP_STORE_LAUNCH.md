@@ -766,6 +766,27 @@ Then open, in Safari:
   From the 1.2 website, `/support` opens the same page, and it has "Ask
   us to remove something", whose form link opens `/takedown`.
 
+**Release 1.4: the text for Share your year.** The 1.4 branch already
+has 1.4's words (the Privacy Policy's "Your year, shared." paragraph,
+Save Images, the Terms' "as the prints and films you ask for", house
+rule III's meaning in Settings, and the PRIVACY POLICY card's news), but
+`LEGAL_UPDATED` still holds 1.3's date, December 15, 2026, as a
+placeholder. Before 1.4 is released, in one commit on the 1.4 branch:
+set `LEGAL_UPDATED` to the day 1.4's text goes live, change the two
+dates this file holds to it (the "Last updated" line above and the
+Privacy and Terms check in section 6), and run `npm run build:legal`.
+Then redeploy the web from that commit and open
+`https://vintagesocial.app/privacy` → "Your year, shared." and
+`https://vintagesocial.app/terms` → "as the prints and films you ask
+for". The card's 1.3 news keeps 1.3's own date, December 15, 2026
+(`UPDATED_1_3` in `src/components/PolicyNews.tsx`): it is the date a
+1.3 phone marks the card seen under, so it must be the date release 1.3
+ships with. If 1.3's date moves, merge release-1.3 into the 1.4 branch
+and move `UPDATED_1_3` with it; while `LEGAL_UPDATED` is still 1.3's
+date, `tests/policy-news.test.ts` fails until the two are equal. If 1.3
+and 1.4 reach members together, change nothing else there: while the two
+dates are the same it says 1.3's news, then 1.4's.
+
 ### Step 4 · Database changes from the sweep (only after you approve them)
 
 The backend work in this sweep is in the merged branch and is **not**
@@ -1793,7 +1814,8 @@ listed, until that notice is sent.
 
 Release 1.4 changes nothing on this label either: Movie and Year in Film
 are worked out on the phone from the photographs and eras already read,
-and keep nothing.
+and keep nothing. Sharing your year makes the pictures on the phone for
+the share sheet and notes nothing.
 
 Service providers (not "third parties" for the label): Supabase (database,
 sign-in, storage), Expo and Apple (push delivery), Apple (map search:
@@ -1826,6 +1848,18 @@ provider changes nothing on it).
 > over; joining asks you to tick “I am 18 or over”.
 
 It covers 1.2 as well, since 1.2 is not released on its own.
+
+**What's New in 1.4.0 (draft, for 1.4's submission):**
+
+> Movie: your photographs as a film, chapter by chapter. In December and
+> January, Year in Film: a few cards about your year, which you can share
+> outside VINTAGE as pictures of your own photographs, each as a print.
+> Places stay off unless you add them.
+
+Never in 1.4's words, here, in the app or on its pictures: "Wrapped"
+(Spotify's; Guideline 5.2.1), "by invitation only", "exclusive", an
+exclamation mark, or an Instagram glyph in a screenshot. No invitations
+for sharing (3.2.2), and no push about it (4.5.4).
 
 **Description:** for 1.3.0, paste this one: its next-to-last
 paragraph says invitations are "one person each", which build 64's
@@ -1882,20 +1916,31 @@ set it lower than Apple calculates.
 **App Review notes (paste):** REVIEW-CODE stands for the review account's invitation code: never
 write it here, since this file is public (`node scripts/reviewer-password.mjs verify`
 prints it). App Store Connect takes 4,000 characters for the notes. The version sent with
-build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.3,
+build 62 on 3 December was shortened by hand to 3,963. The text below is the one for 1.4,
 which also says what a new account sees, the 18 or over box (a self-declaration that checks
 nothing, which is why the age rating answers Age Assurance No, as App Review accepted for
 build 64), Paste, when notifications are asked for, the removal form, and that a print is shared from a photograph you posted (from
 1.2 only its member can share it outside, and the review account has three of its own once
 `19_reviewer_posts.sql` has run, in step 4's "Release 1.3"), and that each invitation is
 for one person (REVIEW-CODE itself cannot be closed, from 0054, and lets people in while the
-review account has invitations left: step 10): it is 3,988 characters
-with REVIEW-CODE as written, so it fits with a code of up to 23 characters. The review code
+review account has invitations left: step 10), and, from 1.4, Movie and Share your year,
+which brings up the same add-to-Photos prompt (Save Images). To make room for 1.4's words,
+these came out of 1.3's text: "newest first" after Home, "the Terms of Use say so" after
+the house accounts' likes, the line that no photograph leaves the library unless posted
+(the Privacy Policy and the label say it), "Profile →" before Settings → Support and the
+support page's address (App Store Connect's Support URL gives it), "(gear, top right)",
+and "that" before "accepting agrees": it is 3,983 characters
+with REVIEW-CODE as written, so it fits with a code of up to 28 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,989; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,984; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
-text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
+text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`; the 1.3 text,
+3,988 characters, is release 1.3's at `09ee041`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
+Share your year can be reached only in December and January, so attach a screen recording
+of it (Profile → Movie → Your 2026, in film → last card → Share your year → Share all, to the
+share sheet) under App Review Information → Attachment: if review falls after 31 January,
+App Review cannot reach it (Guidelines 2.1 and 2.3.1(a)).
 (the sentences about Delete my account and
 the invitation's agreement line are true of a build made from a branch
 that has `r13-door` merged in; "Before you build" in section 2 says how
@@ -1905,18 +1950,17 @@ to check)
 > invitation or by an application a person approves. The account above
 > is a member: on the first screen tap "Sign in".
 >
-> Home shows the photographs of the accounts you follow, newest first.
+> Home shows the photographs of the accounts you follow.
 > The accounts the review account follows are the club's own house
 > accounts: they are not people, they cannot sign in, only accounts that
 > follow them see them, and they show photographs from Wikimedia Commons
 > that are public domain, CC0 or marked "no restrictions". They also
 > follow, like and comment on one another's photographs: those likes and
 > comments were made by script when the accounts were made, not written
-> by people; the Terms of Use say so. The Post tab shows your newest
+> by people. The Post tab shows your newest
 > photographs; tap one, then POST (it asks for photo access only when
-> you tap “Continue”; no photograph from the library leaves the phone
-> unless you post it). Profile shows your
-> photographs by date, as a Timeline, as Eras, on a Map and by Places;
+> you tap “Continue”). Profile shows your
+> photographs by date, as a Timeline, as Eras, on a Map, by Places and as a Movie;
 > the review account has three of its own, from Wikimedia Commons too.
 >
 > Safety (Guideline 1.2). Filtering: only people let in can post,
@@ -1937,12 +1981,11 @@ to check)
 > profile's "…" menu also has Block member, which hides each member's
 > content from the other and files a report about the blocked member in
 > the admins' queue; Settings → Blocked members unblocks. Support:
-> Profile → Settings → Support, and
-> https://vintagesocial.app/support.html. Anyone, member or not, can ask
+> Settings → Support. Anyone, member or not, can ask
 > for a removal at https://vintagesocial.app/takedown, and a person
 > reads it.
 >
-> Account deletion: Profile → Settings (gear, top right) → Delete
+> Account deletion: Profile → Settings → Delete
 > account, then two confirmations; the account and everything it posted
 > are removed. Try it on a second account (below). An applicant
 > not yet let in is deleted from
@@ -1951,7 +1994,7 @@ to check)
 > To test joining: Settings → Sign out → "I have an invitation" → enter
 > REVIEW-CODE (kept open for review), a name, a new username, any new email and a password →
 > tick “I am 18 or over” → "Accept the invitation" (the line beneath
-> says that accepting agrees to the Terms of Use and Privacy Policy).
+> says accepting agrees to the Terms of Use and Privacy Policy).
 > That account is approved at once; it and the review
 > account follow each other. Paste beside Invitation reads the clipboard
 > only when tapped. "Apply for membership" is the other path (it too
@@ -1963,9 +2006,11 @@ to check)
 > tapping “Use my current location” under Where, after POST; optional),
 > notifications (asked only when you tap a button or switch that needs
 > them, such as Continue on a card or Tell me when I’m in; optional). The
-> add-to-Photos prompt appears only on Save Image or Save Video for a
+> add-to-Photos prompt appears only on Save Image(s) or Save Video for a
 > photograph you posted (paper plane → Share outside VINTAGE → Share the
-> print or film).
+> print or film) or your year (Profile → Movie → Your 2026, in film → last
+> card → Share your year; December and January only, with three posts
+> that year, as the review account has).
 > Location is never used in the background or kept; only the chosen
 > place is saved with the post (hence Precise Location on the label).
 > No purchases, subscriptions, advertising or tracking. iPhone
@@ -2065,7 +2110,9 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 11. On your own account, on that photograph: Paper plane → Share outside
     VINTAGE → Share the print → **Save Image**. iOS asks once, with "When
     you choose Save Image or Save Video in the share sheet, VINTAGE adds
-    that print to your library…". Allow; it is in Photos. Copy the link
+    that print to your library…" (from 1.4, "When you choose Save Image,
+    Save Images or Save Video in the share sheet, VINTAGE adds the prints
+    or film you are sharing to your library…"). Allow; it is in Photos. Copy the link
     instead and open it in Safari: the page and the photograph show.
 12. Profile → Posted, Taken, Timeline, Eras, Map, Places all open (from
     1.4: Posted, Timeline, Eras, Map, Places, Movie; check 46). On a
@@ -2351,6 +2398,44 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 56. On an account with hundreds of photographs, Play and tap through 30
     scenes quickly: each photograph is there at once or within a moment,
     and nothing stutters.
+57. Share your year, in December or January, with three or more posts in
+    the year the banner names: Movie → "Your 2026, in film" → Open, tap
+    to the last card: under the card, a bordered "SHARE YOUR YEAR". Tap
+    it: the cards close, and "Share your year" opens over the profile.
+    The member page of the second account has no such button.
+58. The preview: the pictures about two thirds of the screen wide, "1 of
+    7" under them; the title says the year, "in film." and your
+    @username with MEMBER (your number only if Settings shows it). With
+    Places off, no place on any picture or print label, the oldest says
+    only its month and year, and a chapter named after a place shows its
+    months. Turn Places on: a Places picture, and the places on the
+    prints; off again, gone. On "1 of 7", pull the pictures far to the
+    right, past the first, and let go: it springs back to "1 of 7", the
+    pictures still there (never a spinner). The same past the last.
+59. Leave out on a picture: it dims and says "Left out", and Share all
+    counts one fewer; Put back. Change on the count's picture: a grid of
+    that year's own photographs, photographs before films; pick one.
+    Paper Light and Dark; Date stamps off takes every amber stamp away,
+    on shows it only where the post has one.
+60. Share all: the button says "Printing 1 of 7…" and on, then the share
+    sheet. While it prints, Paper, Places, Date stamps, Leave out and
+    Change are dimmed and do nothing, and a swipe down does not close the
+    screen; once the sheet has gone, all of them work again and a swipe
+    down closes it. Save 7 Images: iOS asks once to add to Photos, with
+    "When you choose Save Image, Save Images or Save Video in the share
+    sheet…"; Allow. In Photos: the pictures in order, none blank, each
+    1080 × 1920 (Info), with no place in their details. Do it on a 3× and
+    a 2× phone.
+61. Share this one → Instagram, then Share all → Instagram: write down
+    what Instagram offers each time (Story, Feed, or only the first
+    picture); the line under the buttons is settled from it. Cancel
+    inside Instagram: you come back, and Share works again at once.
+62. VoiceOver on: on the last card, "Share your year, button", reachable
+    by swiping; on the screen each picture reads "Picture 3 of 7. …", and
+    swiping up or down offers Leave out and Change. Then Larger Text at
+    the largest: the screen's words grow, the pictures stay as they are.
+63. Time Share all for the most pictures your year makes, on the oldest
+    phone to hand: note the seconds here.
 
 ---
 
