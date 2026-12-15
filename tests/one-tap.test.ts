@@ -78,7 +78,7 @@ describe("Send invitation", () => {
     const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
     // The link alone (inviteShareContent; tests/inviteLink.test.ts), and an alert if the sheet will not open.
     expect(send).toMatch(
-      /try \{\s*const r = await Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\);[\s\S]*?\} catch \{\s*showAlert\("Couldn’t open sharing", "[^"]+"\);\s*\}/,
+      /try \{\s*await waitOnInviteSheet\(Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\), \{[\s\S]*?\} catch \{\s*showAlert\("Couldn’t open sharing", "[^"]+"\);\s*\}/,
     );
   });
 });
