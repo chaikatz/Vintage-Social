@@ -19,14 +19,15 @@
  * written), the day of a change too soon in the member's own time.
  *
  * The demo (src/demo/store.ts) keeps the same rules with usernameRefusal
- * below, the reserved words among them. Everything here is pure, and
- * tested as such (tests/change-username.test.ts): the screens only draw
- * what it decides.
+ * below, the reserved words among them. Everything here but what is
+ * forgotten after a change is pure, and tested as such
+ * (tests/change-username.test.ts): the screens only draw what it decides.
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { invitationDay } from "@/utils/inviteShare";
 import { errorMessage } from "@/utils/errorMessage";
-import { USERNAME_RE, USERNAME_WAIT_DAYS, normalizeUsername, validateUsername } from "@/utils/validation";
+import { USERNAME_DOT_ENDS, USERNAME_RE, USERNAME_WAIT_DAYS, normalizeUsername, validateUsername } from "@/utils/validation";
+import { forgetSharedPosts } from "@/api/messages";
 
 /** What Settings is told (public.my_username), or null where the server has no such function. */
 export interface UsernameStatus {
@@ -176,16 +177,45 @@ export function typedUsernameProblem(typed: string, held?: string | null): strin
 }
 
 /**
- * What the field shows as the member types (typedUsernameProblem), with
- * one wait: every name is too short while its first letters are typed, so
- * that is said only once the typing stops (settled, the name as it stood
- * a moment ago, is what was typed), as Apply and Join say it only at
- * Submit. Any other word of the rule is said at once.
+ * Whether the field's problem is only a dot last: what every name with a
+ * dot in it is for a moment as it is typed ("elena." on the way to
+ * "elena.m"). A dot first is never on the way to a name, so not this.
  */
-export function shownUsernameProblem(typed: string, settled: string, held?: string | null): string | null {
+function dotLastWhileTyping(name: string, problem: string | null): boolean {
+  return problem === USERNAME_DOT_ENDS && name.endsWith(".") && !name.startsWith(".");
+}
+
+/**
+ * What the field shows as the member types (typedUsernameProblem), with
+ * two waits: every name is too short while its first letters are typed,
+ * and ends on a dot while one is typed in it, so those are said only once
+ * the typing stops (settled, the name as it stood a moment ago, is what
+ * was typed) or the member is finished with the field (left it, or
+ * pressed Done), as Apply and Join say them only at Submit. Any other word
+ * of the rule is said at once.
+ */
+export function shownUsernameProblem(
+  typed: string,
+  settled: string,
+  held?: string | null,
+  { finished = false }: { finished?: boolean } = {},
+): string | null {
   const problem = typedUsernameProblem(typed, held);
+  if (problem == null || finished) return problem;
   const name = normalizeUsername(typed);
-  if (problem != null && name.length < 3 && normalizeUsername(settled) !== name) return null;
+  const typing = normalizeUsername(settled) !== name;
+  if (typing && (name.length < 3 || dotLastWhileTyping(name, problem))) return null;
+  return problem;
+}
+
+/**
+ * What of the field's problem is said aloud (VoiceOver reads the words
+ * under a field only when it comes to them): all of it, but a dot last,
+ * which is shown once the typing stops, is said only once the member is
+ * finished with the field, never while they may still be typing.
+ */
+export function spokenUsernameProblem(problem: string | null, typed: string, finished: boolean): string | null {
+  if (!finished && dotLastWhileTyping(normalizeUsername(typed), problem)) return null;
   return problem;
 }
 
@@ -261,13 +291,17 @@ export function statusAfterChange(prev: UsernameStatus | null | undefined, chang
  * there, and follows the name to its member), then everything else is
  * read again, so no row, list or page shows the old name: every post,
  * comment, like, tag, thread and list reads its author's name with it,
- * and Settings its Username row. The member's own profile, held by the
+ * and Settings its Username row. A thread keeps the photographs shared in
+ * it, with their authors, for a few minutes outside the pages
+ * (src/api/messages.ts): those are forgotten too, so the thread's next
+ * read has the new name at once. The member's own profile, held by the
  * session, is read again by the screen (refreshProfile): the Profile
  * tab's title, and what draws the pages above again.
  */
 export async function afterUsernameChange(queryClient: QueryClient, old: string): Promise<void> {
   queryClient.removeQueries({ queryKey: ["profile", old] });
   queryClient.removeQueries({ queryKey: ["username-now"] });
+  forgetSharedPosts();
   await queryClient.invalidateQueries();
 }
 

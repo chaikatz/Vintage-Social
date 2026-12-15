@@ -59,6 +59,7 @@ const {
   keptUntil,
   removalLookup,
   shownUsernameProblem,
+  spokenUsernameProblem,
   statusAfterChange,
   typedUsernameProblem,
   usernameHint,
@@ -380,8 +381,7 @@ describe("the words and the days", () => {
     expect(statusAfterChange(null, changed)).toBeNull();
   });
 
-  it("the field: the rule's words as one types, and Save only for a new name by the rule, with no wait on (but a way back)", () => {
-    const now = Date.parse("2026-12-15T12:00:00Z");
+  it("the field: the rule's words as one types", () => {
     expect(typedUsernameProblem("")).toBeNull();
     expect(typedUsernameProblem("ab")).toBe("Usernames need at least 3 characters.");
     expect(typedUsernameProblem("ana!")).toBe("Use lowercase letters, numbers, dots and underscores only.");
@@ -391,8 +391,35 @@ describe("the words and the days", () => {
     expect(shownUsernameProblem("a", "")).toBeNull();
     expect(shownUsernameProblem("ab", "a")).toBeNull();
     expect(shownUsernameProblem("ab", "ab")).toBe("Usernames need at least 3 characters.");
+    expect(shownUsernameProblem("ab", "a", null, { finished: true })).toBe("Usernames need at least 3 characters.");
     expect(shownUsernameProblem("an!", "an")).toBe("Use lowercase letters, numbers, dots and underscores only.");
-    expect(shownUsernameProblem("ana.", "ana")).toBe("Usernames can’t start or end with a dot.");
+    expect(shownUsernameProblem(".ana", ".an")).toBe("Usernames can’t start or end with a dot.");
+  });
+
+  it("the field: a dot last is held back while it is typed (elena. on the way to elena.m), and said aloud only once she leaves the field", () => {
+    const dot = "Usernames can’t start or end with a dot.";
+    // Typing elena.m: nothing is shown at the dot, nor once the m follows it.
+    expect(shownUsernameProblem("elena.", "elena")).toBeNull();
+    expect(shownUsernameProblem("elena.m", "elena.")).toBeNull();
+    expect(shownUsernameProblem("elena.m", "elena.m")).toBeNull();
+    expect(shownUsernameProblem("ab.", "ab")).toBeNull();
+    // Shown once the typing stops there, or she leaves the field (or presses Done).
+    expect(shownUsernameProblem("elena.", "elena.")).toBe(dot);
+    expect(shownUsernameProblem("elena.", "elena", null, { finished: true })).toBe(dot);
+    // A dot first is never on the way to a name: said at once, shown and spoken.
+    expect(shownUsernameProblem(".elena", ".elen")).toBe(dot);
+    expect(spokenUsernameProblem(dot, ".elena", false)).toBe(dot);
+    // Shown after the pause, but not said aloud while she may still be typing; said once she leaves the field.
+    expect(spokenUsernameProblem(dot, "elena.", false)).toBeNull();
+    expect(spokenUsernameProblem(dot, "elena.", true)).toBe(dot);
+    expect(spokenUsernameProblem(null, "elena.m", false)).toBeNull();
+    // Every other word is said as it appears.
+    expect(spokenUsernameProblem("Usernames need at least 3 characters.", "ab", false)).toBe("Usernames need at least 3 characters.");
+    expect(spokenUsernameProblem(USERNAME_REFUSALS.taken, "elena", false)).toBe(USERNAME_REFUSALS.taken);
+  });
+
+  it("the field: Save only for a new name by the rule, with no wait on (but a way back)", () => {
+    const now = Date.parse("2026-12-15T12:00:00Z");
     // The name held for her, a dot last and all, is hers to go back to: nothing said, and Save may send it.
     const dotty = status({ username: "dotty2", held: "dotty.", held_until: new Date(now + DAY).toISOString(), next_change_at: new Date(now + DAY).toISOString() });
     expect(typedUsernameProblem("dotty.", dotty.held)).toBeNull();
@@ -426,6 +453,12 @@ describe("after a change", () => {
     expect(client.getQueryState(["profile", "ben"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["feed", "u1"])?.isInvalidated).toBe(true);
     client.clear();
+    // And the photographs a thread keeps outside the pages, with their authors' names, before the pages are read
+    // again (tests/api-query-shapes.test.ts: a thread has the new name at once).
+    expect(code("src/utils/usernameChange.ts")).toMatch(
+      /removeQueries\(\{ queryKey: \["username-now"\] \}\);\s*forgetSharedPosts\(\);\s*await queryClient\.invalidateQueries\(\);/,
+    );
+    expect(code("src/utils/usernameChange.ts")).toMatch(/^import \{ forgetSharedPosts \} from "@\/api\/messages";$/m);
   });
 });
 
@@ -528,11 +561,16 @@ describe("the screens", () => {
     }
     expect(page).not.toMatch(/textContentType/);
     expect(page).toMatch(
-      /const problem = status \? \(shownUsernameProblem\(typed, settled, status\.held\) \?\? \(taken \? USERNAME_REFUSALS\.taken : null\)\) : null;/,
+      /const problem = status\s*\? \(shownUsernameProblem\(typed, settled, status\.held, \{ finished \}\) \?\? \(taken \? USERNAME_REFUSALS\.taken : null\)\)\s*: null;/,
     );
     expect(page).toMatch(/error=\{problem\}/);
-    // Said aloud as it appears.
-    expect(page).toMatch(/useEffect\(\(\) => \{\s*if \(problem\) AccessibilityInfo\.announceForAccessibility\(problem\);\s*\}, \[problem\]\);/);
+    // Finished with the field once she leaves it (Done leaves it too), and not while she is in it.
+    expect(page).toMatch(/const \[finished, setFinished\] = useState\(false\);/);
+    expect(page).toMatch(/onFocus=\{\(\) => setFinished\(false\)\}\s*onBlur=\{\(\) => setFinished\(true\)\}/);
+    // Said aloud as it appears, a dot last only once she has left the field.
+    expect(page).toMatch(/const spoken = spokenUsernameProblem\(problem, typed, finished\);/);
+    expect(page).toMatch(/useEffect\(\(\) => \{\s*if \(spoken\) AccessibilityInfo\.announceForAccessibility\(spoken\);\s*\}, \[spoken\]\);/);
+    expect(page.match(/announceForAccessibility\(/g)).toHaveLength(1);
     // Whether it is free, once the typing stops, and only for a new name by the rule.
     expect(page).toMatch(/const settled = useDebounced\(name, 400\);/);
     expect(page).toMatch(/queryKey: \["username-free", settled\],\s*queryFn: \(\) => usernameFree\(settled\),\s*enabled: askFree,/);

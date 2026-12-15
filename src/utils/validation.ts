@@ -6,6 +6,9 @@ export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+/** The rule's word for a dot first or last (the username field holds a dot last back while it is typed: src/utils/usernameChange.ts). */
+export const USERNAME_DOT_ENDS = "Usernames can’t start or end with a dot.";
+
 export function validateUsername(raw: string): string | null {
   const u = normalizeUsername(raw);
   if (u.length < 3) return "Usernames need at least 3 characters.";
@@ -14,7 +17,7 @@ export function validateUsername(raw: string): string | null {
     return "Use lowercase letters, numbers, dots and underscores only.";
   }
   if (u.startsWith(".") || u.endsWith(".")) {
-    return "Usernames can’t start or end with a dot.";
+    return USERNAME_DOT_ENDS;
   }
   return null;
 }

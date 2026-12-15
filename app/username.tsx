@@ -23,6 +23,7 @@ import {
   confirmChangeWords,
   keptUntil,
   shownUsernameProblem,
+  spokenUsernameProblem,
   statusAfterChange,
   usernameHint,
   waiting,
@@ -38,8 +39,9 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * Changing your username (migration 0056), from Settings' Username row.
  *
  * The name you have, the field for a new one (checked against the rule as
- * you type, lowercased as you type it, "too short" only once the typing
- * stops, and each of its words said aloud as it appears), and the rule
+ * you type, lowercased as you type it, "too short" and a dot last only
+ * once the typing stops or you leave the field, and each of its words
+ * said aloud as it appears, a dot last only once you leave it), and the rule
  * itself: at most one change every 14 days; the name you leave kept for
  * you for 14 days, so nobody else can take it, links to it still open
  * your profile in an up-to-date app, and you can go back to it; after
@@ -70,6 +72,9 @@ export default function ChangeUsername() {
   });
   const status = statusQ.data ?? null;
   const [typed, setTyped] = useState("");
+  // Whether the member has left the field (or pressed Done, which leaves it): a dot last is said then, never while
+  // "elena." may still be on its way to "elena.m".
+  const [finished, setFinished] = useState(false);
   const [busy, setBusy] = useState(false);
   // Checked and set in the tap itself: a second tap while a change is on its way asks nothing more.
   const working = useRef(false);
@@ -128,11 +133,15 @@ export default function ChangeUsername() {
   });
   const taken = askFree && freeQ.data === false;
   const sendable = status != null && canSendUsername(typed, status) && !taken && !busy;
-  const problem = status ? (shownUsernameProblem(typed, settled, status.held) ?? (taken ? USERNAME_REFUSALS.taken : null)) : null;
-  // Said aloud as it appears: VoiceOver reads the words under a field only when it comes to them.
+  const problem = status
+    ? (shownUsernameProblem(typed, settled, status.held, { finished }) ?? (taken ? USERNAME_REFUSALS.taken : null))
+    : null;
+  // Said aloud as it appears: VoiceOver reads the words under a field only when it comes to them. A dot last only
+  // once the member has left the field.
+  const spoken = spokenUsernameProblem(problem, typed, finished);
   useEffect(() => {
-    if (problem) AccessibilityInfo.announceForAccessibility(problem);
-  }, [problem]);
+    if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
 
   const ask = () => {
     if (!status || !sendable) return;
@@ -201,6 +210,8 @@ export default function ChangeUsername() {
                 label="New username"
                 value={typed}
                 onChangeText={(text) => setTyped(text.toLowerCase())}
+                onFocus={() => setFinished(false)}
+                onBlur={() => setFinished(true)}
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="off"

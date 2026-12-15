@@ -375,6 +375,7 @@ const moderation = await import("@/api/moderation");
 const { readInChunks, chunked, IDS_PER_REQUEST } = await import("@/api/batch");
 const notifications = await import("@/api/notifications");
 const { forgetRpcMissing } = await import("@/api/rpcMissing");
+const { afterUsernameChange } = await import("@/utils/usernameChange");
 
 const ME = "00000000-0000-4000-8000-000000000001";
 const id = (prefix: string, n: number) => `${prefix}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -739,6 +740,29 @@ describe("a thread", () => {
     const next = await messages.fetchMessages(conv);
     expect(next[0].post).toBeNull();
     expect(h.requests.filter((r) => r.url.pathname === "/rest/v1/posts").length).toBe(2);
+  });
+
+  it("has a shared photograph's author by the new name at once after a change of username (0056), not minutes later", async () => {
+    const conv = id("e1", 4);
+    const shared = id("e3", 98);
+    h.tables.profiles = [{ id: ME, username: "me", full_name: null, avatar_url: null }];
+    h.tables.posts = [{ id: shared, author_id: ME, removed_at: null }];
+    h.tables.messages = [
+      { id: id("e4", 98), conversation_id: conv, sender_id: ME, body: "", post_id: shared, created_at: at(1), read_at: null },
+    ];
+    expect((await messages.fetchMessages(conv))[0].post?.author?.username).toBe("me");
+
+    // The name changes on the server; until the change is told, the thread stands on the photograph it keeps.
+    h.tables.profiles = [{ id: ME, username: "me.new", full_name: null, avatar_url: null }];
+    expect((await messages.fetchMessages(conv))[0].post?.author?.username).toBe("me");
+    expect(h.requests.filter((r) => r.url.pathname === "/rest/v1/posts").length).toBe(1);
+
+    // The change made here forgets it: the thread's next read has the new name.
+    const client = new QueryClient();
+    await afterUsernameChange(client, "me");
+    expect((await messages.fetchMessages(conv))[0].post?.author?.username).toBe("me.new");
+    expect(h.requests.filter((r) => r.url.pathname === "/rest/v1/posts").length).toBe(2);
+    client.clear();
   });
 });
 
