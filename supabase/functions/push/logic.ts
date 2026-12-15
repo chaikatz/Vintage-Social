@@ -505,6 +505,50 @@ export class HookSecret {
 }
 
 // ---------------------------------------------------------------------------
+// a comment's notice (version 7, release 1.4)
+// ---------------------------------------------------------------------------
+
+/** The most of a comment a notice quotes, in characters, its ellipsis included. */
+export const COMMENT_EXCERPT_MAX = 100;
+
+/**
+ * The words of a comment as a notice quotes them: on one line (each run
+ * of spaces and line breaks one space), trimmed, and cut at
+ * COMMENT_EXCERPT_MAX characters with an ellipsis. It is cut between
+ * characters, never inside one, so an emoji at the cut is kept whole or
+ * left out, never broken in two. A comment of nothing but spaces, or
+ * none, is "": the notice then says only that there was a comment.
+ *
+ * The app's Activity row quotes a comment with the same words
+ * (src/utils/commentNotice.ts, which cannot import this file: it runs on
+ * the phone, this on Deno); tests/comment-notice.test.ts holds the two
+ * to each other.
+ */
+export function commentExcerpt(written: string | null | undefined, max = COMMENT_EXCERPT_MAX): string {
+  const words = String(written ?? "").replace(/\s+/g, " ").trim();
+  const characters = Array.from(words);
+  if (characters.length <= max) return words;
+  return characters.slice(0, max - 1).join("").trimEnd() + "…";
+}
+
+/**
+ * A comment's notice, the owner's words for it: who, and what they wrote,
+ * in curly quotes, as one line: "chai commented “cool”". It has no title,
+ * as a like's and a follow's notice have none, so the phone shows the
+ * app's name over it and the line under it, and the line alone says
+ * everything. Without words to quote (a comment that could not be read,
+ * or was removed before its notice went) it says what it always said:
+ * "chai commented on your photograph." `who` is the commenter's username
+ * (nameOf, index.ts); a notice with no one to name says "Someone", as
+ * nameOf does for a member it cannot find.
+ */
+export function commentNoticeBody(who: string | null, written: string | null | undefined): string {
+  const name = who || "Someone";
+  const excerpt = commentExcerpt(written);
+  return excerpt ? `${name} commented “${excerpt}”` : `${name} commented on your photograph.`;
+}
+
+// ---------------------------------------------------------------------------
 // the inviter's note (0044)
 // ---------------------------------------------------------------------------
 

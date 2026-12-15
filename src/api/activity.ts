@@ -11,6 +11,16 @@ import type { ActivityWithRefs } from "@/types/db";
  */
 export const PUSH_ONLY_ACTIVITY = "message";
 
+/**
+ * The member's Activity, newest first, sixty at most: each notice with who
+ * it is from, the photograph it is about and, for a comment, the comment's
+ * words, which its row quotes as its push does ("chai commented “cool”",
+ * src/utils/commentNotice.ts). The words are read through the comments'
+ * own read policies, as the photograph's comments are: a comment an admin
+ * has removed, or one from a member blocked since, comes back as no
+ * comment, and its row says only "commented on your photograph." Nothing
+ * else is asked of a comment but its words.
+ */
 export async function fetchActivity(userId: string): Promise<ActivityWithRefs[]> {
   if (isDemoMode()) return demo.demoFetchActivity(userId);
 
@@ -18,7 +28,8 @@ export async function fetchActivity(userId: string): Promise<ActivityWithRefs[]>
     .from("activity")
     .select(
       "*, actor:profiles!activity_actor_id_fkey(id, username, avatar_url), " +
-        "post:posts!activity_post_id_fkey(id, media_path, thumb_path, media_type)",
+        "post:posts!activity_post_id_fkey(id, media_path, thumb_path, media_type), " +
+        "comment:comments!activity_comment_id_fkey(body)",
     )
     .eq("recipient_id", userId)
     .neq("type", PUSH_ONLY_ACTIVITY)
