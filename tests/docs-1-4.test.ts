@@ -104,10 +104,10 @@ describe("the launch guide for 1.4", () => {
   const guide = read("APP_STORE_LAUNCH.md");
   const phone = flat(between(guide, "**Release 1.4 (1.4 only)**", "\n---\n"));
 
-  it("checks Movie on the phone, 46 to 56, and Share your year, 57 to 63, in the app's words", () => {
+  it("checks Movie on the phone, 46 to 56, Share your year, 57 to 63, and a comment's notice, 64, in the app's words", () => {
     expect(phone).toMatch(/^\*\*Release 1\.4 \(1\.4 only\)\*\* 46\. /);
-    for (let n = 46; n <= 63; n++) expect(phone, String(n)).toContain(` ${n}. `);
-    expect(phone).not.toContain(" 64. ");
+    for (let n = 46; n <= 64; n++) expect(phone, String(n)).toContain(` ${n}. `);
+    expect(phone).not.toContain(" 65. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
       'one word written on it in white at its foot on the left, "Documentary", in plain type (no italic, no capitals)',

@@ -655,9 +655,12 @@ export function demoFetchActivity(userId: string): ActivityWithRefs[] {
     .slice(0, 60)
     .map((a) => {
       const post = a.post_id ? state.posts.find((p) => p.id === a.post_id) : null;
+      // A comment's words, as the database gives them: none once removed (src/api/activity.ts).
+      const comment = a.comment_id ? state.comments.find((c) => c.id === a.comment_id && !c.removed_at) : null;
       return {
         ...clone(a),
         actor: a.actor_id ? authorRef(a.actor_id) : null,
+        comment: comment ? { body: comment.body } : null,
         post: post
           ? {
               id: post.id,

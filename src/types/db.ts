@@ -600,4 +600,11 @@ export type MessageWithPost = MessageRow & {
 export type ActivityWithRefs = ActivityRow & {
   actor: Pick<ProfileRow, "id" | "username" | "avatar_url"> | null;
   post: Pick<PostRow, "id" | "media_path" | "thumb_path" | "media_type"> | null;
+  /**
+   * A comment's words, which its row quotes (src/utils/commentNotice.ts).
+   * Null for every other notice, and for a comment an admin has removed,
+   * whoever reads it, admins too (fetchActivity asks only for a live
+   * comment's words, src/api/activity.ts).
+   */
+  comment: Pick<CommentRow, "body"> | null;
 };

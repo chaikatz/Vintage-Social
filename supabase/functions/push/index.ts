@@ -27,6 +27,17 @@
 //                             posted since their last ("mara posted 4
 //                             photographs.")
 //
+// Version 7 (release 1.4): a comment's notice reads as one line, with no
+// title, as the owner put it: "chai commented “cool”" (commentNoticeBody,
+// logic.ts), the comment cut at a hundred characters; one with nothing to
+// quote says "chai commented on your photograph." as before. Until now its
+// title was the commenter's name and its line the comment alone. Who is
+// told, and when, is as version 6 had it: Comments turned off in Settings
+// is still nothing sent, and a comment across a block still files no
+// Activity row to send. The way back is version 6, the repository's push
+// function at 4d03c9a, deployed the same way (--no-verify-jwt); nothing
+// in the database changed with it.
+//
 // Version 6 (release 1.3): the purge door, and at most one notice of new
 // photographs an hour (0052). The first photograph is told at once, as
 // before; a follower post_notice_claim says was told in the last hour is
@@ -94,6 +105,7 @@ import {
   adminKey,
   checkReceipts,
   chunk,
+  commentNoticeBody,
   eachChunk,
   eachPageByKey,
   goneTokens,
@@ -297,7 +309,10 @@ async function handleActivity(id: string): Promise<unknown> {
   const prefs = (await prefsFor([recipient])).get(recipient) ?? DEFAULT_PREFS;
 
   const who = actor ? await nameOf(actor) : null;
-  let title: string | undefined;
+  // An Activity notice is one line with no title: the phone shows the
+  // app's name over it. (Of the function's notices, a memory's alone has
+  // a title, "On this day".) A comment's had the commenter's name for its
+  // title until version 7.
   let body: string;
   const data: Record<string, string> = { kind: type };
   if (claimed.post_id) data.postId = String(claimed.post_id);
@@ -333,13 +348,23 @@ async function handleActivity(id: string): Promise<unknown> {
     }
     case "comment": {
       if (!prefs.comments) return { sent: 0, reason: "muted" };
-      let excerpt = "";
+      // One line, with no title, as a like's and a follow's notice: who,
+      // and what they wrote, "chai commented “cool”" (commentNoticeBody,
+      // logic.ts). The comment is read as the database holds it, so one an
+      // admin removed before its notice went is not quoted: the notice
+      // then says "chai commented on your photograph.", as one whose
+      // words could not be read always did.
+      let written = "";
       if (claimed.comment_id) {
-        const { data: c } = await admin.from("comments").select("body").eq("id", claimed.comment_id).maybeSingle();
-        excerpt = (c?.body ?? "").trim();
+        const { data: c } = await admin
+          .from("comments")
+          .select("body")
+          .eq("id", claimed.comment_id)
+          .is("removed_at", null)
+          .maybeSingle();
+        written = c?.body ?? "";
       }
-      title = who ?? undefined;
-      body = excerpt ? `“${excerpt.length > 120 ? excerpt.slice(0, 117) + "…" : excerpt}”` : `${who} commented on your photograph.`;
+      body = commentNoticeBody(who, written);
       break;
     }
     case "follow":
@@ -381,7 +406,7 @@ async function handleActivity(id: string): Promise<unknown> {
   }
 
   const tokens = (await tokensFor([recipient])).get(recipient) ?? [];
-  return send(tokens.map((to) => ({ to, title, body, data, sound: "default" })));
+  return send(tokens.map((to) => ({ to, body, data, sound: "default" })));
 }
 
 async function handlePost(id: string): Promise<unknown> {

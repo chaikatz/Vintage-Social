@@ -23,6 +23,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { NameEdge, NameLink } from "@/components/MemberText";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { isNamedInvitation } from "@/utils/invitationRow";
+import { commentLine } from "@/utils/commentNotice";
 import { useTopOnAgain } from "@/navigation/tabAgain";
 import type { ActivityWithRefs } from "@/types/db";
 
@@ -34,7 +35,8 @@ function line(item: ActivityWithRefs): string {
     case "like":
       return "liked your photograph.";
     case "comment":
-      return "commented on your photograph.";
+      // What they wrote, as its push says it: "chai commented “cool”".
+      return commentLine(item.comment?.body);
     case "follow":
       return "started following you.";
     case "follow_request":
