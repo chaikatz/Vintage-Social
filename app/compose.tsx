@@ -113,6 +113,26 @@ export default function Compose() {
   // the publish bar, and the names offered over it, clear of the keyboard,
   // as Comments and a thread do.
   const headerHeight = useHeaderHeight();
+  // While the keyboard is up the caption is being written: Share to VINTAGE
+  // steps out of the way, so the keyboard sits right under the caption and
+  // nothing rides up with it to be scrolled past. It comes back as the
+  // keyboard goes. When the caption is what brought the keyboard up, the
+  // page goes to its foot so the caption is in view above the keys.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  const pageRef = useRef<ScrollView>(null);
+  const captionFocused = useRef(false);
+  useEffect(() => {
+    const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hide = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const subs = [
+      Keyboard.addListener(show, () => setKeyboardUp(true)),
+      Keyboard.addListener(hide, () => setKeyboardUp(false)),
+      Keyboard.addListener("keyboardDidShow", () => {
+        if (captionFocused.current) pageRef.current?.scrollToEnd({ animated: true });
+      }),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
   const params = useLocalSearchParams<{
     uri: string;
     mediaType: "photo" | "video";
@@ -427,6 +447,7 @@ export default function Compose() {
       keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
+        ref={pageRef}
         style={styles.root}
         // Frozen while the film is developed and the post handed over. This
         // is a prop change on an ancestor of every renderer, which is safe
@@ -676,8 +697,14 @@ export default function Compose() {
             value={caption}
             onChangeText={(t) => setCaption(t.slice(0, MAX_CAPTION_LENGTH))}
             onSelectionChange={captionField.onSelectionChange}
-            onFocus={captionField.onFocus}
-            onBlur={captionField.onBlur}
+            onFocus={() => {
+              captionFocused.current = true;
+              captionField.onFocus();
+            }}
+            onBlur={() => {
+              captionFocused.current = false;
+              captionField.onBlur();
+            }}
             editable={!busy}
             multiline
             placeholder="Optional — keep it quiet."
@@ -687,7 +714,7 @@ export default function Compose() {
 
       {/* The publish bar stays put, so the one thing this screen is for is
           never scrolled off the bottom. */}
-      <View style={styles.footer}>
+      <View style={[styles.footer, keyboardUp && styles.footerTyping]}>
         {/* Over the keyboard, where it can be seen while the caption is written. */}
         <MentionSuggestions
           mention={captionField.mention}
@@ -695,8 +722,8 @@ export default function Compose() {
           onPick={captionField.pick}
           style={styles.mentions}
         />
-        <Button title="Share to VINTAGE" onPress={share} loading={busy} />
-        {stage ? <Text style={styles.stage}>{stage}</Text> : null}
+        {keyboardUp ? null : <Button title="Share to VINTAGE" onPress={share} loading={busy} />}
+        {stage && !keyboardUp ? <Text style={styles.stage}>{stage}</Text> : null}
       </View>
     </KeyboardAvoidingView>
   );
@@ -938,4 +965,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.paper,
   },
+  // With the keyboard up only the names offered for an @ are left here.
+  footerTyping: { paddingTop: 0, paddingBottom: 0, borderTopWidth: 0 },
 });
