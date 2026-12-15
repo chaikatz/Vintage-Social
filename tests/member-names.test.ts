@@ -378,7 +378,10 @@ describe("@names while a caption is written", () => {
     it(`${file} offers the members an @name could be, and writes the one chosen`, () => {
       const src = code(file);
       expect(src).toMatch(new RegExp(`const captionField = useMentionField\\(caption, ${setter}, MAX_CAPTION_LENGTH\\);`));
-      expect(src).toMatch(/onSelectionChange=\{captionField\.onSelectionChange\}\s*onFocus=\{captionField\.onFocus\}\s*onBlur=\{captionField\.onBlur\}/);
+      // Compose also notes the caption's focus on the way, to bring it into view above the keys.
+      expect(src).toMatch(
+        /onSelectionChange=\{captionField\.onSelectionChange\}\s*onFocus=\{(?:captionField\.onFocus|\(\) => \{\s*captionFocused\.current = true;\s*captionField\.onFocus\(\);\s*\})\}\s*onBlur=\{(?:captionField\.onBlur|\(\) => \{\s*captionFocused\.current = false;\s*captionField\.onBlur\(\);\s*\})\}/,
+      );
       expect(src).toMatch(/<MentionSuggestions\s+mention=\{captionField\.mention\}\s+myId=\{session\?\.user\?\.id \?\? ""\}\s+onPick=\{captionField\.pick\}/);
     });
   }
@@ -394,8 +397,23 @@ describe("the members offered while a caption is written, over the keyboard", ()
     expect(compose).toMatch(/<KeyboardAvoidingView\s+style=\{styles\.root\}\s+behavior=\{Platform\.OS === "ios" \? "padding" : undefined\}\s+keyboardVerticalOffset=\{headerHeight\}\s*>/);
     expect(compose.match(/<KeyboardAvoidingView\b/g)).toHaveLength(1);
     // The names are in the bar at the foot, inside the view that rises.
-    const bar = compose.slice(compose.indexOf("<View style={styles.footer}>"), compose.indexOf("</KeyboardAvoidingView>"));
+    const bar = compose.slice(compose.indexOf("<View style={[styles.footer, keyboardUp && styles.footerTyping]}>"), compose.indexOf("</KeyboardAvoidingView>"));
     expect(bar).toMatch(/<MentionSuggestions\s+mention=\{captionField\.mention\}/);
+  });
+
+  it("compose: Share to VINTAGE steps aside while the keyboard is up, so nothing rides up with it to scroll past, and comes back as it goes", () => {
+    const compose = code("app/compose.tsx");
+    expect(compose).toMatch(/const show = Platform\.OS === "ios" \? "keyboardWillShow" : "keyboardDidShow";/);
+    expect(compose).toMatch(/const hide = Platform\.OS === "ios" \? "keyboardWillHide" : "keyboardDidHide";/);
+    expect(compose).toMatch(/Keyboard\.addListener\(show, \(\) => setKeyboardUp\(true\)\)/);
+    expect(compose).toMatch(/Keyboard\.addListener\(hide, \(\) => setKeyboardUp\(false\)\)/);
+    expect(compose).toMatch(/return \(\) => subs\.forEach\(\(s\) => s\.remove\(\)\);/);
+    // The caption is brought into view above the keys when it is what brought them up.
+    expect(compose).toMatch(/if \(captionFocused\.current\) pageRef\.current\?\.scrollToEnd\(\{ animated: true \}\);/);
+    const bar = compose.slice(compose.indexOf("<View style={[styles.footer, keyboardUp && styles.footerTyping]}>"), compose.indexOf("</KeyboardAvoidingView>"));
+    expect(bar).toMatch(/\{keyboardUp \? null : <Button title="Share to VINTAGE" onPress=\{share\} loading=\{busy\} \/>\}/);
+    expect(bar).toMatch(/\{stage && !keyboardUp \? <Text style=\{styles\.stage\}>\{stage\}<\/Text> : null\}/);
+    expect(compose).toMatch(/footerTyping: \{ paddingTop: 0, paddingBottom: 0, borderTopWidth: 0 \},/);
   });
 
   it("Edit caption: the sheet rises by as far as the keyboard comes up, so the names, Cancel and Save sit just above it", () => {
