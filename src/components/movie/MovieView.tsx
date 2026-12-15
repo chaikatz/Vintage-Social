@@ -115,15 +115,14 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
 
 const styles = StyleSheet.create({
   list: { backgroundColor: colors.paper },
-  // One plain line, in the poster's words' type: no card round it, no border, no capitals.
+  // One plain line, in the poster's words' type: no card round it, no border, no capitals. Its tap target is a
+  // finger's height, and that height is all the room it takes: the first chapter follows straight on.
   year: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
     marginHorizontal: 14,
     paddingHorizontal: 2,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
     minHeight: 44,
   },
   pressed: { opacity: 0.6 },
