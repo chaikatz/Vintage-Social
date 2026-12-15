@@ -201,23 +201,35 @@ function dayOrder(a: Print, b: Print): number {
  * the member stays on the print they were on (`pageAmong`), however many
  * came in before it.
  *
- * The print in front that the reading no longer holds (taken out of the
- * library, or a print from around the day that a fuller day no longer
- * needs) stays where it falls among the rest until the member turns
- * past it, as one taken out of the library always has (`dropOnSettle`).
- * The end page stays past the last print the member had, so one that
- * came in after it is the next page. Null when the reading holds exactly
- * the prints the chapter does.
+ * The print in front of the member that the reading no longer holds (one
+ * taken out of the library, or one from around the day that a fuller day
+ * no longer needs) is kept where it falls among the rest, so nothing is
+ * taken from under the member's eyes. It stays in the chapter once they
+ * turn past it — unless the room knows it is gone from the library under
+ * full access, which the room takes out as the member turns past it, as
+ * it does any print gone from the library (`dropOnSettle` in useDarkroom's
+ * `settle`) — and leaves with the next reading taken in, when it is no
+ * longer the print in front.
+ *
+ * A member on the end page stays just past the last print they had. A
+ * photograph that came in after that print (from an earlier year, or
+ * later that day) therefore takes the end page's place, in front of
+ * them, and the end page follows it; one that came in before it is behind
+ * them. Null when the reading changes nothing: it holds exactly the
+ * prints the chapter does, in the same order, or the chapter already
+ * holds it with the print in front kept where it falls.
  */
 export function foldDay(prints: readonly Print[], index: number, day: readonly Print[]): { prints: Print[]; index: number } | null {
-  if (prints.length === day.length && prints.every((p, i) => p.id === day[i].id)) return null;
+  const same = (next: readonly Print[]) => next.length === prints.length && next.every((p, i) => p.id === prints[i].id);
+  if (same(day)) return null;
   const at = pageAmong(day, prints, index);
   if (at != null) return { prints: [...day], index: at };
   const current = prints[index];
   if (!current) return { prints: [...day], index: day.length };
   const i = day.findIndex((p) => dayOrder(current, p) < 0);
   const pos = i < 0 ? day.length : i;
-  return { prints: [...day.slice(0, pos), current, ...day.slice(pos)], index: pos };
+  const folded = [...day.slice(0, pos), current, ...day.slice(pos)];
+  return same(folded) && pos === index ? null : { prints: folded, index: pos };
 }
 
 /** The place's print, found again among a chapter's prints; or the place's own index, held in range. */

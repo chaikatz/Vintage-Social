@@ -96,6 +96,14 @@ export class Visit {
   private occasionsMine: Occasions | null = null;
   /** Counts the library changes this visit has been told of: a reading begun before one is not kept. */
   private changes = 0;
+  /**
+   * Counts the times On this day was let go because photographs came in
+   * that could be among it (`libraryChanged`): a reading of the day begun
+   * before one may be without them, and is not kept, nor taken as the day.
+   */
+  private dayChanges = 0;
+  /** Each reading of the day, with how many times the day had been let go when it was begun. */
+  private readonly dayBegun = new WeakMap<DayResult, number>();
   private day: { day: string; result: DayResult } | null = null;
 
   constructor(readonly source: LibrarySource) {}
@@ -183,23 +191,40 @@ export class Visit {
   }
 
   /**
+   * Whether a reading of the day holds every photograph that has come in:
+   * no photographs that could be among it came in after it was begun
+   * (`libraryChanged`). A reading that is not current is still shown to
+   * whoever was waiting on it, but it is neither kept nor taken as the
+   * day: the reading the change began is, once it is read.
+   */
+  dayCurrent(result: DayResult): boolean {
+    return this.dayBegun.get(result) === this.dayChanges;
+  }
+
+  /** A reading of the day, answered: marked with when it was begun, and kept as today's while nothing came in since. */
+  private answered(result: DayResult, begun: number, now: number, keep: boolean): DayResult {
+    this.dayBegun.set(result, begun);
+    if (keep && begun === this.dayChanges) this.remember(result, now);
+    return result;
+  }
+
+  /**
    * Today's On this day, asked to the end; asked again while it is being
    * read, the same reading is waited for. It is kept for the day it was
    * asked on, not the day it was answered on: a reading begun at a minute
    * to midnight is yesterday's anniversary, and is not handed back as
-   * today's.
+   * today's. A reading that photographs came in during is not kept
+   * (`dayCurrent`): the next ask reads the day again.
    */
   askDay(background = false): Promise<DayResult> {
     const known = this.knownDay();
     if (known) return Promise.resolve(known);
     if (this.dayAsked) return this.dayAsked;
     const now = Date.now();
+    const begun = this.dayChanges;
     const asked: Promise<DayResult> = this.oldest()
       .then((oldest) => onThisDay(this.lib(background), { now, oldest }))
-      .then((result) => {
-        if (this.dayAsked === asked) this.remember(result, now);
-        return result;
-      });
+      .then((result) => this.answered(result, begun, now, this.dayAsked === asked));
     this.dayAsked = asked;
     const done = () => {
       if (this.dayAsked === asked) this.dayAsked = null;
@@ -213,15 +238,19 @@ export class Visit {
    * the season before Surprise may begin. `maxReach` is honoured where
    * the engine knows it; elsewhere the whole answer comes back, which
    * decides the same way, a little later.
+   *
+   * Kept as today's only when nothing that could be among it came in while
+   * it was read, and only in place of nothing better: a whole reading of
+   * the day already kept is not put back to the day alone. A reading that
+   * photographs came in during still answers the first decision, but is
+   * not the day the room then takes in (`dayCurrent`).
    */
   askDayOnly(now: number): Promise<DayResult | null> {
+    const begun = this.dayChanges;
     return this.oldest()
       .then((oldest) => onThisDay(this.source, { now, maxReach: "day", oldest }))
       .then(
-        (result) => {
-          this.remember(result, now);
-          return result;
-        },
+        (result) => this.answered(result, begun, now, !this.knownDay()),
         () => null,
       );
   }
@@ -391,7 +420,10 @@ export class Visit {
    * and when `day` says photographs came in that could be among it
    * (`withinDayReach`): photographs from iCloud or another of the member's
    * devices arrive as small changes, and a day kept through them went on
-   * without them until the next day.
+   * without them until the next day. A reading of the day under way then,
+   * the room's first decision's included, answers whoever waits on it but
+   * is not kept: it may have read the year a photograph came into before
+   * it came (`dayCurrent`).
    */
   libraryChanged(whole: boolean, day = whole): void {
     yearCache = null;
@@ -408,6 +440,7 @@ export class Visit {
     if (whole || day) {
       this.day = null;
       this.dayAsked = null;
+      this.dayChanges += 1;
     }
   }
 

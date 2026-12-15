@@ -229,8 +229,10 @@ export function wellRows(opts: { camera: boolean; columns?: number }): RollRow[]
 
 /**
  * What the roll shows of what was read. With the whole library open,
- * screenshots are left out, as the Memory Room leaves them out; with a
- * limited selection everything shows, since the member chose each one.
+ * screenshots are left out, as the Memory Room's Surprise me and By year
+ * leave them out (its On this day shows every photograph of the day,
+ * screenshots among them); with a limited selection everything shows,
+ * since the member chose each one.
  */
 export function visibleOf(prints: readonly Print[], access: LibraryAccess | null): Print[] {
   if (access !== "full") return [...prints];

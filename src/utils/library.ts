@@ -1,6 +1,7 @@
 import { Linking, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 import { File } from "expo-file-system";
+import { INSTANT_MAX, isLostDate } from "@/darkroom/eligibility";
 import { cancelDevelop, developImage, libraryModule, onDevelopProgress } from "@/darkroom/nativeLibrary";
 import { prepareImage } from "@/media/nativeMedia";
 import { captureDateFromEpoch } from "./exif";
@@ -92,12 +93,30 @@ const EARLIEST_YEAR = 1900;
  * date changed — the next page failed outright and the rest of the day
  * was left out, or started again from the top. A moment cannot be taken
  * away. The next page starts at the last one's own moment, so frames
- * that share it are not skipped, and a frame read twice is kept once; a
- * page that brings nothing new steps past that moment.
+ * that share it are not skipped, and a frame read twice is kept once.
+ *
+ * A page that gets no further than one moment is a page full of frames
+ * stamped with the same millisecond — an import from a computer or a
+ * scanner, pictures saved from an app — and more of them than a page
+ * holds may share it. Going on by time cannot get past them, so that
+ * moment is counted (a count reads no photograph) and, when it holds more
+ * than the page did, read whole before the reading steps past it, as the
+ * Memory Room reads one (`INSTANT_MAX`, which bounds it here too).
  */
 async function readBetween(after: Date, before: Date, limit = Infinity): Promise<LibraryPhoto[]> {
   const out: LibraryPhoto[] = [];
   const seen = new Set<string>();
+  const take = (assets: readonly MediaLibrary.Asset[]): number => {
+    let fresh = 0;
+    for (const asset of assets) {
+      if (out.length >= limit) break;
+      if (seen.has(asset.id)) continue;
+      seen.add(asset.id);
+      out.push(toPhoto(asset));
+      fresh += 1;
+    }
+    return fresh;
+  };
   const from = after.getTime();
   let until = before.getTime();
   while (out.length < limit && until > from) {
@@ -113,18 +132,33 @@ async function readBetween(after: Date, before: Date, limit = Infinity): Promise
     } catch {
       break;
     }
-    let fresh = 0;
-    for (const asset of page.assets) {
-      if (seen.has(asset.id)) continue;
-      seen.add(asset.id);
-      out.push(toPhoto(asset));
-      fresh += 1;
-    }
+    const fresh = take(page.assets);
     const last = page.assets[page.assets.length - 1]?.creationTime;
     // A page that brings nothing, or no moment to go on from, ends it.
     if (!page.hasNextPage || page.assets.length === 0 || typeof last !== "number" || !Number.isFinite(last)) break;
     // The library's bound is strict: a millisecond past the last moment keeps the frames that share it.
-    until = fresh > 0 && last + 1 < until ? last + 1 : last;
+    if (fresh > 0 && last + 1 < until) {
+      until = last + 1;
+      continue;
+    }
+    // A page that got no further than one moment: that moment, whole.
+    if (out.length < limit && last > from) {
+      try {
+        const moment = { mediaType: "photo" as const, createdAfter: Math.max(last - 1, from), createdBefore: last + 1 };
+        const held = (await MediaLibrary.getAssetsAsync({ ...moment, first: 0 })).totalCount;
+        if (held > page.assets.length) {
+          const whole = await MediaLibrary.getAssetsAsync({
+            ...moment,
+            sortBy: [["creationTime", false]],
+            first: Math.min(held, INSTANT_MAX, limit - out.length),
+          });
+          take(whole.assets);
+        }
+      } catch {
+        // What was read is kept, and the reading goes on past the moment.
+      }
+    }
+    until = last;
   }
   return out;
 }
@@ -218,6 +252,15 @@ async function inTurn<T, R>(items: readonly T[], width: number, task: (item: T) 
  * not taken for the start of the library. One question a year, its
  * photographs read a page at a time, two years at once. Photographs
  * only: a film taken that day is not among them.
+ *
+ * The same day as the Memory Room's On this day (`onTheDay` in
+ * src/darkroom/discovery.ts): every photograph of it, screenshots and
+ * saved pictures among them, and none whose date only says the real one
+ * was lost (`isLostDate`) — the turn of 1970, which a clock that was
+ * never set writes, and Photos' reference date, the first instant of
+ * 2001 in UTC, which an app that lost the date writes. Those are not
+ * photographs of this day in 1970 or 2000, and the room does not show
+ * them as such either.
  */
 export async function photosOnThisDay(today: Date = new Date()): Promise<LibraryDay[]> {
   if (!available()) return [];
@@ -228,7 +271,7 @@ export async function photosOnThisDay(today: Date = new Date()): Promise<Library
     const day = sameDayIn(year, month, date);
     if (!day) return null;
     // A millisecond before midnight, so one taken at midnight exactly is kept.
-    const photos = await readBetween(new Date(day.from.getTime() - 1), day.to);
+    const photos = (await readBetween(new Date(day.from.getTime() - 1), day.to)).filter((p) => !isLostDate(p.creationTime));
     return photos.length > 0 ? { yearsAgo: today.getFullYear() - year, photos } : null;
   });
   return days.filter((d): d is LibraryDay => d != null);

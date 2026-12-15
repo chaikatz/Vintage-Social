@@ -106,6 +106,16 @@ export const DAY_FIRST = 150;
  * A bound on the reading, not on what is shown — no camera roll comes near it.
  */
 export const DAY_PAGES = 40;
+/**
+ * Frames that share one exact millisecond — an import from a computer or
+ * a scanner, or pictures saved from an app, stamped with the moment they
+ * came in (the piles `PILE_FRAMES` speaks of) — are read in one page of
+ * up to this many: a reading that goes on by time cannot get past more
+ * frames at one instant than a page holds, so the instant is counted and
+ * read whole (`readAll`). As many as the day's own bound, so one instant
+ * is never cut shorter than the day would be.
+ */
+export const INSTANT_MAX = DAY_FIRST * DAY_PAGES;
 /** A wider window is read in this many equal slices, each a page this long. */
 export const WIDE_SLICES = 3;
 export const WIDE_FIRST = 50;
@@ -188,7 +198,7 @@ export const BUILD_AHEAD_MONTHS = 2;
 
 // The library -------------------------------------------------------------------
 
-/** No page is longer than this. */
+/** No page is longer than this, but a page of one instant (`INSTANT_MAX`). */
 export const MAX_PAGE = 150;
 /**
  * No more than this many questions are put to the library at once. Expo

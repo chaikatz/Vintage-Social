@@ -1,5 +1,5 @@
 import * as MediaLibrary from "expo-media-library";
-import { EARLIEST_PLAUSIBLE, MAX_PAGE } from "./eligibility";
+import { EARLIEST_PLAUSIBLE, INSTANT_MAX, MAX_PAGE } from "./eligibility";
 import type { LibrarySource, Page, PageRequest, Print, TimeRange } from "./types";
 
 /**
@@ -15,6 +15,15 @@ import type { LibrarySource, Page, PageRequest, Print, TimeRange } from "./types
  * member's own library. Images themselves are never loaded here — the
  * image view asks Photos for each one, at the size it is drawn, only when
  * it is on screen.
+ *
+ * What the fetch leaves out is left out by choice, not for want of a way:
+ * the app's own Photos modules (modules/vintage-library,
+ * modules/vintage-places) could fetch with other options. It keeps to
+ * what Photos' own Library shows. A hidden photograph is one the member
+ * hid, and Photos keeps it out of its Library and its Memories; a burst is
+ * shown there as the one frame chosen for it, the rest a tap away inside
+ * it; photographs synced from a computer and Shared Albums live in albums
+ * of their own, not in the Library.
  */
 
 function toPrint(a: MediaLibrary.Asset): Print {
@@ -50,10 +59,12 @@ export const nativeSource: LibrarySource = {
   },
 
   async page({ range, first, order }: PageRequest): Promise<Page> {
+    // One instant's frames are read in one page, however long (`INSTANT_MAX`): they cannot be read on from by time.
+    const most = range.to - range.from <= 1 ? INSTANT_MAX : MAX_PAGE;
     const page = await MediaLibrary.getAssetsAsync({
       mediaType: "photo",
       ...bounds(range),
-      first: Math.max(0, Math.min(MAX_PAGE, Math.floor(first))),
+      first: Math.max(0, Math.min(most, Math.floor(first))),
       sortBy: [["creationTime", order === "asc"]],
     });
     return { prints: page.assets.map(toPrint), hasNextPage: page.hasNextPage };

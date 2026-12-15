@@ -306,7 +306,10 @@ describe("the room asks for what it reads of its own accord in the back line", (
 
   it("after the first print: the year index, the whole day and the open year's months", () => {
     expect(after).toMatch(/loadYears\(false, true\)/);
-    expect(after).toMatch(/askDay\(true\)/);
+    // The whole day, through followDay, which reads it in the back line when it is not known.
+    expect(after).toMatch(/followDay\(\);/);
+    const follow = room.slice(room.indexOf("const followDay = useCallback"), room.indexOf("const afterFirstPrint = useCallback"));
+    expect(follow).toMatch(/\(known \? Promise\.resolve\(known\) : askDay\(true\)\)\.then\(takeDay\)/);
     expect(after).toMatch(/loadMonths\(c\.year, true\)/);
   });
 
