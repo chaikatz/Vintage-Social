@@ -13,6 +13,10 @@ import { AgainTabContext, useTopOnAgain } from "@/navigation/tabAgain";
 import { pageFoot } from "@/navigation/pageFoot";
 import type { PostRow } from "@/types/db";
 
+/** The year's line, and the slop above and below it that makes its tap target 44 points. */
+const YEAR_LINE = 36;
+const YEAR_SLOP = { top: 4, bottom: 4 } as const;
+
 interface Props {
   /** The film the profile cut from the rows it shows. */
   reel: Reel<PostRow>;
@@ -85,6 +89,8 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
               {banner ? (
                 <Pressable
                   onPress={onOpenYear}
+                  // A finger's height to press, the line itself no taller than its words need.
+                  hitSlop={YEAR_SLOP}
                   style={({ pressed }) => [styles.year, pressed && styles.pressed]}
                   accessibilityRole="button"
                   accessibilityLabel={banner.title}
@@ -115,16 +121,15 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
 
 const styles = StyleSheet.create({
   list: { backgroundColor: colors.paper },
-  // One plain line, in the poster's words' type: no card round it, no border, no capitals.
+  // One plain line, in the poster's words' type: no card round it, no border, no capitals. It stands 36 points tall,
+  // and its hit slop makes the tap target a finger's 44, so the first chapter follows close under it.
   year: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
     marginHorizontal: 14,
     paddingHorizontal: 2,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-    minHeight: 44,
+    minHeight: YEAR_LINE,
   },
   pressed: { opacity: 0.6 },
   yearText: { ...type.body, color: colors.ink },
