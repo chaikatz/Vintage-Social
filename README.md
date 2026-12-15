@@ -665,10 +665,18 @@ released:
   a map of the world's countries that comes with the app
   (`src/memories/countryShapes.ts`, Natural Earth's 1:50m countries,
   public domain, written by `scripts/build-countries.mjs`, every outline
-  within a kilometre and a half of Natural Earth's). It names nothing
-  within three kilometres of a border or in a disputed place (all of
-  Western Sahara included; the Golan Heights, which Natural Earth draws
-  inside Israel, are left for the owner to decide), and never where the
+  within a kilometre and a half of Natural Earth's). A year's country is
+  one at least two of its photographs, and more than half of those with
+  a point, were taken in: one alone may be a friend's, AirDropped with
+  the friend's date and point. It names nothing within three kilometres
+  of a border, nor in Palestine, all of Western Sahara, the Siachen
+  Glacier, Kosovo, Northern Cyprus, Somaliland, Crimea or Gibraltar,
+  which the map holds with no name. Everywhere else it follows Natural
+  Earth's de facto lines, as they stand on the ground, contested places
+  included (Srinagar is named India, Gilgit Pakistan, Aksai Chin China,
+  Sukhumi Georgia, Taipei Taiwan, Stanley the Falkland Islands, and the
+  Golan Heights Israel), left for the owner to decide. It never names
+  where the
   member usually is: the phone's region, the country most of their
   newest fifty posts' places are in, and, when those do not settle it, a
   few photographs from across the last four years of the library. No

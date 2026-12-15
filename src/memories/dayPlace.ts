@@ -27,7 +27,9 @@ import { PLACE_LENGTH, type DayPlace, type DayTally } from "./dayCounts";
  *   point Photos keeps for each (`photoPoint`, read with no image, no
  *   file and no network), turned into a country with the map of the
  *   world's countries that comes with the app (./countries.ts). The
- *   country more than half of them were taken in, or none.
+ *   country at least two of those with a point, and more than half of
+ *   them, were taken in, or none: one photograph alone may not be the
+ *   member's (`FEWEST_AGREEING`).
  *
  * Nothing here asks any service anything. No point read here, and no
  * place, leaves the phone: the map is the app's own, and the only thing
@@ -80,6 +82,17 @@ export const HOME_POSTS = 50;
 const HOME_FEWEST = 6;
 /** A country is home when at least this share of those is in it. */
 const HOME_SHARE = 0.25;
+/**
+ * No country is named for a day from fewer of its photographs than this
+ * that agree on it. One alone may not be the member's own: a friend's
+ * photograph, AirDropped or saved from a message, keeps the friend's date
+ * and point, and for a member with Camera's location off it would be the
+ * only one of the day with a point, so "you were in Japan" would be the
+ * friend's trip. The few photographs that say where home is would not
+ * stop it either: with location off there are too few of them to say.
+ * A wrong country is worse than none (./countries.ts).
+ */
+const FEWEST_AGREEING = 2;
 
 /** A post's place as the reminder can say it: its words, trimmed, spaces made one. */
 export function placeWords(location: string | null | undefined): string | null {
@@ -155,7 +168,12 @@ export function postsHome(posts: readonly OwnPost[]): string | null {
   return most >= 2 ? best : null;
 }
 
-/** The country more than half of these points were taken in, or null; a point the map is not sure of counts against every country. */
+/**
+ * The country at least two of these points, and more than half of them,
+ * were taken in, or null; a point the map is not sure of counts against
+ * every country. Only a day's own photographs are read this way: where
+ * the member usually is has its own counts (`postsHome`, `libraryHome`).
+ */
 export function countryOfMost(points: readonly Point[]): Country | null {
   const counts = new Map<string, { country: Country; n: number }>();
   for (const point of points) {
@@ -164,7 +182,7 @@ export function countryOfMost(points: readonly Point[]): Country | null {
     const seen = counts.get(country.code);
     counts.set(country.code, { country, n: (seen?.n ?? 0) + 1 });
   }
-  for (const { country, n } of counts.values()) if (n * 2 > points.length) return country;
+  for (const { country, n } of counts.values()) if (n >= FEWEST_AGREEING && n * 2 > points.length) return country;
   return null;
 }
 

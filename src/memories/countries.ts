@@ -24,9 +24,11 @@ import { COUNTRY_CODES, COUNTRY_FINE_SCALE, COUNTRY_NAMES, COUNTRY_SCALE, COUNTR
  * three kilometres off. A few places are on the map with no name
  * (Palestine, all of Western Sahara, the Siachen Glacier, Kosovo,
  * Northern Cyprus, Somaliland, Crimea, Gibraltar), so a photograph taken
- * there names nothing rather than a neighbour or a side in a dispute. The
- * Golan Heights are left as Natural Earth draws them, inside Israel's
- * outline, for the owner to decide (scripts/build-countries.mjs).
+ * there names nothing rather than a neighbour or a side in a dispute.
+ * Every other contested place is named as Natural Earth draws it, on the
+ * lines as they stand on the ground (Srinagar is India, Taipei Taiwan,
+ * Stanley the Falkland Islands, the Golan Heights inside Israel's
+ * outline), for the owner to decide (scripts/build-countries.mjs).
  */
 
 export interface Country {

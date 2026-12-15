@@ -42,10 +42,14 @@
  * scale, is added the same way, so a photograph taken there is not said
  * to be from Spain.
  *
- * Left as Natural Earth draws it, for the owner to decide: the Golan
+ * Every other contested place is left as Natural Earth draws it, on the
+ * lines as they stand on the ground, for the owner to decide: the Golan
  * Heights, which it draws inside Israel's outline (Katzrin and Majdal
- * Shams are named Israel). To name nothing there, cut it out as Western
- * Sahara is.
+ * Shams are named Israel); Srinagar and Leh, India; Gilgit, Pakistan;
+ * Aksai Chin, China; Tawang, India; Sukhumi and Tskhinvali, Georgia;
+ * Tiraspol, Moldova; Iturup, Russia; Taipei, Taiwan; Stanley, the
+ * Falkland Islands; Hala'ib, Egypt; Bir Tawil and Abyei, Sudan. To name
+ * nothing in one, cut it out as Western Sahara is.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";

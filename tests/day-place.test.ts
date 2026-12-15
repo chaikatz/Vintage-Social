@@ -349,7 +349,7 @@ describe("choosing the place", () => {
   const usHome = place.homeTeller({ region: "US", posts: [], sample: null });
 
   it("takes the most photographed year that has a place, the newer of two the same", async () => {
-    const { readYear, asked } = at({ 2016: [PARIS], 2019: [TOKYO, TOKYO], 2023: [LISBON] });
+    const { readYear, asked } = at({ 2016: [PARIS, PARIS], 2019: [TOKYO, TOKYO], 2023: [LISBON, LISBON] });
     const chosen = await place.chooseDayPlace({ day: day2026, tally: tally([2016, 2018, 2019, 2023], [2, 9, 5, 5]), posts: [], usual: null, isHome: usHome, readYear });
     // 2018 holds most but has no place; 2019 and 2023 hold five each, 2023 the newer.
     expect(chosen).toEqual({ year: 2023, name: "Portugal" });
@@ -366,7 +366,7 @@ describe("choosing the place", () => {
       posts: [],
       usual: null,
       isHome: usHome,
-      readYear: at({ 2019: [NEW_YORK, NEW_YORK], 2023: [NEW_YORK] }).readYear,
+      readYear: at({ 2019: [NEW_YORK, NEW_YORK], 2023: [NEW_YORK, NEW_YORK] }).readYear,
     });
     expect(home).toBeNull();
     const nowhere = await place.chooseDayPlace({ day: day2026, tally: tally([2019], [4]), posts: [], usual: null, isHome: usHome, readYear: at({}).readYear });
@@ -375,12 +375,43 @@ describe("choosing the place", () => {
     expect(await place.chooseDayPlace({ day: day2026, tally: tally([2019], [4]), posts: [], usual: null, isHome: usHome, readYear: null })).toBeNull();
   });
 
-  it("names a country only when more than half the points read say it", async () => {
+  it("names a country only when at least two points, and more than half the points read, say it", async () => {
     expect(place.countryOfMost([TOKYO, TOKYO, NEW_YORK])?.name).toBe("Japan");
+    expect(place.countryOfMost([TOKYO, KYOTO])?.name).toBe("Japan");
+    // One point alone names nothing, however few the others.
+    expect(place.countryOfMost([TOKYO])).toBeNull();
+    // Two of five: not more than half.
+    expect(place.countryOfMost([TOKYO, TOKYO, NEW_YORK, PARIS, LISBON])).toBeNull();
     expect(place.countryOfMost([TOKYO, NEW_YORK])).toBeNull();
     // A point the map is not sure of counts against every country.
-    expect(place.countryOfMost([TOKYO, { lat: 35, lng: -40 }])).toBeNull();
+    const atSea = { lat: 35, lng: -40 };
+    expect(place.countryOfMost([TOKYO, TOKYO, atSea])?.name).toBe("Japan");
+    expect(place.countryOfMost([TOKYO, TOKYO, atSea, atSea])).toBeNull();
     expect(place.countryOfMost([])).toBeNull();
+  });
+
+  it("does not name a friend's trip: one photograph of the day with a point, the rest with none", async () => {
+    // Camera's location off: four years of the member's own photographs, and the day's, with no point; and a
+    // friend's photograph from Tokyo, AirDropped with the friend's date and point.
+    const day = Array.from({ length: 6 }, (_, i) => print(`d${i}`, new Date(2019, 2, 1, 9 + i)));
+    const life = Array.from({ length: 48 }, (_, i) => print(`m${i}`, new Date(2022, 3 + i, 15, 12)));
+    const lib = source([...day, ...life]);
+    const friends = async (id: string) => (id === "d3" ? TOKYO : null);
+    const isHome = place.homeTeller({ region: "US", posts: [], sample: () => place.libraryHome(lib, day2026, friends) });
+    const choose = (pointOf: (id: string) => Promise<{ lat: number; lng: number } | null>) =>
+      place.chooseDayPlace({
+        day: day2026,
+        tally: { total: 6, years: [2019], counts: [6] },
+        posts: [],
+        usual: null,
+        isHome,
+        readYear: (year) => place.dayPoints(lib, year, day2026, pointOf),
+      });
+    // Too few of the library's photographs have a point to say where home is, so only the count stops it.
+    expect(await place.libraryHome(lib, day2026, friends)).toBeNull();
+    expect(await choose(friends)).toBeNull();
+    // Two of the day's own with their points: Japan.
+    expect(await choose(async (id) => (id === "d1" || id === "d4" ? TOKYO : null))).toEqual({ year: 2019, name: "Japan" });
   });
 
   it("reads at most three years of the day", async () => {
