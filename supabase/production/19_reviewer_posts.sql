@@ -6,10 +6,10 @@
 -- place with no people: the same file, size, film and date taken, under
 -- the review account, with a caption that says where it is from and its
 -- licence, and the place it shows: its name and its point on the map
--- (Joshua Tree National Park; Vaduz; Sylva, North Carolina), so the
--- review account's Map and Places have something in them, as the review
--- notes say. Nothing is uploaded; the files stay where they are, at
--- Wikimedia, as every house photograph's does.
+-- (Joshua Tree National Park; Vaduz; Joshua Tree National Park again),
+-- so the review account's Map and Places have something in them, as the
+-- review notes say. Nothing is uploaded; the files stay where they are,
+-- at Wikimedia, as every house photograph's does.
 --
 -- Why. From 1.2 a photograph leaves VINTAGE only as a print, shared by the
 -- member who posted it, and the review notes say so: "for a photograph you
@@ -26,10 +26,10 @@
 --      landscape.jpg, public domain
 --      https://commons.wikimedia.org/wiki/File:Field,_corn,_Liechtenstein,_Mountains,_Alps,_Vaduz,_sky,_clouds,_landscape.jpg
 --      from house photograph 0000004b-0000-4000-8001-000000000001
---   3. Old Hotel Carolina, Sylva, NC (31697806007).jpg, CC0
---      (Warren LeMay)
---      https://commons.wikimedia.org/wiki/File:Old_Hotel_Carolina,_Sylva,_NC_(31697806007).jpg
---      from house photograph 00000030-0000-4000-8001-000000000005
+--   3. Sunset at Joshua Tree National Park (21123226221).jpg, public domain
+--      (NPS/Brad Sutton, Joshua Tree National Park)
+--      https://commons.wikimedia.org/wiki/File:Sunset_at_Joshua_Tree_National_Park_(21123226221).jpg
+--      from house photograph 0000007f-0000-4000-8001-000000000004
 --
 -- What members notice. Members see them as any member's photographs: in
 -- Explore and on the review account's page, its Map and its Places.
@@ -62,7 +62,7 @@ begin
     select v.source_id from (values
       ('00000024-0000-4000-8001-000000000002'::uuid),
       ('0000004b-0000-4000-8001-000000000001'::uuid),
-      ('00000030-0000-4000-8001-000000000005'::uuid)) v(source_id)
+      ('0000007f-0000-4000-8001-000000000004'::uuid)) v(source_id)
   loop
     select p.removed_at, p.media_path, p.thumb_path, a.is_house into v_row
       from public.posts p join public.profiles a on a.id = p.author_id
@@ -88,7 +88,7 @@ begin
     from (values
       ('0a190000-0000-4000-8000-000000000001'::uuid, '00000024-0000-4000-8001-000000000002'::uuid, 'Joshua Tree. Public domain, from Wikimedia Commons.', 'Joshua Tree', 33.8734, -115.9010, 3),
       ('0a190000-0000-4000-8000-000000000002'::uuid, '0000004b-0000-4000-8001-000000000001'::uuid, 'Near Vaduz. Public domain, from Wikimedia Commons.', 'Vaduz', 47.1410, 9.5209, 5),
-      ('0a190000-0000-4000-8000-000000000003'::uuid, '00000030-0000-4000-8001-000000000005'::uuid, 'Sylva, North Carolina. CC0, from Wikimedia Commons.', 'Sylva, North Carolina', 35.3737, -83.2257, 8)
+      ('0a190000-0000-4000-8000-000000000003'::uuid, '0000007f-0000-4000-8001-000000000004'::uuid, 'Joshua Tree National Park. Public domain, from Wikimedia Commons.', 'Joshua Tree', 33.8734, -115.9010, 8)
     ) v(id, source_id, caption, place, lat, lng, days)
     join public.posts s on s.id = v.source_id
   on conflict (id) do nothing;
