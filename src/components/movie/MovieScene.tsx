@@ -21,9 +21,7 @@ const { dateline: DATELINE, caption: CAPTION } = SCENE_WORDS;
 
 /**
  * One photograph, as a scene: where and when it was taken above it, its
- * caption below, both in the app's plain type (small and soft above, a
- * calm size below; no capitals, no tracking, no italic), and the picture
- * moving slowly in its frame (a Ken Burns
+ * caption below, and the picture moving slowly in its frame (a Ken Burns
  * move, drawn from the film's clock on the native driver, so it stops when
  * the film does). The feed's copy of the photograph (never the original,
  * which is never uploaded), with the grid's small copy standing in until
@@ -31,11 +29,13 @@ const { dateline: DATELINE, caption: CAPTION } = SCENE_WORDS;
  * long one would otherwise pile hundreds of decoded photographs into the
  * image library's memory, which has no limit of its own.
  *
- * The photograph is as it was posted: its own filter where that is not
- * baked in, and the amber stamp where the post has one, as everywhere in
- * the app; nothing is added to it and nothing taken away. A film plays
- * silent in the frame, and does not move (SceneFilm). Under Reduce Motion
- * nothing moves at all.
+ * The words are set as the editorial page sets a print: the place and the
+ * date in the tracked typewriter capitals, the caption in the serif's
+ * italic. The photograph is as it was posted, its own filter where that is
+ * not baked in and its own amber stamp where it has one, as everywhere in
+ * the app: no grain, haze or shade is laid over it. A film plays silent in
+ * the frame, and does not move (SceneFilm). Under Reduce Motion nothing
+ * moves at all.
  *
  * The frame is sized from the room the words can take at the reader's
  * text size (sceneFrame, sceneWordsRoom), so at the largest sizes the
@@ -125,18 +125,21 @@ export function MovieScene({
 
 const styles = StyleSheet.create({
   scene: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: INSET },
-  // The room's light at a softer strength: the place and the date are the quieter of the two lines.
   dateline: {
-    ...type.caption,
+    fontFamily: type.mono,
+    fontSize: 11,
     lineHeight: DATELINE.line,
-    color: colors.onCamera,
-    opacity: 0.7,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    color: colors.gold,
     marginBottom: DATELINE.gap,
   },
+  // The room's own dark behind the picture while it comes in: a theme token, nothing of its own.
   frame: { overflow: "hidden", backgroundColor: colors.camera },
   caption: {
-    ...type.body,
-    fontSize: 16,
+    fontFamily: type.serif,
+    fontStyle: "italic",
+    fontSize: 19,
     lineHeight: CAPTION.line,
     color: colors.onCamera,
     marginTop: CAPTION.gap,

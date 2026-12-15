@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { PostRow } from "@/types/db";
 
 /**
- * Movie drawn, not read from the source: the poster's photograph is the
- * picture alone, with its own play mark and not the grid's beside it,
- * while a square in the grid keeps its marks; under the poster one word,
- * "Documentary", and nothing more (the years and the counts are said to
- * VoiceOver); and the player's Paused tag, up while the film waits, with
- * the word in the middle of it. The poster and the page are drawn with React's server
- * renderer, the player with react-dom in node, their views stood in for;
- * what is on the screen is read from what they draw.
+ * Movie drawn, not read from the source: the poster's photograph carries
+ * its own play mark and not the grid's beside it, while a square in the
+ * grid keeps its marks; on the poster one word, "Documentary", and nothing
+ * more (the years and the counts are said to VoiceOver); and the player's
+ * Paused tag, up while the film waits, with the word in the middle of it.
+ * The poster and the page are drawn with React's server renderer, the
+ * player with react-dom in node, their views stood in for; what is on the
+ * screen is read from what they draw.
  */
 
 // What the player hands its chrome, each time it is drawn: the zones to tap and what lies over the stage.
@@ -169,7 +169,7 @@ describe("the poster", () => {
     expect(icons(poster)).toEqual(["play:14"]);
   });
 
-  it("says one word under it, Documentary, and nothing more", () => {
+  it("says one word, Documentary, and nothing more", () => {
     expect(lines(draw(true))).toEqual(["Documentary"]);
     expect(lines(draw(false))).toEqual(["Documentary"]);
   });
@@ -180,7 +180,7 @@ describe("the poster", () => {
     expect(poster.match(/role="[^"]+"/g)).toEqual(['role="button"']);
     expect(poster.match(/aria-label=/g)).toHaveLength(1);
     expect(poster).toContain('aria-label="Documentary. Play ada’s documentary"');
-    expect(poster).toContain('data-hint="Ada Lovelace. 2019 to 2026, 1 chapter, 2 photographs, 1 film."');
+    expect(poster).toContain('data-hint="Ada Lovelace. 2019 to 2026, 1 chapter, 3 scenes."');
   });
 });
 
@@ -201,7 +201,7 @@ describe("Movie's page", () => {
       }),
     );
 
-  it("has under the poster only its one word, then the chapters: no line about the re-cut or the newest", () => {
+  it("has at the top only the poster and its one word, then the chapters: no line about the re-cut or the newest", () => {
     for (const own of [true, false]) {
       const html = page(own);
       expect(lines(html)).toEqual(["Documentary"]);
@@ -220,9 +220,9 @@ describe("Movie's page", () => {
 });
 
 describe("the player's Paused tag", () => {
-  /** How far the word's ink sits from the middle of its tag, for any width of its six letters: any tracking is set after each. */
+  /** How far the word's ink sits from the middle of its tag, for any width of its six letters: the tracking is set after each. */
   function offCentre(tag: Record<string, number>, glyphs: number) {
-    const tracking = tag.letterSpacing ?? 0;
+    const tracking = tag.letterSpacing;
     const left = tag.paddingLeft ?? tag.paddingHorizontal;
     const right = tag.paddingRight ?? tag.paddingHorizontal;
     const width = left + glyphs + 6 * tracking + right;
@@ -273,16 +273,17 @@ describe("the player's Paused tag", () => {
     const word = overlay.props.children;
     expect(word.props.children).toBe("Paused");
     const tag = word.props.style;
-    // In the plain type, light on the room's own dark, untracked.
-    expect(tag).toMatchObject({ fontSize: 17, color: "onCamera", backgroundColor: "camera" });
-    expect(tag.letterSpacing ?? 0).toBe(0);
+    // The editorial page's word: the typewriter's tracked capitals, gold on the room's own dark.
+    expect(tag).toMatchObject({ fontFamily: "mono", textTransform: "uppercase", color: "gold", backgroundColor: "camera", letterSpacing: 3.6 });
     // Centred by the tag's own padding, not by moving the tag: no margin to pull it aside.
     expect(tag).not.toHaveProperty("marginLeft");
     expect(tag).not.toHaveProperty("marginRight");
     for (const glyphs of [40, 47.5, 60]) expect(offCentre(tag, glyphs)).toBeCloseTo(0, 9);
     // Still a tag round the word: at least the room's own padding on each side of the ink.
-    expect((tag.paddingRight ?? tag.paddingHorizontal) + (tag.letterSpacing ?? 0)).toBeGreaterThanOrEqual(12);
-    expect(tag.paddingLeft ?? tag.paddingHorizontal).toBeGreaterThanOrEqual(12);
+    expect(tag.paddingRight + tag.letterSpacing).toBeGreaterThanOrEqual(12);
+    // The tracking after the last letter given back on the tag's left.
+    expect(tag.paddingLeft).toBe(tag.paddingRight + tag.letterSpacing);
+    expect(tag.fontSize).toBe(12);
 
     // Tapped again: it goes on, and the tag goes.
     await act(async () => last().zones[1].onPress());

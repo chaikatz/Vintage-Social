@@ -15,10 +15,10 @@ import { code, root } from "./helpers/screenSource";
  * the sizes the app already asks for; the player and Year in Film are
  * labelled for VoiceOver; and the screens are clean: no grain or any
  * other fuzz over the photographs, and a poster that says one word,
- * "Documentary", beneath its photograph with no shade over it. The reel's
- * own logic is in movie-reel.test.ts, the year's in year-in-film.test.ts;
- * the screens drawn, their words, type and the gap at the page's foot, in
- * documentary.test.ts.
+ * "Documentary", in white on its photograph with no shade, band or
+ * gradient behind it. The reel's own logic is in movie-reel.test.ts, the
+ * year's in year-in-film.test.ts; the screens drawn, their words, type
+ * and the gap at the page's foot, in documentary.test.ts.
  */
 
 const own = code("app/(tabs)/profile.tsx");
@@ -257,7 +257,7 @@ describe("for VoiceOver", () => {
     expect(movie.Poster).toMatch(/own \? "Documentary\. Play your documentary" : `Documentary\. Play \$\{member \?\? name\}’s documentary`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
-    // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
+    // The years and the counts heard in words ("2019 to 2026, 5 chapters, 15 scenes"); the poster shows only its word.
     expect(movie.Poster).toMatch(/const said = posterSpoken\(reel\);/);
     // The hint says the rest, the name and the line, without the word again.
     expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\.`, said \? `\$\{said\}\.` : ""\]/);
@@ -279,9 +279,11 @@ describe("for VoiceOver", () => {
     expect(movie.MovieScene).not.toMatch(/MAX_FRAME|<Text style=\{styles\.caption\}> <\/Text>/);
     expect(movie.YearInFilm).toMatch(/<ScrollView\s+style=\{styles\.words\}/);
     expect(movie.YearInFilm).toMatch(/room\.height >= PICTURE_MIN/);
-    // The poster's words sit beneath its photograph, which keeps its height while they grow.
+    // The poster's photograph keeps its height; the word on it grows a little and stays one line, clear of the play mark.
     expect(movie.Poster).toMatch(/photo: \{ height: TALL,/);
-    expect(movie.Poster).not.toMatch(/numberOfLines|adjustsFontSizeToFit|onLayout/);
+    expect(movie.Poster).toMatch(/<Text style=\{styles\.word\} maxFontSizeMultiplier=\{1\.3\} numberOfLines=\{1\}>/);
+    expect(movie.Poster).toMatch(/right: PLAY_INSET \+ PLAY \+ spacing\.md,/);
+    expect(movie.Poster).not.toMatch(/adjustsFontSizeToFit|onLayout/);
   });
 });
 
@@ -336,15 +338,18 @@ describe("a clean screen", () => {
     expect(movie.MovieScene).toMatch(/\{live \? <FilterOverlay filter=\{filter\} \/> : null\}/);
   });
 
-  it("lays only the word Paused over the film's stage, in the plain type on a small solid tag of the room's own dark, not a see-through shade", () => {
+  it("lays only the word Paused over the film's stage, on a small solid tag of the room's own dark, not a see-through shade", () => {
     const overlay = movie.MoviePlayer.match(/overlay=\{([\s\S]*?)\}\s*foreground=/)?.[1] ?? "";
     expect(overlay).toMatch(/!playing && !ending \?/);
     expect(overlay).toMatch(/>\s*Paused\s*<\/Text>/);
     expect(overlay.match(/<\w+/g)).toEqual(["<View", "<Text"]);
-    // The tag is opaque and from the theme: the room's dark behind its light word, nothing translucent, no hard-coded colour.
+    // The tag is opaque and from the theme: the room's dark behind the gold, nothing translucent, no hard-coded colour.
+    // Its word is the editorial page's: the typewriter's tracked capitals (centred in the tag: movie-drawn.test.ts).
     const paused = movie.MoviePlayer.match(/\bpaused: \{[^}]*\}/)?.[0] ?? "";
-    expect(paused).toMatch(/\.\.\.type\.body,\s*color: colors\.onCamera,/);
-    expect(paused).not.toMatch(/fontFamily|letterSpacing|textTransform/);
+    expect(paused).toMatch(/fontFamily: type\.mono,/);
+    expect(paused).toMatch(/letterSpacing: PAUSED_TRACKING,/);
+    expect(paused).toMatch(/textTransform: "uppercase",/);
+    expect(paused).toMatch(/color: colors\.gold,/);
     expect(paused).toMatch(/backgroundColor: colors\.camera,/);
     expect(paused).not.toMatch(/rgba\(|"#[0-9A-Fa-f]{3,8}"|opacity/);
     expect(movie.MoviePlayer.match(/pausedRow: \{[^}]*\}/)?.[0]).not.toMatch(/backgroundColor|opacity/);
@@ -355,28 +360,37 @@ describe("a clean screen", () => {
     expect(movie.YearInFilm).not.toMatch(/overlay=/);
   });
 
-  it("sets one word on the poster, Documentary, beneath a clean photograph: no scrim, no band of words over it, nothing under it", () => {
+  it("writes one word on the poster's photograph, Documentary, in white at its foot on the left: no scrim, no band, no gradient, nothing under it", () => {
     const poster = movie.Poster;
     expect(poster).toMatch(/>\s*Documentary\s*<\/Text>/);
     for (const [name, src] of [...Object.entries(movie), ...utils.map((f) => [f, code(f)])]) {
       // 1.3.1's name for the film, spelled so that a search of the tree for it finds none.
       expect(src, name).not.toMatch(/life in photographs|R[e]wind/i);
     }
-    // Nothing on the photograph but the play mark; the word comes after its frame, in the page's own flow.
+    // On the photograph: the picture, the word, and the play mark; nothing else, and nothing after its frame.
     const photo = poster.match(/<View style=\{styles\.photo\}[\s\S]*?\n {6}<\/View>/)?.[0] ?? "";
-    expect(photo).toMatch(/<PhotoTile post=\{reel\.newest\}/);
+    expect(photo).toMatch(/<PhotoTile post=\{reel\.newest\}[^>]*\bmarks=\{false\}/);
+    expect(photo).toMatch(/<Text style=\{styles\.word\}[^>]*>\s*Documentary\s*<\/Text>/);
     expect(photo).toMatch(/<View style=\{styles\.play\}>/);
-    expect(photo).not.toMatch(/<Text/);
-    expect(poster.indexOf("<Text style={styles.title}")).toBeGreaterThan(poster.indexOf(photo) + photo.length - 1);
-    // One word, and no line of years and counts under it.
+    expect(photo.match(/<\w+/g)).toEqual(["<View", "<PhotoTile", "<Text", "<View", "<Feather"]);
     expect(poster.match(/<Text\b/g)).toHaveLength(1);
+    expect(poster.slice(poster.indexOf(photo) + photo.length)).not.toMatch(/<Text|<View/);
     expect(poster).not.toMatch(/posterMeta|updatedLine/);
     // No shade anywhere: no translucent black, no gradient, no colour but the theme's.
     expect(poster).not.toMatch(/rgba\(|Gradient|"#[0-9A-Fa-f]{3,8}"/);
-    // The plain type, as the profile's name is set: no family named, no italic, no tracking, a modest size.
-    expect(poster).toMatch(/title: \{ \.\.\.type\.body, fontSize: 18, lineHeight: 24, fontWeight: "500", color: colors\.ink,/);
-    expect(poster).not.toMatch(/fontFamily|fontStyle|letterSpacing|textTransform/);
-    // The play mark stays, smaller, and the whole poster is still the one button.
+    // The word: the plain type (no family named, no italic, no tracking), white, at the foot on the left, inside the
+    // photograph, with a soft shadow under its letters and nothing behind it.
+    const word = poster.match(/\bword: \{[^}]*\{[^}]*\}[^}]*\}/)?.[0] ?? "";
+    expect(word).toMatch(/^word: \{\s*\.\.\.type\.body,/);
+    expect(word).toMatch(/position: "absolute",/);
+    expect(word).toMatch(/left: WORD_INSET,/);
+    expect(word).toMatch(/bottom: /);
+    expect(word).not.toMatch(/\btop:/);
+    expect(word).toMatch(/color: colors\.onPhotoWord,/);
+    expect(word).toMatch(/textShadowColor: colors\.onPhotoWordShadow,/);
+    expect(word).not.toMatch(/backgroundColor|opacity|fontFamily|fontStyle|letterSpacing|textTransform/);
+    expect(poster).toMatch(/const WORD_INSET = spacing\.lg;/);
+    // The play mark stays small, and the whole poster is still the one button.
     expect(poster).toMatch(/<Feather name="play" size=\{14\}/);
     expect(poster.match(/<Pressable\b/g)).toHaveLength(1);
   });

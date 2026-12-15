@@ -84,6 +84,9 @@ describe("the light print", () => {
       onCamera: "#F2EBDD",
       // A mark on a photograph in the feed keeps the off-white it was always drawn in.
       onPhoto: "#F6F1E8",
+      // A word written on a photograph (the documentary's poster) is white, over a soft shadow of plain black.
+      onPhotoWord: "#FFFFFF",
+      onPhotoWordShadow: "rgba(0, 0, 0, 0.55)",
       knob: light.paperRaised,
     });
     expect((GATE_BUTTON as unknown as Print).light).toBe("#3F3C35");
@@ -113,8 +116,13 @@ describe("the dark print", () => {
   it("has no brown, cream or gold left in it", () => {
     // Only the colours that mean something keep a hue: the heart, danger, success, unread, the date stamp.
     const hued = new Set<Token>(["like", "danger", "success", "badge", "stamp", "stampGlow"]);
+    // A shadow is no colour at all: plain black, part see-through, on either print.
+    const shadows = new Set<Token>(["onPhotoWordShadow"]);
+    for (const t of shadows) {
+      for (const side of ["light", "dark"] as const) expect(print(t)[side], t).toMatch(/^rgba\(0, 0, 0, 0?\.\d+\)$/);
+    }
     const dyes = [
-      ...(Object.keys(colors) as Token[]).filter((t) => !hued.has(t)).map((t) => [t, print(t).dark] as const),
+      ...(Object.keys(colors) as Token[]).filter((t) => !hued.has(t) && !shadows.has(t)).map((t) => [t, print(t).dark] as const),
       ["GATE_BUTTON", (GATE_BUTTON as unknown as Print).dark] as const,
       ["GATE_ON_BUTTON", (GATE_ON_BUTTON as unknown as Print).dark] as const,
     ];
