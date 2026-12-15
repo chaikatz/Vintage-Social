@@ -205,9 +205,10 @@ describe("names everywhere else", () => {
     for (const file of ["app/likes.tsx", "app/follows.tsx", "app/requests.tsx", "app/admin/members.tsx"]) {
       expect(code(file), file).toMatch(/onPress=\{\(\) => router\.push\(`\/user\/\$\{item\.username\}`\)\}/);
     }
-    // Search opens a result through openMember, which also files it in Recent.
+    // Search opens a result through openMember, which also files it in Recent, with the member's id beside the
+    // name (a name can change, 0056: the page finds the member it was kept for).
     const search = code("app/(tabs)/search.tsx");
-    expect(search).toMatch(/const openMember = useCallback\([\s\S]*?router\.push\(`\/user\/\$\{username\}`\);/);
+    expect(search).toMatch(/const openMember = useCallback\([\s\S]*?router\.push\(\{ pathname: "\/user\/\[username\]", params: \{ username, id \} \}\);/);
     expect(search).toMatch(/<SearchResult member=\{item\} onOpen=\{openMember\} \/>/);
     expect(search).toMatch(/onPress=\{\(\) => onOpen\(member\)\}/);
     expect(search).toMatch(/onPress=\{\(\) => openMember\(item\)\}/);

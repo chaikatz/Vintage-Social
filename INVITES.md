@@ -231,7 +231,21 @@ Three to sixty-four characters, lowercase letters, numbers and hyphens, not
 starting or ending with a hyphen. Three is the floor because it matches what a
 username may be — a member called `chai` should get `/i/chai`, not a random
 token. A list of reserved words (`admin`, `vintage`, `support`, `join`, …) is
-held back.
+held back. From 0056 the same list also holds back a username a member
+changes to (`change_username`), compared with every dot and underscore taken
+out, wherever they stand (`_admin`, `vintage__social`). Not one chosen at
+sign-up: `handle_new_user` and `username_available` have no reserved list,
+so a newcomer can still sign up as `vintage` or `admin` where nobody has it
+yet, and one who joins by invitation is approved at once. That gap is older
+than 0056; closing it is a follow-up for the owner (`APP_STORE_LAUNCH.md`,
+"After 1.3 · Changing a username (0056)").
+
+A member who changes their username (0056) keeps their link as it is: the
+suffix was made from the username once, when the link was, and nothing
+changes it after. The invitation page names the member as they are now
+(`invite_link_owner` reads the profile each time), so `/i/chai` says the
+name of the member who has it, whatever their username has become. Their
+one-person invitations (1.3) are codes, and never named after them.
 
 A short suffix is guessable, and that is the cost of it reading as your own
 name: someone who guessed `/i/chai` could take one of your invitations. The

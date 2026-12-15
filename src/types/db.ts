@@ -541,6 +541,12 @@ export type Database = {
       create_invitation: { Args: Record<string, never>; Returns: { id: string; code: string; expires_at: string }[] };
       /** 0053: the member's unused invitations, whether another can be made, and their old shared link (src/api/invitations.ts). */
       my_invitations: { Args: Record<string, never>; Returns: unknown };
+      /** 0056: what Settings shows of the member's own username; null for no profile. */
+      my_username: { Args: Record<string, never>; Returns: unknown };
+      /** 0056: the one way a member changes their username; the server's own words when it refuses. */
+      change_username: { Args: { p_username: string }; Returns: unknown };
+      /** 0056: the name a member has now, asked by one they left while it is held (any, for an admin). */
+      username_now: { Args: { p_username: string }; Returns: string | null };
       /** 0053: cancel one of the member's own unused invitations; true when it was. */
       cancel_invitation: { Args: { p_id: string }; Returns: boolean };
       /** 0053: take up an invitation (a one-person code, or an old shared link's ending), with every answer. */

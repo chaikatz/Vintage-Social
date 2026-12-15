@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounced } from "@/hooks/useDebounced";
 import { rankSearch } from "@/utils/searchRank";
@@ -155,9 +155,13 @@ export default function Search() {
   }, [explore]);
 
   const [recent, setRecent] = useState<RecentSearch[]>([]);
-  useEffect(() => {
-    setRecent(loadRecent());
-  }, []);
+  // Read each time Search is in front again: a member's page opened from Recent writes the name they have now
+  // into it (0056: usernames change), and the row says it on the way back.
+  useFocusEffect(
+    useCallback(() => {
+      setRecent(loadRecent());
+    }, []),
+  );
 
   // The people closest to you come first in any search: who you were just
   // looking at, who you follow, who follows you. Asked of the results
@@ -212,10 +216,12 @@ export default function Search() {
   });
 
   // Kept the same from one render to the next, so a row drawn already is not drawn again as each letter is typed.
+  // The member's id goes with their name: Recent keeps a name for good, and a member may change theirs (0056); if
+  // the name has become someone else's, their page finds the member it was kept for (app/user/[username].tsx).
   const openMember = useCallback(
     ({ id, username, full_name, avatar_url }: RecentSearch) => {
       setRecent(rememberRecent({ id, username, full_name, avatar_url }));
-      router.push(`/user/${username}`);
+      router.push({ pathname: "/user/[username]", params: { username, id } });
     },
     [router],
   );

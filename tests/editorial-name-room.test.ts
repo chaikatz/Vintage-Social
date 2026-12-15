@@ -298,6 +298,7 @@ describe("a name inside a line of words", () => {
         "app/messages/index.tsx: 15",
         "app/post/[id].tsx: 14",
         "app/requests.tsx: 15",
+        "app/settings.tsx: 15",
         "app/share.tsx: 14",
         "app/share.tsx: 15",
         "src/components/MentionSuggestions.tsx: 14",

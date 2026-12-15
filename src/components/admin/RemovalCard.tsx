@@ -2,15 +2,17 @@ import React, { useRef, useState } from "react";
 import { Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Button } from "@/components/Button";
+import { NamedWords } from "@/components/MemberText";
 import { GRID_GAP, PhotoTile } from "@/components/PhotoGrid";
 import { RemovalDeadline } from "@/components/admin/RemovalDeadline";
 import { removePost, type ReportWithRefs } from "@/api/moderation";
-import { fetchProfileByUsername } from "@/api/profiles";
+import { fetchProfileByUsername, usernameNow } from "@/api/profiles";
 import { fetchUserPosts } from "@/api/posts";
 import { colors, radii, spacing, type } from "@/theme";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { firstUsername } from "@/utils/removalWhere";
+import { removalLookup, type NamedMember } from "@/utils/usernameChange";
 import type { PostRow, RemovalRequestRow } from "@/types/db";
 
 /**
@@ -80,8 +82,9 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
   const [removed, setRemoved] = useState<readonly string[]>([]);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The photographs of the member the admin named, to choose from.
-  const [sheet, setSheet] = useState<{ posts: PostRow[] } | null>(null);
+  // The photographs of the member the admin named, to choose from, under their name now, and the name typed when
+  // it is one they have left.
+  const [sheet, setSheet] = useState<{ member: string; formerly: string | null; posts: PostRow[] } | null>(null);
   // Checked and set in the tap itself: a second tap before the first is done does nothing.
   const working = useRef(false);
 
@@ -117,14 +120,37 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
       { text: "Remove", style: "destructive", onPress: () => void removeOne(postId) },
     ]);
 
+  const openSheet = async (member: NamedMember, formerly: string | null) => {
+    setSheet({ member: member.username, formerly, posts: await fetchUserPosts(member.id) });
+  };
+
+  // A request can name a member by a username they have since left (0056), and the name may be someone else's
+  // now: who has it, and who left it last (username_now: for an admin, any name ever left, whoever has it now),
+  // asked together (removalLookup). The sheet names the member whose photographs it shows, and the name typed
+  // when they have left it; two members, and the admin is asked which.
   const findMember = (typed: string) =>
     work(async () => {
-      const member = await fetchProfileByUsername(typed.trim().replace(/^@/, "").toLowerCase());
-      if (!member) {
-        showAlert("Not found", "No member has that username.");
+      const asked = typed.trim().replace(/^@/, "").toLowerCase();
+      const [holder, before] = await Promise.all([fetchProfileByUsername(asked), usernameNow(asked)]);
+      const leaver = before && before !== holder?.username ? await fetchProfileByUsername(before) : null;
+      const found = removalLookup(asked, holder, leaver);
+      if (found.found === "nobody") {
+        showAlert("Not found", "No member has or had that username.");
         return;
       }
-      setSheet({ posts: await fetchUserPosts(member.id) });
+      if (found.found === "one") {
+        await openSheet(found.member, found.formerly);
+        return;
+      }
+      showAlert(
+        "Two members",
+        `${found.now.username} has this username now. ${found.before.username} had it before. Whose photograph is it?`,
+        [
+          { text: found.now.username, onPress: () => void work(() => openSheet(found.now, null)) },
+          { text: found.before.username, onPress: () => void work(() => openSheet(found.before, asked)) },
+          { text: "Cancel", style: "cancel" },
+        ],
+      );
     });
 
   const choose = () => {
@@ -243,6 +269,12 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
                 <Text style={styles.sheetDone}>Done</Text>
               </Pressable>
             </View>
+            {/* Whose photographs these are, and the name they were found by when it is one they have left. */}
+            <Text style={styles.sheetWho}>
+              <NamedWords words={(name) => `${name}’s photographs.`} name={sheet.member} size={15} />
+              {sheet.formerly ? " " : null}
+              {sheet.formerly ? <NamedWords words={(name) => `They had the username ${name}.`} name={sheet.formerly} size={15} /> : null}
+            </Text>
             <Text style={styles.sheetHint}>
               {left.length ? "Tap the photograph to remove." : "No photographs of theirs are left to remove."}
             </Text>
@@ -300,5 +332,6 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: 15, fontWeight: "600", color: colors.ink },
   sheetDone: { fontSize: 15, fontWeight: "600", color: colors.accent },
+  sheetWho: { fontSize: 15, color: colors.ink, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   sheetHint: { ...type.caption, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });

@@ -66,6 +66,8 @@ vi.mock("@/components/Button", async () => {
   };
 });
 vi.mock("@/components/PhotoGrid", () => ({ GRID_GAP: 2, PhotoTile: () => null }));
+// The sheet's line names its member (0056): the words, as Original draws them.
+vi.mock("@/components/MemberText", () => ({ NamedWords: ({ words, name }: { words: (name: string) => string; name: string }) => words(name) }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@/utils/alert", () => ({
   showAlert: (title: string, message?: string, buttons?: (typeof calls.alerts)[number]["buttons"]) => calls.alerts.push({ title, message, buttons }),
@@ -75,7 +77,11 @@ vi.mock("@/utils/alert", () => ({
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/demo/store", () => ({}));
 vi.mock("@/lib/env", () => ({ isDemoMode: () => false }));
-vi.mock("@/api/profiles", () => ({ fetchProfileByUsername: vi.fn(async (u: string) => ({ id: `id-of-${u}`, username: u })) }));
+vi.mock("@/api/profiles", () => ({
+  fetchProfileByUsername: vi.fn(async (u: string) => ({ id: `id-of-${u}`, username: u })),
+  // Nobody left the name (0056): the member who has it.
+  usernameNow: vi.fn(async () => null),
+}));
 vi.mock("@/api/posts", () => ({ fetchUserPosts: vi.fn(async () => []) }));
 vi.mock("@/api/moderation", async (original) => ({
   ...(await original<typeof import("@/api/moderation")>()),
@@ -83,7 +89,7 @@ vi.mock("@/api/moderation", async (original) => ({
 }));
 
 const { REPORT_REASONS, INTIMATE_REASON, removePost } = await import("@/api/moderation");
-const { fetchProfileByUsername } = await import("@/api/profiles");
+const { fetchProfileByUsername, usernameNow } = await import("@/api/profiles");
 const { fetchUserPosts } = await import("@/api/posts");
 const Clipboard = await import("expo-clipboard");
 const { RemovalCard, removalEyebrow, removalFrom, removalNote } = await import("@/components/admin/RemovalCard");
@@ -313,6 +319,32 @@ describe("a removal request's card", () => {
     expect(card).toMatch(/<PhotoTile post=\{item\} size=\{tile\} onPress=\{\(\) => confirmRemove\(item\.id\)\}/);
     expect(card).toMatch(/await removePost\(postId, removalNote\(report\)\);/);
     expect(card).toMatch(/\{chosen > 0 \? <Text style=\{styles\.done\}>Removed: \{chosen\}<\/Text> : null\}/);
+  });
+
+  it("a name another member had before (0056): both are offered by name, and the one chosen is the one shown", async () => {
+    // Someone has "elena.marchetti" now; Elena left it, and is elena.m now.
+    vi.mocked(usernameNow).mockResolvedValueOnce("elena.m");
+    draw(null);
+    pressed.buttons["Choose a photograph"]();
+    calls.iosPrompts.at(-1)!.buttons[1].onPress!("elena.marchetti");
+    await vi.waitFor(() => expect(calls.alerts.at(-1)?.title).toBe("Two members"));
+    const two = calls.alerts.at(-1)!;
+    expect(two.message).toBe("elena.marchetti has this username now. elena.m had it before. Whose photograph is it?");
+    expect(two.buttons?.map((b) => [b.text, b.style])).toEqual([
+      ["elena.marchetti", undefined],
+      ["elena.m", undefined],
+      ["Cancel", "cancel"],
+    ]);
+    expect(usernameNow).toHaveBeenCalledWith("elena.marchetti");
+    expect(fetchUserPosts).not.toHaveBeenCalled();
+    two.buttons![1].onPress!();
+    await vi.waitFor(() => expect(fetchUserPosts).toHaveBeenCalledWith("id-of-elena.m"));
+    // Nobody has it, and nobody had it: said so.
+    vi.mocked(fetchProfileByUsername).mockResolvedValueOnce(null);
+    draw(null);
+    pressed.buttons["Choose a photograph"]();
+    calls.iosPrompts.at(-1)!.buttons[1].onPress!("nobody.ever");
+    await vi.waitFor(() => expect(calls.alerts.at(-1)).toMatchObject({ title: "Not found", message: "No member has or had that username." }));
   });
 
   it("copies the address to write from the support address, and never opens a mail of an admin's own", async () => {

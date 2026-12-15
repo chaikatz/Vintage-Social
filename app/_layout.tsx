@@ -142,6 +142,8 @@ export default function RootLayout() {
           <Stack.Screen name="user/[username]" options={{ title: "", fullScreenGestureEnabled: false }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="blocked" options={{ title: "Blocked members" }} />
+          {/* Changing your username (0056), from Settings' Username row. */}
+          <Stack.Screen name="username" options={{ title: "Username" }} />
           <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
           <Stack.Screen name="invites" options={{ title: "Invitations" }} />
           <Stack.Screen name="report" options={{ presentation: "modal", title: "Report" }} />

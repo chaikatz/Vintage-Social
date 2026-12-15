@@ -332,6 +332,11 @@ const SITES: [file: string, what: string, pattern: RegExp][] = [
     /<NameLink\s+username=\{c\.author\.username\}\s+onOpenProfile=\{openMember\}\s+onLongPress=\{\(\) => onCommentLongPress\(c\)\}\s+style=\{\[styles\.captionAuthor, face\(14\)\]\}\s*\/>\{" "\}\s*<MentionText text=\{c\.body\} onOpenProfile=\{openMember\} onLongPress=\{\(\) => onCommentLongPress\(c\)\} size=\{14\} \/>/,
   ],
   ["app/requests.tsx", "each member asking", /<Text style=\{\[styles\.username, face\(15, "alone"\)\]\}>\{item\.username\}<\/Text>/],
+  [
+    "app/settings.tsx",
+    "the member's own, on the Username row (0056), beside the row's 15 pt label",
+    /<Text style=\{\[styles\.usernameValue, face\(15, "alone"\)\]\} numberOfLines=\{1\}>\{usernameQ\.data\.username\}<\/Text>/,
+  ],
   ["app/share.tsx", "the photograph's author", /<Text style=\{\[styles\.previewAuthor, face\(14, "alone"\)\]\}>\{post\?\.author\?\.username \?\? ""\}<\/Text>/],
   ["app/share.tsx", "each member to send it to", /<Text style=\{\[styles\.username, face\(15, "alone"\)\]\}>\{item\.username\}<\/Text>/],
   ["src/components/UserRow.tsx", "every list of members: Search, Recent, Followers, Likes and the admin's Members", /<Text style=\{\[styles\.username, face\(14, "alone"\)\]\}>\{username\}<\/Text>/],
@@ -378,6 +383,7 @@ const READERS = [
   "app/messages/index.tsx",
   "app/post/[id].tsx",
   "app/requests.tsx",
+  "app/settings.tsx",
   "app/share.tsx",
   "src/components/MemberText.tsx",
   "src/components/MentionSuggestions.tsx",
@@ -987,7 +993,13 @@ describe("a username written into a sentence", () => {
       "app/admin/applications.tsx: 12",
       "app/user/[username].tsx: 13",
       "app/user/[username].tsx: 16",
+      // Changing your username (0056): the name you have, and the way back to the one kept for you.
+      "app/username.tsx: 15",
+      "app/username.tsx: 15",
       "src/components/EmptyState.tsx: 13",
+      // An admin's removal lookup (0056): whose photographs the sheet shows, and the name they had.
+      "src/components/admin/RemovalCard.tsx: 15",
+      "src/components/admin/RemovalCard.tsx: 15",
     ]);
     // EmptyState hands it a body written around a name, once the name is known; a body of words, as it was.
     const state = (body: string | ((name: string) => string) | undefined, name?: string) => EmptyState({ title: "No eras yet", body, name }) as ReactElement;
@@ -1046,6 +1058,14 @@ describe("a username written into a sentence", () => {
       "src/components/PostCard.tsx": [/^`\$\{post\.author\.username\}’s profile`$/],
       // A row's names as its actions, which VoiceOver speaks and hands back by these words: never drawn.
       "src/utils/nameActions.ts": [/^`View \$\{username\}’s profile`$/],
+      // Before a change of username (0056): the confirming question, which the system draws.
+      "src/utils/usernameChange.ts": [
+        /^`Your username becomes \$\{next\}\. \$\{username\} is kept for you for \$\{USERNAME_WAIT_DAYS\} days: nobody else can take it, and links to it still open your profile in an up-to-date app\. After that anyone can take it, and links to it stop reaching you\. Your next change can be made in \$\{USERNAME_WAIT_DAYS\} days\.`$/,
+      ],
+      // An admin's removal lookup (0056): two members for one name, a question the system draws.
+      "src/components/admin/RemovalCard.tsx": [
+        /^`\$\{found\.now\.username\} has this username now\. \$\{found\.before\.username\} had it before\. Whose photograph is it\?`$/,
+      ],
       // The public web page, written on the server: the preference is kept on the phone.
       "src/share/publicPage.ts": [/^`A photograph from \$\{p\.username\}’s archive · VINTAGE`$/],
       // A member's empty Eras page: written by erasEmpty, which EraList hands EmptyState as what writes it around the
@@ -1097,6 +1117,10 @@ describe("a username written into a sentence", () => {
         "`${name} has your request. You'll see their photographs once they accept.`",
         "`Ask to follow ${name} to see their photographs.`",
       ],
+      // Changing your username (0056): the name you have, and the way back to the one kept for you.
+      "app/username.tsx": ["`Your username is ${name}.`", "`Go back to ${name}`"],
+      // An admin's removal lookup (0056): whose photographs the sheet shows, and the name they had.
+      "src/components/admin/RemovalCard.tsx": ["`${name}’s photographs.`", "`They had the username ${name}.`"],
       // erasEmpty's own sentences (above), written around the name.
       "src/components/EraList.tsx": ["erasEmpty(summary, name)!.body"],
     });
@@ -1187,9 +1211,9 @@ describe("the trial still comes out cleanly", () => {
     const named = checkout.split(/\s+/).map((f) => f.replace(/^"|"$/g, ""));
     expect(named.sort()).toEqual(
       [
+        // (app/settings.tsx among them: its Feed layout and Paper choices, and the Username row's name, 0056.)
         ...ALL_READERS.filter((file) => file !== CARD && file !== NAME_TITLE),
         "app/(tabs)/index.tsx",
-        "app/settings.tsx",
         // The sentences handed to EmptyState as what writes them around a name, and EmptyState, which hands them to
         // NamedWords, as the invitation's page does.
         "app/follows.tsx",

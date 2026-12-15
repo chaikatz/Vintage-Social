@@ -32,6 +32,8 @@ const {
   parseRecent,
   pushRecent,
   rememberRecent,
+  renameInRecent,
+  renameRecent,
 } = await import("@/utils/searchHistory");
 
 const member = (id: string) => ({ id, username: `user-${id}`, full_name: null, avatar_url: null });
@@ -76,6 +78,28 @@ describe("recent searches", () => {
     clearRecent();
     expect(loadRecent()).toEqual([]);
   });
+
+  it("says the name a member has changed to (0056), in its place, and writes only when that changes it", () => {
+    const list = [member("a"), member("b")];
+    expect(renameInRecent(list, "b", "bee.new").map((m) => [m.id, m.username])).toEqual([
+      ["a", "user-a"],
+      ["b", "bee.new"],
+    ]);
+    // The same name, or a member not on the list: the same list.
+    expect(renameInRecent(list, "b", "user-b")).toBe(list);
+    expect(renameInRecent(list, "z", "zed")).toBe(list);
+    rememberRecent(member("a"));
+    rememberRecent(member("b"));
+    renameRecent("a", "ann.new");
+    expect(loadRecent().map((m) => [m.id, m.username])).toEqual([
+      ["b", "user-b"],
+      ["a", "ann.new"],
+    ]);
+    const written = disk;
+    renameRecent("a", "ann.new");
+    renameRecent("z", "zed");
+    expect(disk).toBe(written);
+  });
 });
 
 /**
@@ -106,7 +130,7 @@ describe("recent searches and the session", () => {
     );
   });
 
-  it("are read afresh each time Search is drawn for a member", () => {
-    expect(source("app/(tabs)/search.tsx")).toMatch(/useEffect\(\(\) => \{\s*setRecent\(loadRecent\(\)\);\s*\}, \[\]\);/);
+  it("are read afresh each time Search is in front for a member: a member's page may have renamed one (0056)", () => {
+    expect(source("app/(tabs)/search.tsx")).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{\s*setRecent\(loadRecent\(\)\);\s*\}, \[\]\),\s*\);/);
   });
 });

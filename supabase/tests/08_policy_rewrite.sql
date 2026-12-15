@@ -507,6 +507,9 @@ insert into tests.results (name, expected, actual) values
                                                      'admin_delete_account(uuid,text)',
                                                      'create_invitation()', 'my_invitations()', 'cancel_invitation(uuid)',
                                                      'redeem_invitation(text)', 'close_shared_link()')
+               -- and after 1.3, a member's own username (0056, each for its caller): the one way
+               -- to change it, what Settings shows of it, and an old name followed while held.
+               and p.oid::regprocedure::text not in ('change_username(text)', 'my_username()', 'username_now(text)')
                and (has_function_privilege('authenticated', p.oid, 'execute')
                     or has_function_privilege('anon', p.oid, 'execute'))), '<none>')),
   ('its three helpers live in private, run as their owner, members only', '3',

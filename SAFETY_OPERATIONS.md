@@ -112,7 +112,32 @@ receipt (the Terms promise action on reports and removal requests within
 - Otherwise use **Choose a photograph**: type the member's username (the
   card fills in the first @name, or `/user/` page link, the request
   gives), tap the photograph in
-  their grid, and confirm "Remove this photograph?".
+  their grid, and confirm "Remove this photograph?". From 0056 a member
+  may change their username, and the name they leave is anyone's after
+  14 days, so the name a request gives may be someone else's now. The
+  lookup asks for both: who has the name now, and who left it last (for
+  an admin, any name ever left). The sheet names the member whose
+  photographs it shows ("elena.m’s photographs. They had the username
+  elena.marchetti."). When someone has the name now and another member
+  had it before, it asks which ("Two members"): take the one who had it
+  when the photograph was posted. For anyone who had it before them, or
+  "No member has or had that username.", see "A member by a username
+  they had", below.
+- **A member by a username they had** (0056: a member may change their
+  username once every 14 days, and the name they leave is anyone's after
+  14 days). Every change is kept with the account, until it is deleted.
+  In the SQL Editor, read-only:
+
+  ```sql
+  select p.id, p.username, c.old_username, c.changed_at from private.username_changes c join public.profiles p on p.id = c.member_id where c.old_username = '<username>' order by c.changed_at desc;
+  ```
+
+  The first row is the member who left that name last; `p.username` is
+  the name they have now, to type in Choose a photograph. A name may have
+  been left by more than one member over time: take the one who had it
+  when the photograph was posted (`changed_at` after the post's date). If
+  someone has the name now, they are a different member from the one who
+  left it, unless the first row is theirs.
 - A removed photograph leaves the club at once, and its files move to the
   private store by themselves (section 5); a move that did not finish is
   asked for again every ten minutes. Nothing more to do with them.

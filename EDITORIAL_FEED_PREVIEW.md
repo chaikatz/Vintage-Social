@@ -276,7 +276,7 @@ The experiment is only on the branch `claude/editorial-feed-preview`, which is
 | `app/user/[username].tsx` | a member's profile: its title, their username, in the names' face, drawn by `NameTitle`, and the lines a blocked or private profile writes around it drawn by `NamedWords` |
 | `app/(gate)/invite.tsx` | the invitation's page: the line naming who sent it drawn by `NamedWords`, so a username there is in the names' face |
 | `app/(tabs)/_layout.tsx` | Home's wordmark bar and tab bar on the paper; the Profile tab's title, the member's username, in the names' face, the bar its height at every size of text |
-| `app/settings.tsx` | the Feed layout and Paper choices |
+| `app/settings.tsx` | the Feed layout and Paper choices; and the member's own username on the Username row (after 1.3, migration 0056), in the names' face (`face(15, "alone")`) |
 | `app/(tabs)/activity.tsx`, `app/comments.tsx`, `app/compose.tsx`, `app/post/[id].tsx`, `app/messages/index.tsx`, `app/messages/[id].tsx`, `app/share.tsx`, `app/requests.tsx`, `app/blocked.tsx`, `app/admin/applications.tsx`, `app/admin/reports.tsx` | the usernames each screen draws, in the names' face at the size of the words beside them, with the room around a name alone (`face(n, "alone")`) and a `NameEdge` before one that begins a line (in `app/messages/index.tsx`, after an unread thread's style, in the one cut; in `app/messages/[id].tsx`, on the name alone, inside the line that keeps your own bubble's ink, and the thread's title too, drawn by `NameTitle`; in `app/post/[id].tsx`, after a pending tag's style, and the name before the caption too; in `app/compose.tsx`, the line's own margin less the room, `tagNamesAlone`; in `app/admin/applications.tsx`, who an applicant says they know too, drawn by `NamedWords`) |
 | `src/components/UserRow.tsx`, `src/components/TagPicker.tsx`, `src/components/MentionSuggestions.tsx`, `src/components/PendingPostCard.tsx`, `src/components/ProfileHeader.tsx` | the same, in the parts those screens share (the profile header only where its name falls back to the username; in `MentionSuggestions`, its widest more the room, `usernameAlone`) |
 | `src/components/MemberText.tsx` | `MentionText` is handed the size of the words it is drawn in, and sets each @name in the names' face, still in the accent; `NamedWords` (new), handed what writes its words around a name, sets the name in the names' face where it reads as a username, with the narrow space before or after it where the words begin or end with it, and under Original is the words' one string; `NameEdge` (new), the narrow space before a name that begins a line |
@@ -406,6 +406,25 @@ with `username` again (`undefined` while there is none), and
 as on `claude/product-polish`, the Post tab's title kept there unseen
 under its two words), and `useWindowDimensions`, `fontScale` and
 `styles.nameTitle` go.
+
+Changing a username (after 1.3, migration 0056) came after the experiment,
+so three of its files are not on `claude/product-polish` as they are here.
+`app/username.tsx` is new: no checkout line takes it back, and it draws
+its two sentences with `NamedWords`, which goes. Write them as the words
+they always say instead, ``{`Your username is ${status.username}.`}`` and
+``{`Go back to ${status.held}`}``, and take out the import of `NamedWords`.
+`src/components/admin/RemovalCard.tsx` is the same: its sheet's line,
+whose photographs it shows and the name they had, is two `NamedWords`;
+write them as ``{`${sheet.member}’s photographs.`}`` and
+``{`They had the username ${sheet.formerly}.`}``, and take out the
+import of `NamedWords`.
+`app/settings.tsx` is in the checkout line for the Feed layout and Paper
+choices, and checking it out would take the Username row with them: on a
+branch that has 0056, take the experiment's hunks out of it by hand
+instead (the import of `useNameFace`, `const face = useNameFace();` with
+the comment above it, and the Username row's
+`[styles.usernameValue, face(15, "alone")]`, which goes back to
+`styles.usernameValue`).
 
 Outside the code, two lines of `APP_STORE_LAUNCH.md` are the
 experiment's: the "What you test on TestFlight" row of the table in
