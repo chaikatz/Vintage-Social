@@ -1,7 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounced } from "@/hooks/useDebounced";
 import { rankSearch } from "@/utils/searchRank";
@@ -36,7 +35,7 @@ import {
 import { useSession } from "@/providers/SessionProvider";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
 import { AgainTabContext, useTopOnAgain } from "@/navigation/tabAgain";
-import { onSearchBack, searchBackStep, tabs, tellSearchStep } from "@/navigation/searchBack";
+import { onSearchBack, searchUnderWay, tellSearching } from "@/navigation/searchBack";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
 export { RecoverPage as ErrorBoundary } from "@/navigation/Recover";
@@ -66,12 +65,12 @@ const SEARCH_STALE_MS = 30_000;
  * The search field remembers who you looked for, on this phone only, and
  * offers them back when the field is empty and focused.
  *
- * The arrow at the top left (drawn in the tabs' header) is back: from a
- * search under way to Search's start, and from the start to the tab the
- * member came from (src/navigation/searchBack.ts). VoiceOver's escape
- * (the two-finger scrub) is the same back, while Search is in front.
- * Tapping Search again takes whichever list is showing to its top
- * (src/navigation/tabAgain.ts).
+ * While a search is under way, an arrow at the top left (drawn in the
+ * tabs' header) takes it back to Search's start; on Explore there is none
+ * (src/navigation/searchBack.ts). VoiceOver's escape (the two-finger
+ * scrub) is the same back, while a search is under way on Search (the
+ * tabs' layout takes it). Tapping Search again takes whichever list is
+ * showing to its top (src/navigation/tabAgain.ts).
  */
 export default function Search() {
   const router = useRouter();
@@ -81,33 +80,20 @@ export default function Search() {
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);
 
-  // Back, from the arrow in the tabs' header or VoiceOver's escape: a
-  // search under way is put away, the field emptied and the keyboard down,
-  // and Search is as it opened; at its start already, back is the tab the
-  // member came from, in this pager (Home where that is not known). Read
-  // as it stands when back comes, not as it stood when this was set up.
-  const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  const where = useRef({ query: q, focused });
-  where.current = { query: q, focused };
-  useEffect(
-    () =>
-      onSearchBack(() => {
-        if (searchBackStep(where.current) === "start") {
-          setQ("");
-          input.current?.blur();
-          Keyboard.dismiss();
-          return;
-        }
-        navigation.navigate(tabs.cameFrom("search"));
-      }),
-    [navigation],
-  );
-  // And what the arrow will do, said before it is tapped (its hint, for
-  // VoiceOver): told each time where Search stands changes, and taken back
-  // as the page goes, when the header goes Home itself and says so.
-  const step = searchBackStep({ query: q, focused });
-  useEffect(() => tellSearchStep(step), [step]);
-  useEffect(() => () => tellSearchStep(null), []);
+  // Back, from the arrow in the tabs' header, or VoiceOver's escape while
+  // a search is under way: the field emptied, the keyboard down, and Search
+  // as it opened, where the arrow goes again.
+  const backToStart = useCallback(() => {
+    setQ("");
+    input.current?.blur();
+    Keyboard.dismiss();
+  }, []);
+  useEffect(() => onSearchBack(backToStart), [backToStart]);
+  // The arrow (and the escape) are there while a search is under way, and
+  // only then: told each time that changes, and taken back as the page goes.
+  const underWay = searchUnderWay({ query: q, focused });
+  useEffect(() => tellSearching(underWay), [underWay]);
+  useEffect(() => () => tellSearching(false), []);
 
   // Search tapped while on Search: whichever list is showing to its top,
   // as Home's feed goes. Explore's grid listens for itself (PhotoGrid),

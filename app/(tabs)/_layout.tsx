@@ -4,7 +4,6 @@ import { Redirect, useRouter, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import Feather from "@expo/vector-icons/Feather";
-import { HeaderBackButton } from "@react-navigation/elements";
 import { fetchUnreadMessageCount } from "@/api/messages";
 import { PostHeader } from "@/components/post/PostHeader";
 import { darkroomAvailable } from "@/darkroom/source";
@@ -16,7 +15,8 @@ import { useSession } from "@/providers/SessionProvider";
 import { emitHomeAgain } from "@/utils/homeRefresh";
 import { emitPostAgain } from "@/post/again";
 import { emitTabAgain } from "@/navigation/tabAgain";
-import { emitSearchBack, tabs, useSearchBackHint } from "@/navigation/searchBack";
+import { SearchArrow } from "@/navigation/SearchArrow";
+import { backOutOfSearch, useSearchUnderWay } from "@/navigation/searchBack";
 import { usePushRegistration } from "@/utils/push";
 import { usePresence } from "@/utils/presence";
 import { useDayNotices } from "@/memories/dayNotices";
@@ -48,13 +48,13 @@ export default function TabsLayout() {
   useDayNotices(session?.user?.id, profileLoaded ? profile?.status === "approved" : null);
   // Editorial (Preview): while Home is in front, the tab bar is on the feed's paper too.
   const paper = useFeedBackground();
-  // While Search is in front, VoiceOver's escape (the two-finger scrub) does what Search's back arrow
-  // does, wherever VoiceOver is: the header, the page and the tab bar are all inside this view, and
-  // iOS hands the escape up from the element in focus to the first view that takes it. On the other
-  // tabs nothing here takes it, as before.
+  // While a search is under way on Search, VoiceOver's escape (the two-finger scrub) does what Search's
+  // back arrow does, wherever VoiceOver is: the header, the page and the tab bar are all inside this
+  // view, and iOS hands the escape up from the element in focus to the first view that takes it. On
+  // Explore, on the other tabs and under a screen pushed over the tabs, nothing here takes it.
   const segments = useSegments() as string[];
   const searchInFront = segments[0] === "(tabs)" && segments[1] === "search";
-  const searchBack = useSearchBack();
+  const searching = useSearchUnderWay();
 
   if (session === null) return <Redirect href="/(gate)/landing" />;
   if (profileLoaded && profile?.status !== "approved") {
@@ -65,7 +65,7 @@ export default function TabsLayout() {
     <View
       ref={root}
       style={styles.root}
-      onAccessibilityEscape={searchInFront ? searchBack : undefined}
+      onAccessibilityEscape={searchInFront && searching ? backOutOfSearch : undefined}
       onLayout={() => {
         if (toldPager.current) return;
         toldPager.current = true;
@@ -97,12 +97,6 @@ export default function TabsLayout() {
           tabBarStyle: [styles.bar, { paddingBottom: insets.bottom }],
           sceneStyle: { backgroundColor: colors.paper },
         }}
-        // Which tab is in front, and which was before it, for Search's back
-        // arrow (src/navigation/searchBack.ts): told each time a tab comes
-        // into focus, by a tap, a swipe or a link alike.
-        screenListeners={({ route }) => ({
-          focus: () => tabs.shown(route.name),
-        })}
       >
         <SwipeTabs.Screen
           name="index"
@@ -245,7 +239,8 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
         </Text>
       )}
       {pages ? <PostHeader /> : null}
-      {tab === "search" ? <SearchBack top={insets.top + spacing.sm} /> : null}
+      {/* Drawn only while a search is under way: on Explore the header is the title alone (src/navigation/searchBack.ts). */}
+      {tab === "search" ? <SearchArrow top={insets.top + spacing.sm} /> : null}
       {tab === "index" ? (
         <Pressable
           style={styles.headerAction}
@@ -261,54 +256,6 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
   );
 }
 
-/**
- * Search's way back, where every pushed screen has its chevron, and drawn as theirs is. Every back
- * arrow a member sees once signed in is the stack header's (app/_layout.tsx: the bare chevron, in
- * ink), the member's page and the gallery Search opens among them; so this one is React Navigation's
- * own drawing of that chevron (HeaderBackButton, bare, in ink), the same mark at the same weight and
- * size, set where the header sets it, 8 points in from the edge (past the safe area on its side), and
- * centred on the title's line, under the status bar, above the search field. Search, a member, back,
- * and back again: one chevron in one place, not two. The chevron is the picture only; the press is
- * this button's, and it dims under a finger as the header's chevron does.
- *
- * The page decides what back means (src/navigation/searchBack.ts): a search under way is put away; at
- * Search's start, back is the tab the member came from. The hint says which, before the tap, to a
- * member listening with VoiceOver: "Clears the search.", or "Goes back to Profile.", and so on.
- * VoiceOver's escape does the same while Search is in front (TabsLayout).
- *
- * To check on TestFlight: iOS 26 draws the header's buttons on glass, and this chevron is drawn bare.
- */
-function SearchBack({ top }: { top: number }) {
-  const insets = useSafeAreaInsets();
-  const hint = useSearchBackHint();
-  const back = useSearchBack();
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.headerBack, { top, left: insets.left }, pressed && styles.headerBackPressed]}
-      hitSlop={14}
-      onPress={back}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-      accessibilityHint={hint}
-    >
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <HeaderBackButton displayMode="minimal" tintColor={colors.ink as unknown as string} />
-      </View>
-    </Pressable>
-  );
-}
-
-/**
- * Back from Search, from its arrow or VoiceOver's escape: the page says what it means and does it
- * (src/navigation/searchBack.ts); with no page there to answer, the header goes Home itself.
- */
-function useSearchBack(): () => void {
-  const router = useRouter();
-  return () => {
-    if (!emitSearchBack()) router.navigate("/(tabs)");
-  };
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   header: {
@@ -321,11 +268,6 @@ const styles = StyleSheet.create({
   },
   wordmark: { ...type.wordmark, fontSize: 20, letterSpacing: 4 },
   headerAction: { position: "absolute", right: spacing.lg, bottom: spacing.sm },
-  // From the title's top to its foot, the chevron centred on its line at any size of text; the chevron's
-  // own box is the stack's, a little taller than the line, and reaches past it evenly above and below.
-  headerBack: { position: "absolute", bottom: spacing.sm, justifyContent: "center" },
-  // As the stack header's chevron dims under a finger (React Navigation's header buttons: 0.3).
-  headerBackPressed: { opacity: 0.3 },
   badge: {
     position: "absolute",
     top: -1,

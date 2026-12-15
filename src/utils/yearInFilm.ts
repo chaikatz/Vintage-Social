@@ -360,11 +360,10 @@ export function yearCardWords(
   return { kicker, headline, body, list, spoken };
 }
 
-/** The banner on your own Movie that opens the year. */
-export function yearBannerWords(year: number, cards: number): { title: string; action: string; hint: string } {
+/** The one plain line on your own Movie that opens the year (a chevron after it says it opens), and its hint. */
+export function yearBannerWords(year: number, cards: number): { title: string; hint: string } {
   return {
-    title: `Your ${year}, in film`,
-    action: "Open",
+    title: `Your ${year} in film`,
     hint: `Opens ${spelled(cards)} ${plural(cards, "card", "cards")} about what you posted in ${year}.`,
   };
 }

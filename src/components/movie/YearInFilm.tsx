@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { colors, radii, spacing, type } from "@/theme";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 import { yearCardWords, type YearCard, type YearInFilm as YearData } from "@/utils/yearInFilm";
@@ -103,7 +102,6 @@ function Cards({ data, onClose, action }: { data: YearData<PostRow>; onClose: ()
 
   return (
     <View style={styles.dark}>
-      <StatusBar hidden />
       <StoryChrome
         bars={bars}
         closeLabel="Close Year in Film"

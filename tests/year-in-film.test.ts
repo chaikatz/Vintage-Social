@@ -382,10 +382,9 @@ describe("the small words", () => {
     expect(yearWhen(2026, JAN)).toBe("in 2026");
   });
 
-  it("puts a banner on the Movie", () => {
+  it("puts one plain line on the Movie, with no word of its own to open it (a chevron says it opens)", () => {
     expect(yearBannerWords(2026, 5)).toEqual({
-      title: "Your 2026, in film",
-      action: "Open",
+      title: "Your 2026 in film",
       hint: "Opens five cards about what you posted in 2026.",
     });
     expect(yearBannerWords(2026, 1).hint).toBe("Opens one card about what you posted in 2026.");

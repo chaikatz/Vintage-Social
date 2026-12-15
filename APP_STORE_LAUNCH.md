@@ -1931,16 +1931,16 @@ these came out of 1.3's text: "newest first" after Home, "the Terms of Use say s
 the house accounts' likes, the line that no photograph leaves the library unless posted
 (the Privacy Policy and the label say it), "Profile →" before Settings → Support and the
 support page's address (App Store Connect's Support URL gives it), "(gear, top right)",
-and "that" before "accepting agrees": it is 3,983 characters
-with REVIEW-CODE as written, so it fits with a code of up to 28 characters. The review code
+and "that" before "accepting agrees": it is 3,982 characters
+with REVIEW-CODE as written, so it fits with a code of up to 29 characters. The review code
 `10_reviewer_account.sql` draws (`random_invite_slug()`, 0012) is 12 characters, so the
-notes as pasted are 3,984; a code renamed in the app can be up to 64, so check its length
+notes as pasted are 3,983; a code renamed in the app can be up to 64, so check its length
 if it was (the 1.1 text, 3,926 characters, is this file as it was at `08077c1`; the 1.2
 text, 3,949 characters, is release 1.2's APP_STORE_LAUNCH.md at `2409cfa`; the 1.3 text,
 3,988 characters, is release 1.3's at `09ee041`). Measured as `tests/docs-1-2.test.ts` measures it: the quoted
 paragraphs, each paragraph's lines joined by one space, paragraphs joined by a blank line.
 Share your year can be reached only in December and January, so attach a screen recording
-of it (Profile → Movie → Your 2026, in film → last card → Share your year → Share all, to the
+of it (Profile → Movie → Your 2026 in film → last card → Share your year → Share all, to the
 share sheet) under App Review Information → Attachment: if review falls after 31 January,
 App Review cannot reach it (Guidelines 2.1 and 2.3.1(a)).
 (the sentences about Delete my account and
@@ -2010,7 +2010,7 @@ to check)
 > them, such as Continue on a card or Tell me when I’m in; optional). The
 > add-to-Photos prompt appears only on Save Image(s) or Save Video for a
 > photograph you posted (paper plane → Share outside VINTAGE → Share the
-> print or film) or your year (Profile → Movie → Your 2026, in film → last
+> print or film) or your year (Profile → Movie → Your 2026 in film → last
 > card → Share your year; December and January only, with three posts
 > that year, as the review account has).
 > Location is never used in the background or kept; only the chosen
@@ -2349,33 +2349,46 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 **Release 1.4 (1.4 only)**
 46. Profile: the views read Posted · Timeline · Eras · Map · Places ·
     Movie, and Taken is gone. Eras → a print still opens the gallery in
-    the order the photographs were taken.
+    the order the photographs were taken. Search: on Explore there is no
+    arrow at the top left, only "Search"; tap the field, or type a name,
+    and the chevron appears; tap it: the field empties, the keyboard
+    goes down, Explore is back and the chevron with it is gone.
 47. Movie, on your own profile: the poster, your newest photograph with
-    nothing over it but the play mark (post a film last and it still has
-    the one play mark, not a second small one), and beneath it in small
-    type "Rewind" and one line, the years and the counts, and nothing
-    more; your eras as strips, oldest first, under the names you gave
-    them; photographs in no era under "Interlude".
-48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1" (or
-    "Interlude", when your oldest photographs are in no era), then each
-    photograph moving slowly, its place above and caption below, the
-    amber stamp only where the post has one, on a clean dark screen: no
-    grain or haze over anything. Tap the right side: the
-    next; the left: back; the middle: "Paused", again to go on; hold: it
-    waits while you hold. Swipe down closes; so does the ×. At the end,
-    "To be continued." and Watch again. No sound at any point. Play
-    again and, on the last photograph, tap the right side quickly; then
-    tap Watch again: the countdown runs at once, with no tap to start it.
+    nothing over it but a small play mark (post a film last and it still
+    has the one play mark, not a second small one), and beneath it one
+    word, "Documentary", in plain type (no italic, no capitals), with
+    nothing under it; your eras oldest first, under the names you gave
+    them, each with a quiet count ("3 photographs") over a plain row of
+    its photographs; photographs in no era under their year alone. No
+    sprocket holes, no name but "Documentary", no "Re-cut with every
+    post", no "Interlude".
+48. Tap the poster: 3, 2, 1, "VINTAGE presents", your name and
+    "Documentary · " and the years, "Chapter 1" (or the year alone,
+    when your oldest photographs are in no era), then each photograph
+    moving slowly, its place and date above in small soft type and its
+    caption below, the photograph as you posted it (its filter, and the
+    amber stamp only where the post has one), one thin line across the
+    top filling as it plays, on a clean dark screen: no grain or haze
+    over anything; the time and the battery still show at the top. Tap
+    the right side: the next; the left: back; the middle: "Paused",
+    again to go on; hold: it waits while you hold. Swipe down closes; so
+    does the ×. At the end, "To be continued." and Watch again. No sound
+    at any point. Play again and, on the last photograph, tap the right
+    side quickly; then tap Watch again: the countdown runs at once, with
+    no tap to start it. Close it, from the middle of the film and from
+    the end: the profile is as it was, the tab bar at the foot of the
+    screen, with no band of empty page above or below it; scroll Movie to
+    its end: the last row sits just above the tab bar. Do the same with
+    Year in Film (check 54).
 49. A film in the movie plays without sound, and the movie moves on
     after a few seconds. In Airplane Mode its first frame shows and the
     movie still moves on.
 50. Post a photograph taken in the same place and the same year as one
     of your eras (with its place and the date it was taken, as the
-    era's own photographs have): on Movie it is in that chapter's strip
-    with an amber edge, and the count is one more. A photograph with no
-    date taken, or the only one of its place and year, plays in that
-    year's "Interlude" instead. Delete it: it is gone from the strip and
-    the movie.
+    era's own photographs have): on Movie it is in that chapter's row,
+    and the count is one more. A photograph with no date taken, or the
+    only one of its place and year, is under that year's own heading
+    instead. Delete it: it is gone from the row and the movie.
 51. From the second account's profile → Movie: only its own photographs,
     not the ones it was tagged in. Report one: it leaves Movie at once.
     Block the account: its Movie is gone with the rest. A private account
@@ -2392,17 +2405,19 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     in Film the words read whole: where they run long, drag them to
     scroll; a tap on them still goes on (right) or back (left).
 54. In December or January, with three or more posts in that year:
-    Movie → "Your 2026, in film" → Open (in January the banner names the
-    year just ended). Up to five cards; tap right and left; the last
-    closes. Check the counts against your own posts in the year the
-    banner names, photographs and films counted apart.
-55. Settings → Appearance → Dark: Movie is in the black print; the
-    player is the same dark room either way.
+    Movie → "Your 2026 in film" (one plain line under the poster, with a
+    chevron; in January it names the year just ended). Up to five cards;
+    tap right and left; the last closes. Check the counts against your
+    own posts in the year the banner names, photographs and films
+    counted apart.
+55. Settings → Appearance → Dark: Movie is in the black print (the word
+    Documentary, the year's line and the chapters white and grey on
+    black); the player is the same dark room either way.
 56. On an account with hundreds of photographs, Play and tap through 30
     scenes quickly: each photograph is there at once or within a moment,
     and nothing stutters.
 57. Share your year, in December or January, with three or more posts in
-    the year the banner names: Movie → "Your 2026, in film" → Open, tap
+    the year the banner names: Movie → "Your 2026 in film", tap
     to the last card: under the card, a bordered "SHARE YOUR YEAR". Tap
     it: the cards close, and "Share your year" opens over the profile.
     The member page of the second account has no such button.

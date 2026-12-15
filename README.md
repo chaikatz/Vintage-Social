@@ -1025,34 +1025,59 @@ Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
 1.4; the taken order lives on where it is used (the gallery's
 `sort=taken`, an era's gallery, the eras' fallback, old links).
 
-The view is a poster and the chapters under it. The poster is the newest
-photograph, clean, with a play mark in its corner (and not the grid's own
-small mark for a film beside it), and beneath it on the paper one word,
-"Rewind", with the years and the counts in small type: one quiet line,
-and nothing more; no shade over the photograph, and the member's name
-left to the page's header, the title card and VoiceOver. The chapters are
-strips of film, oldest first, with this week's frames edged in amber; a
-tap on a frame plays from there. That the film is cut again with every
-post is said on its last card ("Re-cut every time you post.").
+The film is called a documentary. The view is its poster (the newest
+photograph, clean, with a small play mark in its corner, and not the
+grid's own small mark for a film beside it; beneath it one word,
+"Documentary", in the app's plain type, the face of the profile's name
+and buttons; no shade over the photograph, no line of years or counts
+under it, and the member's name left to the page's header, the title card
+and VoiceOver), on your own page in December and January one plain line
+into your year ("Your 2026 in film" and a chevron), and then the
+chapters, oldest first, each its name (or, for the photographs no era
+holds, the year alone) and a quiet count ("3 photographs") over a clean
+row of its photographs; a tap on a frame plays from there. That the film
+is cut again with every post is said on its last card ("Re-cut every time
+you post."). The toggle still calls the view Movie: "Documentary" is
+eleven letters to Movie's five, and the six views would no longer fit
+side by side on a 390-point iPhone.
 
-The player is full screen in the dark room: a 3-2-1 leader, a title card
-("VINTAGE presents", the name, "Rewind" and the years), a card for each
-chapter, then each photograph as a scene with a slow pan, its place
-above and its caption below. No grain, haze, noise or shade is laid over
-anything. On a photograph there is only the post's own amber date stamp,
-where the post has one (and a filter not baked into the picture, drawn as
-the feed draws it); over the stage, only the word "Paused" on a small
-solid tag while the film waits; and above the stage, the story bars and
-the close control (×). Tap right for the next, left for the one before,
-the middle to pause; hold to wait; swipe down or the × to leave. "To be
-continued." and Watch again at the end. Silent, on purpose.
+The player comes up over the whole screen in the dark room, a clean
+screen, every word in the same plain type: a 3-2-1 leader, a title card
+("VINTAGE presents", the name, "Documentary" and the years), a card for
+each chapter, then each photograph as a scene with a slow pan, its place
+and date above in small soft type, its caption below at a calm size. No
+grain, haze, noise or shade is laid over anything. On a photograph there
+is only the post's own amber date stamp, where the post has one (and a
+filter not baked into the picture, drawn as the feed draws it); over the
+stage, only the word "Paused" on a small solid tag while the film waits;
+and above the stage, one thin line across the top for how far it is
+through, and the close control (×). Tap right for the next, left for the
+one before, the middle to pause; hold to wait; swipe down or the × to
+leave. "To be continued." and Watch again at the end. Silent, on purpose.
+
+The player, Year in Film and the photo inspector come up over the page
+(`presentationStyle="overFullScreen"`, a fade), not full screen. Build 68
+presented them full screen: iOS takes the presenter's views out of the
+window for a full-screen modal and puts them back on dismiss, and the tab
+pager (a `UIPageViewController` whose frames React Native does not own)
+kept the displaced frame, so the profile came back with a gap at the foot
+of the page. Over full screen, the page underneath is never taken out or
+laid out again; each of the three is opaque, so it looks the same
+(`tests/modal-presentation.test.ts` fails on any modal presented full
+screen). The film and Year in Film also leave the status bar showing, its
+words light over the dark: with the status bar set app-wide
+(`UIViewControllerBasedStatusBarAppearance` is off), hiding it in the
+film hid it for the whole app, the profile under it included. Apart from
+that, on the Profile tab Movie's list leaves only its own margin at its
+foot (`pageFoot`, in `src/navigation/pageFoot.ts`): the tab bar under it
+already clears the home indicator, where build 68 cleared it twice.
 
 It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
 the rows the grid already holds, the chapters being the eras as `editEras`
 arranges them (the author's names and moves), every time they change. The
 photographs no era holds (undated, or alone in their place or season and
-year) play in an Interlude, one per year, placed in time among the
-chapters. Nothing is stored and there is no query of its own, so a report,
+year) play in a chapter of their own under the year alone (an Interlude,
+one per year, in the code), placed in time among the chapters. Nothing is stored and there is no query of its own, so a report,
 a block or a delete leaves Movie as it leaves the grid, a locked page shows
 none, and a photograph you were tagged in stays in its author's gallery.
 A film plays muted and looping over its poster, on the scene's own clock
@@ -1081,7 +1106,10 @@ zones lie under them); VoiceOver hears the film as one adjustable
 element, swiped up and down, and it moves on by itself only once asked to
 play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
-`tests/movie-screens.test.ts`, `tests/movie-drawn.test.ts`.
+`tests/movie-screens.test.ts`, `tests/movie-drawn.test.ts`, and
+`tests/documentary.test.ts` (the view, the player and Year in Film drawn:
+their words and type, the one line, how they come up and what they leave
+of the status bar, and the list's foot).
 
 Share your year (1.4, your own profile, December and January): Year in
 Film's last card has one button, "Share your year", which the own profile

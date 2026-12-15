@@ -5,10 +5,10 @@ import type { PostRow } from "@/types/db";
 /**
  * Movie drawn, not read from the source: the poster's photograph is the
  * picture alone, with its own play mark and not the grid's beside it,
- * while a square in the grid keeps its marks; under the poster, "Rewind"
- * and one quiet line, the years and the counts, and nothing more; and the
- * player's Paused tag, up while the film waits, with the word in the
- * middle of it. The poster and the page are drawn with React's server
+ * while a square in the grid keeps its marks; under the poster one word,
+ * "Documentary", and nothing more (the years and the counts are said to
+ * VoiceOver); and the player's Paused tag, up while the film waits, with
+ * the word in the middle of it. The poster and the page are drawn with React's server
  * renderer, the player with react-dom in node, their views stood in for;
  * what is on the screen is read from what they draw.
  */
@@ -69,7 +69,7 @@ vi.mock("@/theme", () => ({
   colors: new Proxy({}, { get: (_, name) => String(name) }),
   radii: { sm: 3, md: 6, lg: 10 },
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
-  type: { serif: "serif", mono: "mono" },
+  type: { serif: "serif", mono: "mono", body: { fontSize: 17, lineHeight: 22 } },
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
 vi.mock("@/api/media", () => ({ mediaUrl: (bucket: string, path: string | null) => (path ? `${bucket}/${path}` : null) }));
@@ -77,7 +77,10 @@ vi.mock("@/filters", () => ({ getFilter: () => ({}) }));
 vi.mock("@/filters/cssFilter", () => ({ cssFilterFor: () => ({ filter: "" }) }));
 vi.mock("@/utils/displayFilter", () => ({ needsDisplayFilter: () => false }));
 vi.mock("@/media/imageRetry", () => ({ useImageRetry: () => ({ attempt: 0, onError: () => undefined }) }));
-vi.mock("@/navigation/tabAgain", () => ({ useTopOnAgain: () => undefined }));
+vi.mock("@/navigation/tabAgain", async () => {
+  const { createContext } = await import("react");
+  return { AgainTabContext: createContext<string | null>(null), useTopOnAgain: () => undefined };
+});
 vi.mock("@/components/movie/ChapterStrip", async () => {
   const { createElement } = await import("react");
   return { ChapterStrip: (props: { chapter: { key: string } }) => createElement("section", { "data-chapter": props.chapter.key }) };
@@ -135,7 +138,6 @@ function row(id: string, taken: string | null, location: string | null, created:
 const film = row("f1", "2026-12-01T10:00:00", null, "2026-12-08T10:00:00", { media_type: "video", duration_seconds: 12 });
 const rows = [film, row("l2", "2019-06-15T09:00:00", "Lisbon", "2025-03-02T10:00:00"), row("l1", "2019-06-14T09:00:00", "Lisbon", "2025-03-01T10:00:00")];
 const reel = composeReel(rows);
-const LINE = "2019 – 2026 · 1 chapter · 3 scenes";
 
 /** The marks drawn, as `name:size`, in order. */
 const icons = (html: string) => [...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1]);
@@ -164,12 +166,12 @@ describe("the poster", () => {
     expect(reel.newest?.id).toBe("f1");
     const poster = draw(true);
     expect(poster).toContain('src="thumbnails/f1-small.jpg"');
-    expect(icons(poster)).toEqual(["play:22"]);
+    expect(icons(poster)).toEqual(["play:14"]);
   });
 
-  it("says Rewind and one quiet line under it, the years and the counts, and nothing more", () => {
-    expect(lines(draw(true))).toEqual(["Rewind", LINE]);
-    expect(lines(draw(false))).toEqual(["Rewind", LINE]);
+  it("says one word under it, Documentary, and nothing more", () => {
+    expect(lines(draw(true))).toEqual(["Documentary"]);
+    expect(lines(draw(false))).toEqual(["Documentary"]);
   });
 
   it("is one button, named first by the word it shows, the years and counts said in words", () => {
@@ -177,8 +179,8 @@ describe("the poster", () => {
     // The photograph's own square is no button VoiceOver finds: no role, no name.
     expect(poster.match(/role="[^"]+"/g)).toEqual(['role="button"']);
     expect(poster.match(/aria-label=/g)).toHaveLength(1);
-    expect(poster).toContain('aria-label="Rewind. Play ada’s movie"');
-    expect(poster).toContain('data-hint="Ada Lovelace. 2019 to 2026, 1 chapter, 3 scenes."');
+    expect(poster).toContain('aria-label="Documentary. Play ada’s documentary"');
+    expect(poster).toContain('data-hint="Ada Lovelace. 2019 to 2026, 1 chapter, 2 photographs, 1 film."');
   });
 });
 
@@ -199,13 +201,13 @@ describe("Movie's page", () => {
       }),
     );
 
-  it("has under the poster only Rewind and its one line, then the chapters: no line about the re-cut or the newest", () => {
+  it("has under the poster only its one word, then the chapters: no line about the re-cut or the newest", () => {
     for (const own of [true, false]) {
       const html = page(own);
-      expect(lines(html)).toEqual(["Rewind", LINE]);
+      expect(lines(html)).toEqual(["Documentary"]);
       expect(html).not.toMatch(/re-cut|newest/i);
       // The poster, then the chapters, oldest first.
-      expect(html.indexOf("Rewind")).toBeLessThan(html.indexOf("data-chapter"));
+      expect(html.indexOf("Documentary")).toBeLessThan(html.indexOf("data-chapter"));
       expect([...html.matchAll(/data-chapter="([^"]+)"/g)].map((m) => m[1])).toEqual(reel.chapters.map((c) => c.key));
     }
   });
@@ -218,9 +220,9 @@ describe("Movie's page", () => {
 });
 
 describe("the player's Paused tag", () => {
-  /** How far the word's ink sits from the middle of its tag, for any width of its six letters: the tracking is set after each. */
+  /** How far the word's ink sits from the middle of its tag, for any width of its six letters: any tracking is set after each. */
   function offCentre(tag: Record<string, number>, glyphs: number) {
-    const tracking = tag.letterSpacing;
+    const tracking = tag.letterSpacing ?? 0;
     const left = tag.paddingLeft ?? tag.paddingHorizontal;
     const right = tag.paddingRight ?? tag.paddingHorizontal;
     const width = left + glyphs + 6 * tracking + right;
@@ -271,13 +273,16 @@ describe("the player's Paused tag", () => {
     const word = overlay.props.children;
     expect(word.props.children).toBe("Paused");
     const tag = word.props.style;
-    expect(tag).toMatchObject({ color: "gold", backgroundColor: "camera", letterSpacing: 3.6 });
+    // In the plain type, light on the room's own dark, untracked.
+    expect(tag).toMatchObject({ fontSize: 17, color: "onCamera", backgroundColor: "camera" });
+    expect(tag.letterSpacing ?? 0).toBe(0);
     // Centred by the tag's own padding, not by moving the tag: no margin to pull it aside.
     expect(tag).not.toHaveProperty("marginLeft");
     expect(tag).not.toHaveProperty("marginRight");
     for (const glyphs of [40, 47.5, 60]) expect(offCentre(tag, glyphs)).toBeCloseTo(0, 9);
     // Still a tag round the word: at least the room's own padding on each side of the ink.
-    expect(tag.paddingRight + tag.letterSpacing).toBeGreaterThanOrEqual(12);
+    expect((tag.paddingRight ?? tag.paddingHorizontal) + (tag.letterSpacing ?? 0)).toBeGreaterThanOrEqual(12);
+    expect(tag.paddingLeft ?? tag.paddingHorizontal).toBeGreaterThanOrEqual(12);
 
     // Tapped again: it goes on, and the tag goes.
     await act(async () => last().zones[1].onPress());

@@ -15,8 +15,10 @@ import { code, root } from "./helpers/screenSource";
  * the sizes the app already asks for; the player and Year in Film are
  * labelled for VoiceOver; and the screens are clean: no grain or any
  * other fuzz over the photographs, and a poster that says one word,
- * "Rewind", beneath its photograph with no shade over it. The reel's own
- * logic is in movie-reel.test.ts, the year's in year-in-film.test.ts.
+ * "Documentary", beneath its photograph with no shade over it. The reel's
+ * own logic is in movie-reel.test.ts, the year's in year-in-film.test.ts;
+ * the screens drawn, their words, type and the gap at the page's foot, in
+ * documentary.test.ts.
  */
 
 const own = code("app/(tabs)/profile.tsx");
@@ -214,7 +216,11 @@ describe("the screen while it plays", () => {
     expect(movie.MoviePlayer).toMatch(/useEffect\(\(\) => \(\) => void deactivateKeepAwake\(KEEP_AWAKE_TAG\)/);
     expect(movie.MoviePlayer).toMatch(/const running = Boolean\(item\) && playing && !held && !away && !ending;/);
     expect(movie.MoviePlayer).toMatch(/AppState\.addEventListener\("change"/);
-    expect(movie.MoviePlayer).toMatch(/<StatusBar hidden \/>/);
+  });
+
+  it("never hides the status bar: the story's frame sets its words light over the dark, and leaves it showing", () => {
+    expect(movie.StoryChrome).toMatch(/<StatusBar style="light" \/>/);
+    for (const [name, src] of Object.entries(movie)) expect(src, name).not.toMatch(/<StatusBar[^>]*\bhidden\b|setStatusBarHidden/);
   });
 });
 
@@ -248,7 +254,7 @@ describe("for VoiceOver", () => {
 
   it("names the view's own controls", () => {
     // The button's name starts with the one word the poster shows: the words it shows are in its name (WCAG 2.5.3, Label in Name).
-    expect(movie.Poster).toMatch(/own \? "Rewind\. Play your movie" : `Rewind\. Play \$\{member \?\? name\}’s movie`/);
+    expect(movie.Poster).toMatch(/own \? "Documentary\. Play your documentary" : `Documentary\. Play \$\{member \?\? name\}’s documentary`/);
     expect(movie.ChapterStrip).toMatch(/accessibilityRole="header" accessibilityLabel=\{chapterSpoken\(chapter\)\}/);
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
     // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
@@ -330,14 +336,15 @@ describe("a clean screen", () => {
     expect(movie.MovieScene).toMatch(/\{live \? <FilterOverlay filter=\{filter\} \/> : null\}/);
   });
 
-  it("lays only the word Paused over the film's stage, on a small solid tag of the room's own dark, not a see-through shade", () => {
+  it("lays only the word Paused over the film's stage, in the plain type on a small solid tag of the room's own dark, not a see-through shade", () => {
     const overlay = movie.MoviePlayer.match(/overlay=\{([\s\S]*?)\}\s*foreground=/)?.[1] ?? "";
     expect(overlay).toMatch(/!playing && !ending \?/);
     expect(overlay).toMatch(/>\s*Paused\s*<\/Text>/);
     expect(overlay.match(/<\w+/g)).toEqual(["<View", "<Text"]);
-    // The tag is opaque and from the theme: the room's dark behind the gold, nothing translucent, no hard-coded colour.
+    // The tag is opaque and from the theme: the room's dark behind its light word, nothing translucent, no hard-coded colour.
     const paused = movie.MoviePlayer.match(/\bpaused: \{[^}]*\}/)?.[0] ?? "";
-    expect(paused).toMatch(/color: colors\.gold,/);
+    expect(paused).toMatch(/\.\.\.type\.body,\s*color: colors\.onCamera,/);
+    expect(paused).not.toMatch(/fontFamily|letterSpacing|textTransform/);
     expect(paused).toMatch(/backgroundColor: colors\.camera,/);
     expect(paused).not.toMatch(/rgba\(|"#[0-9A-Fa-f]{3,8}"|opacity/);
     expect(movie.MoviePlayer.match(/pausedRow: \{[^}]*\}/)?.[0]).not.toMatch(/backgroundColor|opacity/);
@@ -348,29 +355,29 @@ describe("a clean screen", () => {
     expect(movie.YearInFilm).not.toMatch(/overlay=/);
   });
 
-  it("sets one word on the poster, Rewind, beneath a clean photograph: no scrim, no band of words over it", () => {
+  it("sets one word on the poster, Documentary, beneath a clean photograph: no scrim, no band of words over it, nothing under it", () => {
     const poster = movie.Poster;
-    expect(poster).toMatch(/>\s*Rewind\s*<\/Text>/);
+    expect(poster).toMatch(/>\s*Documentary\s*<\/Text>/);
     for (const [name, src] of [...Object.entries(movie), ...utils.map((f) => [f, code(f)])]) {
-      expect(src, name).not.toMatch(/life in photographs/i);
+      // 1.3.1's name for the film, spelled so that a search of the tree for it finds none.
+      expect(src, name).not.toMatch(/life in photographs|R[e]wind/i);
     }
-    // Nothing on the photograph but the play mark; the words come after its frame, in the page's own flow.
+    // Nothing on the photograph but the play mark; the word comes after its frame, in the page's own flow.
     const photo = poster.match(/<View style=\{styles\.photo\}[\s\S]*?\n {6}<\/View>/)?.[0] ?? "";
     expect(photo).toMatch(/<PhotoTile post=\{reel\.newest\}/);
     expect(photo).toMatch(/<View style=\{styles\.play\}>/);
     expect(photo).not.toMatch(/<Text/);
-    expect(poster.indexOf("<View style={styles.words}")).toBeGreaterThan(poster.indexOf(photo) + photo.length - 1);
-    // No shade anywhere: no translucent black, no gradient, nothing behind the words, no colour but the theme's.
+    expect(poster.indexOf("<Text style={styles.title}")).toBeGreaterThan(poster.indexOf(photo) + photo.length - 1);
+    // One word, and no line of years and counts under it.
+    expect(poster.match(/<Text\b/g)).toHaveLength(1);
+    expect(poster).not.toMatch(/posterMeta|updatedLine/);
+    // No shade anywhere: no translucent black, no gradient, no colour but the theme's.
     expect(poster).not.toMatch(/rgba\(|Gradient|"#[0-9A-Fa-f]{3,8}"/);
-    const words = poster.match(/\bwords: \{[^}]*\}/)?.[0] ?? "";
-    expect(words).toMatch(/paddingTop: spacing\.md/);
-    expect(words).not.toMatch(/backgroundColor|position|opacity/);
-    // Small, quiet type from the theme: the serif's italic for the word, the tracked typewriter capitals for the years and counts.
-    expect(poster).toMatch(/title: \{ fontFamily: type\.serif, fontStyle: "italic", fontSize: 19, lineHeight: 25, color: colors\.ink \}/);
-    expect(poster).toMatch(/meta: \{[^}]*fontFamily: type\.mono,[^}]*fontSize: 11,[^}]*textTransform: "uppercase",[^}]*color: colors\.inkSoft,/);
-    for (const m of poster.matchAll(/fontSize: (\d+)/g)) expect(Number(m[1])).toBeLessThanOrEqual(19);
-    // The play mark stays, and the whole poster is still the one button.
-    expect(poster).toMatch(/<Feather name="play"/);
+    // The plain type, as the profile's name is set: no family named, no italic, no tracking, a modest size.
+    expect(poster).toMatch(/title: \{ \.\.\.type\.body, fontSize: 18, lineHeight: 24, fontWeight: "500", color: colors\.ink,/);
+    expect(poster).not.toMatch(/fontFamily|fontStyle|letterSpacing|textTransform/);
+    // The play mark stays, smaller, and the whole poster is still the one button.
+    expect(poster).toMatch(/<Feather name="play" size=\{14\}/);
     expect(poster.match(/<Pressable\b/g)).toHaveLength(1);
   });
 });

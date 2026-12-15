@@ -9,10 +9,10 @@ const RING = 190;
 const COUNT = [3, 2, 1];
 
 /**
- * The film leader: 3, 2, 1 in a ring, a hand sweeping round once a number,
- * as a projectionist's leader counts down. Drawn from the item's clock, so
- * it holds with the film. Under Reduce Motion the numbers change and the
- * hand is not drawn.
+ * The film leader: 3, 2, 1 in a thin ring, a hand sweeping round once a
+ * number, as a projectionist's leader counts down, in the app's plain type
+ * at a light weight. Drawn from the item's clock, so it holds with the
+ * film. Under Reduce Motion the numbers change and the hand is not drawn.
  */
 export function Leader({ progress }: { progress: Animated.Value }) {
   const still = useReducedMotion();
@@ -52,9 +52,10 @@ export function Leader({ progress }: { progress: Animated.Value }) {
 }
 
 /**
- * A card between scenes: the title, a chapter, the end. A small kicker in
- * tracked mono, a heading in Georgia that shrinks to fit rather than run
- * off, and a quiet line under it.
+ * A card between scenes: the title, a chapter, the end. All in the app's
+ * plain type, as the poster's word and the scenes' lines are: a small soft
+ * line over a heading of a modest size that shrinks to fit rather than
+ * run off, and a quiet line under it. No capitals, no tracking, no italic.
  */
 export function TitleCard({ kicker, heading, sub }: { kicker: string | null; heading: string; sub: string | null }) {
   return (
@@ -85,45 +86,44 @@ const styles = StyleSheet.create({
     width: RING,
     height: RING,
     borderRadius: RING / 2,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: colors.onCamera,
-    opacity: 0.8,
+    opacity: 0.5,
     alignItems: "center",
     justifyContent: "center",
   },
   handTurn: { ...StyleSheet.absoluteFillObject, alignItems: "center" },
-  hand: { width: 2, height: RING / 2 - 12, marginTop: 10, backgroundColor: colors.onCamera, opacity: 0.6 },
+  hand: { width: 1, height: RING / 2 - 12, marginTop: 10, backgroundColor: colors.onCamera },
   digit: {
+    ...type.body,
     position: "absolute",
-    fontFamily: type.mono,
-    fontSize: 84,
+    fontSize: 56,
+    lineHeight: 64,
+    fontWeight: "300",
     color: colors.onCamera,
   },
   kicker: {
-    fontFamily: type.mono,
-    fontSize: 12,
-    letterSpacing: 3.6,
-    marginRight: -3.6,
-    textTransform: "uppercase",
-    color: colors.gold,
+    ...type.caption,
+    color: colors.onCamera,
+    opacity: 0.7,
     textAlign: "center",
-    marginBottom: 18,
+    marginBottom: spacing.sm,
   },
   heading: {
-    fontFamily: type.serif,
-    fontSize: 36,
-    lineHeight: 42,
+    ...type.body,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "500",
     color: colors.onCamera,
     textAlign: "center",
   },
   sub: {
-    fontFamily: type.serif,
-    fontStyle: "italic",
-    fontSize: 16,
-    lineHeight: 22,
+    ...type.caption,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.onCamera,
-    opacity: 0.8,
+    opacity: 0.7,
     textAlign: "center",
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
 });
