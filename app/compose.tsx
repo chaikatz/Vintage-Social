@@ -120,6 +120,7 @@ export default function Compose() {
   // page goes to its foot so the caption is in view above the keys.
   const [keyboardUp, setKeyboardUp] = useState(false);
   const pageRef = useRef<ScrollView>(null);
+  // Whether the caption has the keyboard, kept current from captionField below.
   const captionFocused = useRef(false);
   useEffect(() => {
     const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
@@ -165,6 +166,7 @@ export default function Compose() {
   const [caption, setCaption] = useState("");
   // An @name in the caption: the members it could be, over the Share button while it is written.
   const captionField = useMentionField(caption, setCaption, MAX_CAPTION_LENGTH);
+  captionFocused.current = captionField.focused;
   // Where it was taken: a place chosen from the map, or words alone.
   const [place, setPlace] = useState<PlaceChoice>(null);
   const [placing, setPlacing] = useState(false);
@@ -697,14 +699,8 @@ export default function Compose() {
             value={caption}
             onChangeText={(t) => setCaption(t.slice(0, MAX_CAPTION_LENGTH))}
             onSelectionChange={captionField.onSelectionChange}
-            onFocus={() => {
-              captionFocused.current = true;
-              captionField.onFocus();
-            }}
-            onBlur={() => {
-              captionFocused.current = false;
-              captionField.onBlur();
-            }}
+            onFocus={captionField.onFocus}
+            onBlur={captionField.onBlur}
             editable={!busy}
             multiline
             placeholder="Optional — keep it quiet."

@@ -393,7 +393,10 @@ describe("the members offered while a caption is written, over the keyboard", ()
     expect(compose).toMatch(/<KeyboardAvoidingView\s+style=\{styles\.root\}\s+behavior=\{Platform\.OS === "ios" \? "padding" : undefined\}\s+keyboardVerticalOffset=\{headerHeight\}\s*>/);
     expect(compose.match(/<KeyboardAvoidingView\b/g)).toHaveLength(1);
     // The names are in the bar at the foot, inside the view that rises.
-    const bar = compose.slice(compose.indexOf("<View style={styles.footer}>"), compose.indexOf("</KeyboardAvoidingView>"));
+    const bar = compose.slice(compose.indexOf("<View style={[styles.footer, keyboardUp && styles.footerTyping]}>"), compose.indexOf("</KeyboardAvoidingView>"));
+    expect(bar.length).toBeGreaterThan(0);
+    // While the keyboard is up the bar holds only the names: Share to VINTAGE steps aside.
+    expect(bar).toMatch(/\{keyboardUp \? null : <Button title="Share to VINTAGE" onPress=\{share\} loading=\{busy\} \/>\}/);
     expect(bar).toMatch(/<MentionSuggestions\s+mention=\{captionField\.mention\}/);
   });
 
