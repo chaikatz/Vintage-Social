@@ -9,7 +9,7 @@ Connect access. Nothing below asks you to paste a secret anywhere.
 | Bundle ID | `com.vintage.social` |
 | Display name (home screen) | `Vintage` |
 | App Store Connect listing | `Vintage Social` |
-| Version | `1.3.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |
+| Version | `1.4.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |
 | Build number | managed by EAS (`appVersionSource: remote`, `autoIncrement: true`) |
 | Production profile | `distribution: store`, `environment: production`, `EXPO_PUBLIC_DEMO_MODE=0` |
 | EAS project | `7d93bd28-2dec-4e7f-8f05-dc2f8c2ecd5f` (owner `chaikatz`) |

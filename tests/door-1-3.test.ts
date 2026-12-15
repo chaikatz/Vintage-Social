@@ -99,12 +99,14 @@ describe("Invitations", () => {
 });
 
 describe("app.json for 1.3", () => {
-  // 1.3.1 is the TestFlight build after 1.3.0: 1.3 with Movie and Year in
+  // 1.3.1 was the TestFlight build after 1.3.0: 1.3 with Movie and Year in
   // Film, and the bounded wait on the share sheet (Share outside,
   // Invitations and the tag sheet: src/utils/shareSheet.ts,
-  // src/utils/inviteSheet.ts).
-  it("is version 1.3.1", () => {
+  // src/utils/inviteSheet.ts). 1.4.0 follows it: Movie as a documentary,
+  // Search's arrow only while a search is under way, and the modals over
+  // full screen.
+  it("is version 1.4.0", () => {
     const expo = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8")).expo;
-    expect(expo.version).toBe("1.3.1");
+    expect(expo.version).toBe("1.4.0");
   });
 });

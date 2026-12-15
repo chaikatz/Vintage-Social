@@ -25,7 +25,7 @@ describe("app.json for 1.2", () => {
     expect(major * 1000 + minor).toBeGreaterThanOrEqual(1002);
   });
 
-  // The 1.3.1 TestFlight build leaves the domain out: the signing profile
+  // From the 1.3.1 TestFlight build on, the domain is left out: the signing profile
   // EAS builds with does not carry the Associated Domains capability, so
   // the build cannot ask for it. Universal links (and saved
   // passwords for vintagesocial.app) come back once the profile carries

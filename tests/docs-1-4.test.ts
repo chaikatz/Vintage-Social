@@ -3,10 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Release 1.4's words so far: Movie in the README, the phone checks and
- * the App Privacy label in the launch guide, and app.json still at 1.3.0
- * (the 1.4 bump happens at release). Text only: Movie itself is held by
- * movie-reel, year-in-film and movie-screens.
+ * Release 1.4's words: Movie in the README, the phone checks and the App
+ * Privacy label in the launch guide, and app.json at 1.4.0. Text only:
+ * Movie itself is held by movie-reel, year-in-film, movie-screens,
+ * movie-drawn and documentary.
  */
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -221,7 +221,10 @@ describe("the safety doc for 1.4", () => {
 });
 
 describe("app.json", () => {
-  it("is still 1.3, at 1.3.1: the 1.4 bump happens at release", () => {
-    expect(JSON.parse(read("app.json")).expo.version).toBe("1.3.1");
+  it("is 1.4.0, with no associated domains and no non-exempt encryption", () => {
+    const expo = JSON.parse(read("app.json")).expo;
+    expect(expo.version).toBe("1.4.0");
+    expect(expo.ios.associatedDomains).toBeUndefined();
+    expect(expo.ios.infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
   });
 });

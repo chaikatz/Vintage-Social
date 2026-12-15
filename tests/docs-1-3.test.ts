@@ -370,11 +370,10 @@ describe("from 1.1 to 1.3, with 1.2 not released on its own", () => {
     const b12 = flat(stage("**B12.", "**B13."));
     expect(b12).toContain('If the owner put it back to 10 ("Before 1.3 is submitted"), row 14 reads 10 and is not ok: that is expected until E5.');
     expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("select 14, 'the invitations a new member is given (20_invitation_allowance.sql)',");
-    expect(read("TESTFLIGHT.md")).toContain("| Version | `1.3.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |");
-    // TESTFLIGHT.md still records 1.3.0, the version its steps were written
-    // for; the app itself is 1.3.1 now, the TestFlight build after it
-    // (tests/door-1-3.test.ts).
-    expect(read("app.json")).toContain('"version": "1.3.1"');
+    // TESTFLIGHT.md records the version app.json holds: 1.4.0 now, the
+    // release after 1.3.1's TestFlight build (tests/door-1-3.test.ts).
+    expect(read("TESTFLIGHT.md")).toContain("| Version | `1.4.0` (`app.json`; 1.1.0 is build 64; 1.2.0 is never submitted) |");
+    expect(read("app.json")).toContain('"version": "1.4.0"');
   });
 });
 
