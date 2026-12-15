@@ -101,12 +101,20 @@ export default function Memories() {
   const reach = access.data;
   const granted = reach === "all" || reach === "limited";
   // Every photograph from the day, however many. Asked again when the
-  // access changes, with the last answer kept on the page meanwhile.
+  // access changes, with the last answer kept on the page meanwhile. While
+  // the page is open the library's change event reads it again
+  // (`watchLibrary`, below); with the page closed nothing hears it, so a
+  // day kept from an earlier visit to the page is read again each time the
+  // page is opened, shown as it was until the new reading is in, as the
+  // Memory Room reads the day afresh each visit. Otherwise one that came
+  // down from iCloud while the page was closed was missing on return until
+  // the kept answer was let go.
   const library = useQuery({
     queryKey: ["library-on-this-day", dayKey, reach],
     queryFn: async () => ((await libraryAccess()) !== "none" ? photosOnThisDay() : []),
     enabled: Platform.OS !== "web" && granted,
     staleTime: 60 * 60_000,
+    refetchOnMount: "always",
     placeholderData: keepPreviousData,
   });
 

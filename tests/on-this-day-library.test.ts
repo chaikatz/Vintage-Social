@@ -255,6 +255,43 @@ describe("On this day from the library", () => {
     expect(days[0].photos.map((p) => p.id)).toEqual(wedding.map((a) => a.id).reverse());
   });
 
+  it("brings every one of a pile stamped with one exact millisecond, however many there are", async () => {
+    photo(new Date(2015, 5, 1)); // the oldest
+    // An import from a computer: three hundred scans stamped with the moment they came in, and the evening before and after.
+    const before = Array.from({ length: 30 }, (_, i) => photo(new Date(2021, 10, 2, 9, i)));
+    const pile = Array.from({ length: 300 }, () => photo(new Date(2021, 10, 2, 14)));
+    const after = Array.from({ length: 30 }, (_, i) => photo(new Date(2021, 10, 2, 20, i)));
+
+    const days = await photosOnThisDay(TODAY);
+
+    // Before, 200 of the pile: the next page read the same 200 again, and stepped past the moment.
+    expect(days[0].photos).toHaveLength(360);
+    expect(new Set(days[0].photos.map((p) => p.id))).toEqual(new Set([...before, ...pile, ...after].map((a) => a.id)));
+    // The moment was counted, then read in one, and every page went on by time, never by cursor.
+    const moment = dayCalls().filter((c) => ms(c.createdBefore) - ms(c.createdAfter) === 2);
+    expect(moment.map((c) => c.first)).toEqual([0, 300]);
+    expect(phone.calls.every((c) => c.after === undefined)).toBe(true);
+  });
+
+  it("leaves out a photograph whose date only says the real one was lost, as the Memory Room does", async () => {
+    // Today is the local day that holds the turn of 1970: a clock that was never set writes it.
+    const epoch = new Date(0);
+    const today = new Date(2026, epoch.getMonth(), epoch.getDate(), 12);
+    photo(0);
+    const real = photo(new Date(2019, epoch.getMonth(), epoch.getDate(), 12));
+    // Before, a "1970" of the lost dates was shown 56 years ago.
+    expect((await photosOnThisDay(today)).map((d) => d.photos.map((p) => p.id))).toEqual([[real.id]]);
+
+    // And the local day that holds Photos' reference date, the first instant of 2001 in UTC.
+    phone.assets = [];
+    const ref = new Date(Date.UTC(2001, 0, 1));
+    const refToday = new Date(2026, ref.getMonth(), ref.getDate(), 12);
+    photo(new Date(1999, 5, 15)); // the oldest, on another day
+    photo(ref);
+    const kept = photo(new Date(ref.getTime() + 60_000));
+    expect((await photosOnThisDay(refToday)).map((d) => d.photos.map((p) => p.id))).toEqual([[kept.id]]);
+  });
+
   it("asks for photographs only, so a film taken that day is not among them", async () => {
     photo(new Date(2019, 10, 2, 9));
     photo(new Date(2019, 10, 2, 12), "video");
@@ -610,6 +647,10 @@ describe("the On this day page", () => {
   it("looks again once more photographs are shared, or the access changes", () => {
     expect(page).toMatch(/watchLibrary\(\(\) => lookAgain\(true\)\)/);
     expect(page).toMatch(/queryKey: \["library-on-this-day", dayKey, reach\]/);
+    // Opened again, the day is read again, what was kept shown meanwhile: photographs may have come in while the page was closed.
+    expect(page).toMatch(/staleTime: 60 \* 60_000,\s*refetchOnMount: "always",\s*placeholderData: keepPreviousData,/);
+    const picker = readFileSync(path.resolve(__dirname, "..", "app/library-picker.tsx"), "utf8");
+    expect(picker).toMatch(/staleTime: 5 \* 60_000,[\s\S]{0,240}?refetchOnMount: "always",/);
     // Back from Settings: a return from the background (src/utils/appReturn.ts).
     expect(page).toMatch(/return onReturnFromBackground\(\(\) => lookAgain\(reachNow\.current === "limited"\)\);/);
   });

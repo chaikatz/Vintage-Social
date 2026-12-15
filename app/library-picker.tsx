@@ -56,6 +56,10 @@ export default function LibraryPicker() {
       }));
     },
     staleTime: 5 * 60_000,
+    // Read again each time the page is opened, shown as it was meanwhile:
+    // photographs may have come in since (from iCloud, another device),
+    // and nothing here hears the library change while it is closed.
+    refetchOnMount: "always",
   });
 
   const rows = useMemo(() => {

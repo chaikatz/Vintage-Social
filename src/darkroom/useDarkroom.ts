@@ -284,10 +284,16 @@ export function useDarkroom(params: RoomParams) {
     [visit, patch],
   );
 
+  /**
+   * Today's On this day, and what Contents says of it. A reading that
+   * photographs came in during (`dayCurrent`) is handed back to whoever
+   * waited on it, but Contents is told only by a reading that holds them:
+   * the one the change began, which follows it.
+   */
   const askDay = useCallback(async (background = false) => {
     if (!visit) throw new Error("No library");
     const result = await visit.askDay(background);
-    patch({ day: dayStateOf(result), dayYears: dayYearsOf(result) });
+    if (visit.dayCurrent(result)) patch({ day: dayStateOf(result), dayYears: dayYearsOf(result) });
     return result;
   }, [visit, patch]);
 
@@ -390,7 +396,8 @@ export function useDarkroom(params: RoomParams) {
    */
   const takeDay = useCallback(
     (result: DayResult) => {
-      if (!mounted.current) return;
+      // A reading that photographs came in during is not taken in: the one the change began follows it.
+      if (!mounted.current || !visit?.dayCurrent(result)) return;
       const key = chapterKey("on-this-day", null, 0);
       const c = live.current.chapter;
       if (c?.key === key && live.current.view.kind === "prints") {
@@ -405,8 +412,23 @@ export function useDarkroom(params: RoomParams) {
         if (folded || kept.reach !== result.reach) keepChapter(key, { ...kept, ...folded, reach: result.reach });
       }
     },
-    [commit],
+    [visit, commit],
   );
+
+  /**
+   * The day as this visit last read it, taken into its chapter: at once
+   * when it is known, or as soon as the reading under way (or one begun
+   * now) is in. Asked after the first print, and whenever On this day is
+   * put on the stage, however it was come by — a reading that photographs
+   * came in during, a position kept, a deck from disk — so what came in
+   * meanwhile is never left out of the chapter in front of the member.
+   * Known, it costs nothing; being read, it waits for the same reading.
+   */
+  const followDay = useCallback(() => {
+    if (!visit) return;
+    const known = visit.knownDay();
+    (known ? Promise.resolve(known) : askDay(true)).then(takeDay).catch(() => undefined);
+  }, [visit, askDay, takeDay]);
 
   /**
    * Reads that wait for the first print: the year index, the whole day,
@@ -419,17 +441,16 @@ export function useDarkroom(params: RoomParams) {
     setTimeout(() => {
       if (!mounted.current) return;
       void loadYears(false, true);
-      // The whole day, as this visit reads it, taken into the day's chapter
-      // on the stage or kept: a deck restored from disk, or a chapter kept
-      // from earlier today, takes in what has come in since.
-      const known = visit.knownDay();
-      (known ? Promise.resolve(known) : askDay(true)).then(takeDay).catch(() => undefined);
+      // The whole day, as this visit reads it, for Contents, and taken into
+      // the day's chapter on the stage or kept: a deck restored from disk,
+      // or a chapter kept from earlier today, takes in what has come in since.
+      followDay();
       const c = live.current.chapter;
       if (c?.mode === "year" && c.year != null) void loadMonths(c.year, true);
       // Lately and the first occasions, so Contents has them when it opens: once a visit, or taken up from an earlier one.
       void loadOccasions();
     }, 0);
-  }, [visit, loadYears, askDay, takeDay, loadMonths, loadOccasions]);
+  }, [visit, loadYears, followDay, loadMonths, loadOccasions]);
 
   const show = useCallback(
     (c: Omit<Chapter, "generation" | "rebase" | "failed">, d: Dealer | null) => {
@@ -446,9 +467,11 @@ export function useDarkroom(params: RoomParams) {
       const first = c.prints[c.index];
       if (first) visit?.record(first);
       savePlace({ mode: c.mode, year: c.year, month: c.month, index: c.index, prints: c.prints });
+      // On this day takes in the day as last read: photographs may have come in while it was being read.
+      if (c.mode === "on-this-day") followDay();
       afterFirstPrint();
     },
-    [listen, commit, afterFirstPrint, waitingForYears, visit],
+    [listen, commit, followDay, afterFirstPrint, waitingForYears, visit],
   );
 
   const showEmpty = useCallback(
@@ -556,7 +579,12 @@ export function useDarkroom(params: RoomParams) {
         }
 
         if (spec.mode === "on-this-day") {
-          const day = await askDay();
+          let day = await askDay();
+          // Photographs came in for the day while it was read: it is read
+          // again (the reading the change began, joined) before it is shown
+          // or called empty. Twice at most; anything later is taken in by
+          // the chapter once it is up (`followDay`).
+          for (let again = 0; again < 2 && still() && !visit.dayCurrent(day); again++) day = await askDay();
           if (!still()) return keepAside(key, day.prints, null, day.reach);
           if (day.prints.length === 0) return showEmpty("day", where);
           show({ key, ...where, prints: day.prints, index: startIndex(day.prints, spec), more: false, reach: day.reach }, null);
@@ -638,7 +666,8 @@ export function useDarkroom(params: RoomParams) {
         void dealt.then((p) => keepAside(surpriseKey, p, d, null));
         return;
       }
-      if (day) patch({ day: dayStateOf(day), dayYears: dayYearsOf(day) });
+      // Contents is told by a reading that holds every photograph that came in; one that photographs came in during is followed by one that does.
+      if (day && visit.dayCurrent(day)) patch({ day: dayStateOf(day), dayYears: dayYearsOf(day) });
       if (opensOnThisDay(day, dayFinished(), localDay(now))) {
         show({ key: chapterKey("on-this-day", null, 0), mode: "on-this-day", year: null, month: 0, prints: day!.prints, index: 0, more: false, reach: "day" }, null);
         // Surprise, already dealing, is kept for when Contents asks for it.
@@ -1026,14 +1055,18 @@ export function useDarkroom(params: RoomParams) {
       const missing = whole ? new Set<string>() : new Set([...before.missing, ...deleted]);
       commit({ access, missing, revision: before.revision + 1, years: whole ? null : before.years, occasions: null, occasionsReading: false });
       if (!isGranted(access)) return settleAccess(access);
-      // On this day, on the stage or kept, read again in the back line and
-      // taken in where the member is — unless the room opens it afresh
-      // below (its empty page looks again; the whole library changed under
-      // it on the stage), which reads it in the front line itself.
-      const dayKey = chapterKey("on-this-day", null, 0);
+      // On this day, let go, is read again in the back line whatever the
+      // room is showing: for Contents, whose line and years say what the
+      // day holds (one that read as empty could not be opened at all), and
+      // taken into its chapter, on the stage or kept, where the member is.
+      // A reading under way — the first decision's, or On this day being
+      // opened — answers its own, and the chapter it puts up then takes
+      // this one in (`followDay`). Only when the room opens On this day
+      // afresh below (its empty page looks again; the whole library changed
+      // under it on the stage) is it left to that open, which reads it in
+      // the front line and tells Contents itself.
       const reopening = before.where?.mode === "on-this-day" && (before.view.kind === "empty" || (whole && before.view.kind === "prints"));
-      const dayHeld = (before.view.kind === "prints" && before.chapter?.key === dayKey) || recallChapter(dayKey) != null;
-      if (day && dayHeld && !reopening) void askDay(true).then(takeDay).catch(() => undefined);
+      if (day && !reopening) void askDay(true).then(takeDay).catch(() => undefined);
       const v = before.view;
       // The first chapter is still being dealt: it finishes with what it
       // has, rather than starting over on the default rule and dropping

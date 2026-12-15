@@ -535,11 +535,14 @@ count listed under the line in Contents. When the camera's photographs of
 the day make fewer than three moments it widens to the week and then the
 season for a few more (at most four moments a year from around it, chosen
 by the room's usual rules), keeping every photograph of the day itself.
-Nothing caps it. Photographs that come in for the day while the room is
-open (from iCloud, another device, a Shared Library) are read into it, and
-a chapter kept from earlier in the day takes in what came since. The day
-is the phone's calendar day where it is now: Photos gives the instant a
-photograph was taken, not the time zone it was taken in.
+Nothing caps it, not even many frames stamped with one exact moment, as an
+import from a computer stamps them. Photographs that come in for the day
+while the room is open (from iCloud, another device, a Shared Library) are
+read into it, and into what Contents says of it, whatever chapter is open
+and even while the day is being read; a chapter kept from earlier in the
+day takes in what came since. The day is the phone's calendar day where
+it is now: Photos gives the instant a photograph was taken, not the time
+zone it was taken in.
 *Surprise me* deals rolls of 24 from anywhere older than 90 days, weighted
 towards older and fuller years, and passes over what was looked at in the
 last three weeks, posted in the last year, or set aside. *By year* is an
@@ -609,7 +612,10 @@ released:
   With it on, notifications allowed and full access to the library, the
   phone counts photographs by capture date for the next 14 days and
   schedules local reminders that give a count and the years and show no
-  photograph (`src/memories/`). Nothing about the library is sent. It
+  photograph (`src/memories/`). It counts them leaving out screenshots,
+  as the privacy policy says, so on a day that holds screenshots a
+  reminder names fewer than On this day then shows, which keeps them.
+  Nothing about the library is sent. It
   skips the days the server's own memory of a posted photograph would
   notify (while the member hears memories), and the reminders are
   cancelled when switched off or on sign-out. The counts it made, with
@@ -750,9 +756,11 @@ room's door. Top to bottom:
   strong line with the camera's small mark; the selected photograph in a
   three-point rust border drawn inside its cell. Tapping a photograph
   selects it; tapped from far down the roll, the page goes back up to it.
-  Under full access screenshots are left out, as the room leaves them
-  out; under limited access every photograph the member chose shows, and
-  the tile after the camera is SHARE MORE.
+  Under full access screenshots are left out, as the room's Surprise me
+  and By year leave them out (its On this day shows every photograph of
+  the day, screenshots among them); under limited access every
+  photograph the member chose shows, and the tile after the camera is
+  SHARE MORE.
 
 **The Memory Room, by the header or a slide.** The page is a two-page
 pager (`PostPager`), the app's own on the iPhone and in the browser

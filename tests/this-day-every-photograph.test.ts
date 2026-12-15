@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -17,7 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *   a day read earlier was kept through photographs coming in from
  *     iCloud, and a chapter kept from earlier the same day was shown as
  *     it was, the day read again beside it and not taken in;
+ *   a reading under way when photographs came in — the room's first
+ *     decision, or On this day being opened — was kept as the day, though
+ *     it had read their year before they came;
+ *   more frames at one exact millisecond than a page holds were cut off
+ *     at a page: going on by time could not get past them;
  *   a reading begun before midnight was kept as the next day's.
+ *
+ * What the room itself does with each reading — Contents told, the
+ * chapter on the stage and the one kept taking it in — is held in
+ * this-day-room.test.ts, which runs the room's hook.
  *
  * The library is faked as Photos answers it, as in
  * on-this-day-library.test.ts: a date predicate strict at both ends that
@@ -42,6 +49,8 @@ const phone = vi.hoisted(() => ({
   calls: [] as Record<string, unknown>[],
   /** When above 0, every answer takes this long, as a busy library does. */
   delayMs: 0,
+  /** Run once a call has its answer, before it is handed back: the library changing just after a page was read. */
+  afterAnswer: null as ((options: Record<string, unknown>) => void) | null,
 }));
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default } }));
@@ -80,23 +89,23 @@ vi.mock("expo-media-library", () => ({
     list.sort((a, b) => (ascending ? key(a) - key(b) : key(b) - key(a)) || a.id.localeCompare(b.id));
     const first = (options.first as number) ?? 20;
     const page = list.slice(0, first);
-    return {
+    const answer = {
       assets: page.map((a) => ({ ...a, uri: `ph://${a.id}`, mediaType: a.mediaType })),
       endCursor: page[page.length - 1]?.id,
       hasNextPage: first < list.length,
       totalCount: list.length,
     };
+    phone.afterAnswer?.(options);
+    return answer;
   },
 }));
 
 import { foldDay } from "@/components/darkroom/chapter";
 import { Visit } from "@/components/darkroom/visit";
 import { onThisDay, opensOnThisDay, withinDayReach } from "@/darkroom/discovery";
-import { EARLIEST_PLAUSIBLE, REFERENCE_DATE } from "@/darkroom/eligibility";
+import { DAY_FIRST, EARLIEST_PLAUSIBLE, INSTANT_MAX, REFERENCE_DATE } from "@/darkroom/eligibility";
 import { nativeSource } from "@/darkroom/nativeSource";
 import type { Print } from "@/darkroom/types";
-
-const read = (file: string) => readFileSync(path.resolve(__dirname, "..", file), "utf8");
 
 /** Local time, the way the room reads dates. */
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m, d, h, min).getTime();
@@ -126,6 +135,7 @@ beforeEach(() => {
   phone.assets = [];
   phone.calls = [];
   phone.delayMs = 0;
+  phone.afterAnswer = null;
 });
 
 afterEach(() => {
@@ -190,6 +200,37 @@ describe("the day's own photographs", () => {
     const reads = phone.calls.filter((c) => c.first !== 0 && c.createdBefore === at(2017, 9, 23, 0));
     expect(reads.length).toBeGreaterThanOrEqual(3);
     expect(reads.every((c) => (c.first as number) <= 150 && c.after === undefined)).toBe(true);
+  });
+
+  it("are read however many share one exact millisecond, as an import from a computer stamps them", async () => {
+    asset(at(2014, 0, 2));
+    const morning = Array.from({ length: 40 }, (_, i) => asset(at(2017, 9, 22, 8) + i * 60_000));
+    // Three hundred scans, stamped with the moment they came in, and the evening after them.
+    const pile = Array.from({ length: 300 }, () => asset(at(2017, 9, 22, 14), { filename: "scan.jpg", width: 3000, height: 2000 }));
+    const evening = Array.from({ length: 20 }, (_, i) => asset(at(2017, 9, 22, 19) + i * 60_000));
+
+    const result = await onThisDay(nativeSource, { now: NOW, maxReach: "day" });
+
+    // Before, 150 of the pile: the next page read the same 150 again, and stepped past the instant.
+    expect(result.prints).toHaveLength(360);
+    expect(new Set(ids(result.prints))).toEqual(new Set(ids([...morning, ...pile, ...evening])));
+    expect(result.years).toEqual([{ year: 2017, count: 360 }]);
+    // The instant was counted, then read in one page; every other page is at most 150.
+    const instant = (c: Record<string, unknown>) => ms(c.createdBefore) - ms(c.createdAfter) === 2;
+    const once = phone.calls.filter((c) => instant(c) && c.first !== 0);
+    expect(once).toHaveLength(1);
+    expect(once[0].first).toBe(300);
+    expect(ms(once[0].createdAfter)).toBe(at(2017, 9, 22, 14) - 1);
+    expect(phone.calls.filter((c) => !instant(c) && c.first !== 0).every((c) => (c.first as number) <= DAY_FIRST)).toBe(true);
+  });
+
+  it("read an instant whole no further than the reading's own bound", async () => {
+    asset(at(2014, 0, 2));
+    Array.from({ length: INSTANT_MAX + 50 }, () => asset(at(2017, 9, 22, 14)));
+    const result = await onThisDay(nativeSource, { now: NOW, maxReach: "day" });
+    expect(result.prints.length).toBeLessThanOrEqual(INSTANT_MAX);
+    expect(result.prints.length).toBeGreaterThan(DAY_FIRST);
+    expect(phone.calls.every((c) => ((c.first as number | undefined) ?? 0) <= INSTANT_MAX)).toBe(true);
   });
 
   it("leave out only a date that says the real one was lost", async () => {
@@ -283,6 +324,84 @@ describe("photographs that come in", () => {
   });
 });
 
+describe("a reading of the day under way when photographs come in", () => {
+  /** Just after the 22nd of 2017 has been read, one from that day comes in and the visit is told. */
+  function arrivesAfter2017(visit: Visit): { arrived: FakeAsset | null } {
+    const seen = { arrived: null as FakeAsset | null };
+    phone.afterAnswer = (options) => {
+      if (seen.arrived || options.first === 0 || ms(options.createdBefore) !== at(2017, 9, 23, 0)) return;
+      phone.afterAnswer = null;
+      seen.arrived = asset(at(2017, 9, 22, 18));
+      visit.libraryChanged(false, withinDayReach([seen.arrived.creationTime], Date.now()));
+    };
+    return seen;
+  }
+
+  it("for the room's first decision answers it, but is not kept as the day", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    asset(at(2014, 0, 2));
+    for (const y of [2019, 2021, 2023]) asset(at(y, 9, 22, 9));
+    const visit = new Visit(nativeSource);
+    visit.libraryChanged(true);
+    const change = arrivesAfter2017(visit);
+
+    const first = await visit.askDayOnly(Date.now());
+    expect(change.arrived).not.toBeNull();
+    // It decided on three, read before the fourth came.
+    expect(first?.prints).toHaveLength(3);
+    expect(visit.dayCurrent(first!)).toBe(false);
+    // Before, it was kept as the visit's day, complete, and the fourth never read in.
+    expect(visit.knownDay()).toBeNull();
+    const day = await visit.askDay();
+    expect(ids(day.prints)).toContain(change.arrived!.id);
+    expect(visit.dayCurrent(day)).toBe(true);
+    expect(visit.knownDay()).toBe(day);
+  });
+
+  it("for On this day answers whoever waited on it, and the next ask reads the day again", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    asset(at(2014, 0, 2));
+    for (const y of [2019, 2021, 2023]) asset(at(y, 9, 22, 9));
+    const visit = new Visit(nativeSource);
+    visit.libraryChanged(true);
+    const change = arrivesAfter2017(visit);
+
+    const stale = await visit.askDay();
+    expect(stale.prints).toHaveLength(3);
+    expect(visit.dayCurrent(stale)).toBe(false);
+    expect(visit.knownDay()).toBeNull();
+    const fresh = await visit.askDay();
+    expect(ids(fresh.prints)).toContain(change.arrived!.id);
+    expect(visit.dayCurrent(fresh)).toBe(true);
+  });
+
+  it("does not put a whole reading of the day back to the day alone", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    asset(at(2014, 0, 2));
+    asset(at(2019, 9, 22, 9));
+    asset(at(2019, 9, 20, 9)); // from around it
+    const visit = new Visit(nativeSource);
+    visit.libraryChanged(true);
+    const whole = await visit.askDay();
+    expect(whole.reach).toBe("season");
+    await visit.askDayOnly(Date.now());
+    expect(visit.knownDay()).toBe(whole);
+  });
+
+  it("are not a change the day was read before when they cannot be the day's", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    asset(at(2014, 0, 2));
+    for (const y of [2019, 2021, 2023]) asset(at(y, 9, 22, 9));
+    const visit = new Visit(nativeSource);
+    visit.libraryChanged(true);
+    const day = await visit.askDay();
+    visit.libraryChanged(false, withinDayReach([NOW - 60_000], Date.now()));
+    expect(visit.dayCurrent(day)).toBe(true);
+    visit.libraryChanged(false, withinDayReach([at(2016, 9, 22, 9)], Date.now()));
+    expect(visit.dayCurrent(day)).toBe(false);
+  });
+});
+
 describe("a reading of the day that runs past midnight", () => {
   it("is kept as the day it was asked on, not handed back as the next day's", async () => {
     // Two seconds to midnight on the 22nd, with a slow library.
@@ -339,48 +458,43 @@ describe("On this day read again, taken into its chapter", () => {
     expect(foldDay(deck, 1, morning)).toEqual({ prints: morning, index: 3 });
   });
 
-  it("keeps the print in front where it falls when the reading no longer holds it, until the member turns past it", () => {
+  it("keeps the print in front where it falls when the reading no longer holds it, and lets it go with the next reading once it is not in front", () => {
     // `c` was taken out of the library; `y` came in.
     const y = print("y", at(2017, 9, 22, 9));
     const now = [a, b, y, d, e];
-    expect(foldDay(morning, 2, now)).toEqual({ prints: [a, b, c, y, d, e], index: 2 });
-    // The first of all, and the last of all, stay first and last.
-    expect(foldDay(morning, 0, [b, c, d, e])).toEqual({ prints: morning, index: 0 });
-    expect(foldDay(morning, 4, [a, b, c, d])).toEqual({ prints: morning, index: 4 });
+    const folded = foldDay(morning, 2, now)!;
+    expect(folded).toEqual({ prints: [a, b, c, y, d, e], index: 2 });
+    // The member turns on to `y`: `c` stays behind them in the chapter, and goes with the next reading.
+    expect(foldDay(folded.prints, 3, now)).toEqual({ prints: now, index: 2 });
+    // The first of all, and the last of all, stay first and last: the chapter already holds the reading so, and nothing moves.
+    expect(foldDay(morning, 0, [b, c, d, e])).toBeNull();
+    expect(foldDay(morning, 4, [a, b, c, d])).toBeNull();
+    // With another come in besides, the one in front still stays first.
+    const z = print("z", at(2012, 9, 22, 9));
+    expect(foldDay(morning, 0, [b, c, d, e, z])).toEqual({ prints: [...morning, z], index: 0 });
   });
 
-  it("leaves the end page past the last print the member had, so one that came in after it is the next page", () => {
+  it("leaves a member on the end page just past the last print they had: one that came in after it takes the end page's place", () => {
     const z = print("z", at(2012, 9, 22, 9));
-    expect(foldDay(morning, morning.length, [...morning, z])).toEqual({ prints: [...morning, z], index: morning.length });
+    const folded = foldDay(morning, morning.length, [...morning, z])!;
+    expect(folded).toEqual({ prints: [...morning, z], index: morning.length });
+    // In front of the member now, where the end page was; the end page follows it.
+    expect(folded.prints[folded.index].id).toBe("z");
+    // One that came in before the last print is behind them: still on the end page.
+    const x = print("x", at(2023, 9, 22, 12));
+    expect(foldDay(morning, morning.length, [a, x, b, c, d, e])).toEqual({ prints: [a, x, b, c, d, e], index: 6 });
     expect(foldDay(morning, morning.length, [a, b, c, d])).toEqual({ prints: [a, b, c, d], index: 4 });
   });
 
   it("changes nothing when the reading holds the same prints", () => {
     expect(foldDay(morning, 2, morning.map((p) => ({ ...p })))).toBeNull();
   });
-});
 
-describe("the room takes the day in", () => {
-  const room = read("src/darkroom/useDarkroom.ts");
-  const fn = (name: string) => room.slice(room.indexOf(`const ${name} = useCallback`), room.indexOf("= useCallback", room.indexOf(`const ${name} = useCallback`) + name.length + 20));
-
-  it("after the first print, into the chapter on the stage and the one kept, whether or not it knew how far the day reached", () => {
-    const after = fn("afterFirstPrint");
-    expect(after).toMatch(/const known = visit\.knownDay\(\);\s*\(known \? Promise\.resolve\(known\) : askDay\(true\)\)\.then\(takeDay\)\.catch\(\(\) => undefined\);/);
-    const take = fn("takeDay");
-    // Before, only a deck that did not know its reach took the day in, and only when the print in front was still in it.
-    expect(take).not.toMatch(/reach == null/);
-    expect(take).toMatch(/const folded = foldDay\(c\.prints, c\.index, result\.prints\);/);
-    expect(take).toMatch(/if \(folded\) commit\(\{ chapter: \{ \.\.\.c, \.\.\.folded, reach: result\.reach, rebase: c\.rebase \+ 1 \} \}\);/);
-    expect(take).toMatch(/const kept = recallChapter\(key\);[\s\S]*?foldDay\(kept\.prints, kept\.index, result\.prints\)/);
-  });
-
-  it("when photographs come in for it while the room is open, read in the back line", () => {
-    const changed = fn("libraryChanged");
-    expect(changed).toMatch(/const day = whole \|\| withinDayReach\(arrived, Date\.now\(\)\);\s*visit\.libraryChanged\(whole, day\);/);
-    expect(changed).toMatch(/if \(day && dayHeld && !reopening\) void askDay\(true\)\.then\(takeDay\)\.catch\(\(\) => undefined\);/);
-    // What came in, and what changed, are told by when they were taken.
-    expect(room).toMatch(/for \(const a of \[\.\.\.\(event\.insertedAssets \?\? \[\]\), \.\.\.\(event\.updatedAssets \?\? \[\]\)\]\) arrived\.push\(a\?\.creationTime\);/);
-    expect(room).toMatch(/void libraryChanged\(all, ids, times\);/);
+  it("changes nothing when the chapter already holds the reading, with the print in front kept where it falls", () => {
+    // Taken in once already: the same reading again (the chapter put on the stage again) moves no page.
+    const y = print("y", at(2017, 9, 22, 9));
+    const now = [a, b, y, d, e];
+    const folded = foldDay(morning, 2, now)!;
+    expect(foldDay(folded.prints, folded.index, now)).toBeNull();
   });
 });

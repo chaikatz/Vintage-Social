@@ -39,7 +39,12 @@ export interface TimeRange {
  */
 export interface PageRequest {
   range: TimeRange;
-  /** At most 150. */
+  /**
+   * At most 150 (`MAX_PAGE`). A page of one instant — a range one
+   * millisecond long — may hold up to `INSTANT_MAX`: frames that share
+   * one exact moment cannot be read on from by time, so they are read in
+   * one (`readAll`).
+   */
   first: number;
   order: "asc" | "desc";
 }

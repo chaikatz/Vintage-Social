@@ -19,6 +19,7 @@ import {
   EDIT_QUIET_DAYS,
   EDIT_SCALE,
   EPOCH_GUARD_MS,
+  INSTANT_MAX,
   isEligible,
   isLostDate,
   MAX_IN_FLIGHT,
@@ -343,19 +344,35 @@ export function anniversary(year: number, month: number, day: number): Date {
  * shutter fired as one instant (`creationDate`), not the time on the
  * clock where it fired, so a photograph taken at 11 PM on the 22nd in
  * Los Angeles is, to a phone now in London, 7 AM on the 23rd, and it is
- * shown on the 23rd. The offset a camera writes into the file itself
- * (OffsetTimeOriginal, from an iPhone) is not among what a question to
- * the library hands back: expo-media-library reads it only by opening
- * the photograph's whole original, one photograph at a time (and for a
- * Live Photo writing its film out too), and under Optimize iPhone
- * Storage the original of most old photographs is in iCloud, not on the
- * phone. Photos keeps the zone it records for its own views to itself.
- * A photograph's place would stand in for it only through the same
- * one-at-a-time read and a map of the world's zones the app does not
- * carry. Either would cost far more than the day itself, for every
- * photograph within a day either side of every anniversary, and still
- * miss the ones whose original is not on the phone; so the day is read
- * in the phone's own time zone, as everything else in the room is.
+ * shown on the 23rd. Two ways to its own clock were weighed.
+ *
+ * The offset the camera wrote. An iPhone writes it into the file itself
+ * (OffsetTimeOriginal), and nothing a question to the library hands back
+ * carries it: PHAsset has no time zone, and Photos keeps the one it
+ * records for its own views to itself. It is read only by opening the
+ * photograph's data, one photograph at a time (expo-media-library's
+ * asset info opens the whole original, and for a Live Photo writes its
+ * film out too), and under Optimize iPhone Storage the original of most
+ * old photographs is in iCloud, not on the phone: a download for each.
+ *
+ * The place it was taken. That part is cheap: the point a PHAsset
+ * carries is in Photos' own index, read with no image, no file and no
+ * network, as `photoPoint` in modules/vintage-places reads it for the
+ * photograph being posted, and a fetch of a day and its neighbours could
+ * hand back every point at once. (This engine reads none: no place, no
+ * metadata.) Turning a point into a time zone is what is not: iOS
+ * has no way to do it on the phone. CLGeocoder names a placemark's time
+ * zone only by asking Apple's servers, one point at a time, rate-limited
+ * (Apple asks for at most one request for each thing the member does),
+ * and it would send where the member's photographs were taken off the
+ * phone, which the room never does; the only other way is a map of the
+ * world's zones, which the app does not carry. And a photograph with no
+ * place — most scans, screenshots, pictures saved from elsewhere, any
+ * taken with Location Services off — would still have only the phone's
+ * clock.
+ *
+ * So the day is read in the phone's own time zone, as everything else in
+ * the room is.
  */
 function around(date: Date, days: number): TimeRange {
   return {
@@ -393,28 +410,57 @@ async function yearsBack(lib: LibrarySource, now: number, known?: number | null)
  * a page, then the next page on from where that one stopped, until the
  * stretch is read to its end. A page starts at its predecessor's last
  * instant, so frames that share it are not skipped, and frames read twice
- * are kept once; a page that brings nothing new steps past that instant.
- * So more frames than a page holds at one exact millisecond would lose
- * those past the page: Photos' fetch already leaves out the extra frames
- * of a burst, and no camera writes that many at one instant otherwise.
- * No more than `pages` pages: a bound on the reading, far past any real day.
+ * are kept once.
+ *
+ * A page that gets no further than the instant it started at is a page
+ * full of frames that share one exact millisecond, and more of them than
+ * a page holds may share it: an import from a computer or a scanner, or
+ * pictures saved from an app, stamped with the moment they came in. Going
+ * on by time cannot get past them — the next page would read the same
+ * ones — so that instant is counted (a count reads no photograph) and,
+ * when it holds more than the page did, read whole in one page of up to
+ * `INSTANT_MAX`, before the reading steps past it. Photos' fetch already
+ * leaves out the extra frames of a burst.
+ *
+ * No more than `pages` pages, an instant read whole counting as the pages
+ * it would have taken: a bound on the reading, far past any real day.
  */
 export async function readAll(lib: LibrarySource, range: TimeRange, pages = DAY_PAGES): Promise<Print[]> {
   const out: Print[] = [];
   const seen = new Set<string>();
-  let from = range.from;
-  for (let i = 0; i < pages && from < range.to; i++) {
-    const page = await lib.page({ range: { from, to: range.to }, first: DAY_FIRST, order: "asc" });
+  const take = (prints: readonly Print[]): number => {
     let fresh = 0;
-    for (const p of page.prints) {
+    for (const p of prints) {
       if (seen.has(p.id)) continue;
       seen.add(p.id);
       out.push(p);
       fresh += 1;
     }
+    return fresh;
+  };
+  let from = range.from;
+  let left = pages;
+  while (left > 0 && from < range.to) {
+    left -= 1;
+    const page = await lib.page({ range: { from, to: range.to }, first: DAY_FIRST, order: "asc" });
+    const fresh = take(page.prints);
     if (!page.hasNextPage || page.prints.length === 0) break;
     const last = Math.floor(page.prints[page.prints.length - 1].takenAt);
-    from = fresh > 0 && last > from ? last : Math.max(last, from) + 1;
+    if (fresh > 0 && last > from) {
+      from = last;
+      continue;
+    }
+    if (last >= from && last < range.to && left > 0) {
+      // A page that got no further than one instant: that instant, whole.
+      const instant = { from: last, to: last + 1 };
+      const held = await lib.count(instant);
+      if (held > page.prints.length) {
+        const first = Math.min(held, INSTANT_MAX, left * DAY_FIRST);
+        take((await lib.page({ range: instant, first, order: "asc" })).prints);
+        left -= Math.ceil(first / DAY_FIRST);
+      }
+    }
+    from = Math.max(last, from) + 1;
   }
   return out.sort(byTime);
 }
@@ -599,6 +645,14 @@ export function withinDayReach(takenAt: readonly (number | null | undefined)[], 
  * is the 28th in a common year, as On This Day reads it. For the notices
  * this iPhone schedules for itself (src/memories/dayNotices.ts), which ask
  * in whichever line they are handed.
+ *
+ * Screenshots are left out because the privacy policy says the reminders
+ * leave them out ("On this day reminders", src/legal/documents.ts). On
+ * this day itself shows every photograph of the day, screenshots among
+ * them (`onTheDay`), so on a day that holds screenshots a reminder names
+ * fewer than the chapter then shows, and a year whose day holds only
+ * screenshots is not among its years. Counting them here is a change to
+ * that promise, and so to the policy first.
  */
 export async function dayCount(
   source: LibrarySource,
