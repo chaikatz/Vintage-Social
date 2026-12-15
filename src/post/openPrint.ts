@@ -33,7 +33,10 @@ import { isClip } from "./roll";
  * over the minute is refused before its file is asked for, in the
  * picker's own words (`sayClipTooLong`); but first Photos is asked how long
  * it is now (`clipSecondsNow`), since the length the roll read can be from
- * before the member trimmed it in Photos. On the iPhone the refusal offers
+ * before the member trimmed it in Photos. One Photos says is short enough
+ * is refused all the same when its file, once it is the app's, plays past
+ * the minute (`"long"`: a slow-motion clip is written out at the length it
+ * plays, slowed). On the iPhone the refusal offers
  * TRIM, which opens the iPhone's trimmer to choose it again and cut it to
  * the minute (`pickFromLibrary("trim")`), and the trimmed clip goes to the
  * editor instead. Its library identifier does not go with it, so nothing
@@ -43,14 +46,19 @@ import { isClip } from "./roll";
  * (`noteClipOpened`).
  *
  * `signal` is the tab's: leaving it, or the app going to the background,
- * stops the work, and the answer is null. A photograph that could not be
+ * stops the work, and the answer is null. Once TRIM is chosen that is no
+ * longer so: the trimmer is a picker presented over the app, as LIBRARY's
+ * is, and a picker is never stopped. The tab is told so before it opens
+ * (`asPicker`), so a trip to Photos while "Too long" was up, or while the
+ * trimmer is open, neither keeps the trimmer shut nor throws its clip
+ * away. A photograph that could not be
  * opened is said so here, after the fact, in the words the library
  * picker uses, and the answer is null too. A clip Photos refused outright
  * (a slow-motion clip it could not write out, say) is not said to be in
  * iCloud: waiting will not mend it, and LIBRARY's picker may.
  */
-export async function openPrint(print: Print, signal?: AbortSignal): Promise<PickedParams | null> {
-  if (isClip(print)) return openClip(print, signal);
+export async function openPrint(print: Print, signal?: AbortSignal, asPicker?: () => void): Promise<PickedParams | null> {
+  if (isClip(print)) return openClip(print, signal, asPicker);
   if (typeof print.uri === "number" || print.uri.startsWith(DEMO_PREFIX)) {
     const result = await developLocal(print, { signal });
     if (result.status === "ok") {
@@ -70,17 +78,14 @@ export async function openPrint(print: Print, signal?: AbortSignal): Promise<Pic
 }
 
 /** A clip of the roll, opened as a clip; one over the minute is refused, as LIBRARY refuses it. */
-async function openClip(print: Print, signal?: AbortSignal): Promise<PickedParams | null> {
+async function openClip(print: Print, signal?: AbortSignal, asPicker?: () => void): Promise<PickedParams | null> {
   let seconds = print.duration ?? 0;
   if (clipTooLong(seconds * 1000)) {
     const now = await clipSecondsNow({ id: print.id, creationTime: print.takenAt });
     if (signal?.aborted) return null;
     if (now != null) seconds = now;
   }
-  if (clipTooLong(seconds * 1000)) {
-    const trim = await sayClipTooLong();
-    return trim && !signal?.aborted ? pickFromLibrary("trim") : null;
-  }
+  if (clipTooLong(seconds * 1000)) return refuseLong(asPicker);
   const opened = await clipParamsFor(
     { id: print.id, uri: String(print.uri), width: print.width, height: print.height, creationTime: print.takenAt, duration: seconds },
     { signal },
@@ -89,11 +94,23 @@ async function openClip(print: Print, signal?: AbortSignal): Promise<PickedParam
     noteClipOpened(opened.params.uri, print.id);
     return opened.params;
   }
+  if (opened.status === "long") return refuseLong(asPicker);
   if (opened.status === "cloud") await sayNotOpened();
   else if (opened.status === "unreadable") {
     showAlert("Couldn’t open that one", "It couldn’t be read here. Try again in a moment, or choose it in Library.");
   }
   return null;
+}
+
+/**
+ * "Too long", and on the iPhone TRIM. Once TRIM is chosen the trimmer is a
+ * picker, and the tab is told so (`asPicker`) before it opens: the roll's
+ * stop no longer reaches it, whenever that stop came.
+ */
+async function refuseLong(asPicker?: () => void): Promise<PickedParams | null> {
+  if (!(await sayClipTooLong())) return null;
+  asPicker?.();
+  return pickFromLibrary("trim");
 }
 
 async function sayNotOpened(): Promise<void> {

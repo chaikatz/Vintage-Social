@@ -52,7 +52,7 @@ describe("the ways in", () => {
     expect(tab).toMatch(/else void openWith\("photo", \(\) => pickFromLibrary\("photo"\)\);/);
     // No way in for a clip alone.
     expect(tab).not.toMatch(/onVideo|openWith\("video"|pickFromLibrary\("video"\)/);
-    expect(tab).toMatch(/const params = await get\(stop\?\.signal\);/);
+    expect(tab).toMatch(/const params = await get\(stop\?\.signal, asPicker\);/);
     expect(open).toMatch(/if \(params\) router\.push\(\{ pathname: "\/compose", params: way === "print" \? stampedParams\(params\) : params \}\);/);
     expect(tab.match(/pathname: "\/compose"/g)).toHaveLength(1);
     // Nothing else on the page pushes the editor.
@@ -64,7 +64,9 @@ describe("the ways in", () => {
     expect(picker).toMatch(/mediaTypes: kind === "any" \? \["images", "videos"\] : \["images"\],/);
     expect(picker).toMatch(/allowsEditing: false,/);
     expect(picker).toMatch(/const isVideo = kind !== "photo" && picked\.type === "video";/);
-    expect(picker).toMatch(/if \(isVideo && clipTooLong\(asset\.duration\)\) \{\s*return \(await sayClipTooLong\(kind !== "trim"\)\) \? pickFromLibrary\("trim"\) : null;\s*\}/);
+    expect(picker).toMatch(
+      /if \(isVideo && clipTooLong\(asset\.duration\)\) \{\s*letGoOfPicked\(picked\.uri\);\s*return \(await sayClipTooLong\(kind !== "trim"\)\) \? pickFromLibrary\("trim"\) : null;\s*\}/,
+    );
     // The trimmer is opened only from the refusal's TRIM, never from a word on the page.
     for (const [name, src] of Object.entries(parts)) expect(src, name).not.toMatch(/pickFromLibrary\("trim"\)/);
     expect(tab).not.toMatch(/pickFromLibrary\("trim"\)/);
@@ -90,9 +92,11 @@ describe("the ways in", () => {
   });
 
   it("open a photograph of the roll through the same one way, and only that one can be stopped", () => {
-    expect(tab).toMatch(/void openWith\("print", \(signal\) => openPrint\(print, signal\), print\.id\);/);
+    expect(tab).toMatch(/void openWith\("print", \(signal, asPicker\) => openPrint\(print, signal, asPicker\), print\.id\);/);
     expect(tab).toMatch(/import \{ discardPrintCopy, openPrint, postHaptic \} from "@\/post\/openPrint"/);
-    expect(open).toMatch(/const stop = way === "print" \? new AbortController\(\) : null;/);
+    expect(open).toMatch(/let stop = way === "print" \? new AbortController\(\) : null;/);
+    // Until the trimmer opens from a long clip's TRIM: from then on it is a picker, and nothing stops it.
+    expect(open).toMatch(/const asPicker = \(\) => \{\s*if \(printStop\.current === stop\) printStop\.current = null;\s*stop = null;\s*\};/);
     expect(tab.match(/new AbortController\(\)/g)).toHaveLength(1);
     // A copy that arrives after the tab was left, or the open was stopped, is thrown away, and nothing is pushed.
     expect(open).toMatch(/if \(params && \(stop\?\.signal\.aborted \|\| !front\.current\)\) \{\s*discardPrintCopy\(params\.uri\);\s*return;\s*\}/);

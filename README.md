@@ -851,8 +851,11 @@ then decoded to the editor's size. A clip from the roll is opened as a
 picked clip is (`clipParamsFor`): Photos hands over its file, bringing
 it down from iCloud when it must (waited for up to three minutes, or
 until the tab is left), and it is copied into the app's caches; the
-editor opens it as a video with the size, length and date the roll read,
-and every rule a picked clip meets there and in the outbox follows. One
+editor opens it as a video with the size and date the roll read and the
+length its file plays (`inspectVideo`), and every rule a picked clip
+meets there and in the outbox follows; a slow-motion clip's file plays
+slowed, and one whose file runs past the minute is refused as "Too
+long" too, its copy deleted. One
 over the minute is refused first, "Too long" (with TRIM, as LIBRARY's),
 before its file is asked for; but Photos is asked once how long it is
 now (`clipSecondsNow`), since the length the roll read further down can

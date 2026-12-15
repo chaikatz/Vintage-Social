@@ -118,7 +118,9 @@ export default function Create() {
   const opening = useRef(false);
   const [busy, setBusy] = useState<{ way: Way; id?: string } | null>(null);
   // Only a photograph from the roll can be stopped: a picker presented
-  // over the app may send it to the background, and is never stopped.
+  // over the app may send it to the background, and is never stopped. The
+  // trimmer a long clip of the roll's TRIM opens is such a picker: the roll
+  // lets go of its stop before it opens (`asPicker`).
   const printStop = useRef<AbortController | null>(null);
   const front = useRef(false);
 
@@ -141,14 +143,20 @@ export default function Create() {
   const roll = useRoll(focused);
 
   const openWith = useCallback(
-    async (way: Way, get: (signal?: AbortSignal) => Promise<PickedParams | null>, id?: string) => {
+    async (way: Way, get: (signal?: AbortSignal, asPicker?: () => void) => Promise<PickedParams | null>, id?: string) => {
       if (opening.current) return;
       opening.current = true;
       setBusy({ way, id });
-      const stop = way === "print" ? new AbortController() : null;
+      let stop = way === "print" ? new AbortController() : null;
       printStop.current = stop;
+      // From here on a picker: nothing stops it, and what it hands back is not thrown away for a stop
+      // that came before it opened (the app sent to the background while "Too long" was up).
+      const asPicker = () => {
+        if (printStop.current === stop) printStop.current = null;
+        stop = null;
+      };
       try {
-        const params = await get(stop?.signal);
+        const params = await get(stop?.signal, asPicker);
         // Asked as the photograph arrives: the tab may have been left while it came.
         if (params && (stop?.signal.aborted || !front.current)) {
           discardPrintCopy(params.uri);
@@ -252,7 +260,7 @@ export default function Create() {
     (print: Print) => {
       if (opening.current) return;
       postHaptic();
-      void openWith("print", (signal) => openPrint(print, signal), print.id);
+      void openWith("print", (signal, asPicker) => openPrint(print, signal, asPicker), print.id);
     },
     [openWith],
   );

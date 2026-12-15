@@ -6,7 +6,8 @@ import { cancelDevelop, developImage, libraryModule, onDevelopProgress } from "@
 import { prepareImage } from "@/media/nativeMedia";
 import { captureDateFromEpoch } from "./exif";
 import { sameNightWindow } from "./memories";
-import { clipSeconds } from "./composeDraft";
+import { inspectVideo } from "@/filters/bakeVideo";
+import { clipSeconds, clipTooLong } from "./composeDraft";
 import { PICKED_MAX_SIDE, PICKED_QUALITY } from "./pickForCompose";
 
 /**
@@ -701,20 +702,30 @@ export type ClipParams = {
 /**
  * How opening a clip of the roll ended: its parameters; stopped (the tab
  * was left, nothing to say); no file came (`"cloud"`: not on this phone,
- * and not brought down from iCloud in time); or Photos refused it outright,
+ * and not brought down from iCloud in time); Photos refused it outright,
  * or its copy could not be made (`"unreadable"`: a slow-motion clip the
- * library could not write out among them, which no wait will mend).
+ * library could not write out among them, which no wait will mend); or
+ * its file plays past the minute, whatever Photos said of its length
+ * (`"long"`: a slow-motion clip, written out slowed).
  */
-export type ClipOpened = { status: "ok"; params: ClipParams } | { status: "stopped" | "cloud" | "unreadable" };
+export type ClipOpened = { status: "ok"; params: ClipParams } | { status: "stopped" | "cloud" | "unreadable" | "long" };
 
 /**
  * What the editor opens on a clip of the Post tab's roll: the same
  * parameters the picker hands over for one (`pickFromLibrary`), so the
  * clip goes the way a picked clip goes from there: the editor's still
  * and its film, its play and sound, and the outbox's develop, its size
- * cap and its upload. Its size and length are the ones the roll read
- * with it; its date is when Photos says it was taken, read as a
- * photograph's is.
+ * cap and its upload. Its size is the one the roll read with it; its
+ * date is when Photos says it was taken, read as a photograph's is.
+ *
+ * Its length is its file's own, read once the file is the app's
+ * (`inspectVideo`), and that is the length the post is given. Photos'
+ * length need not be the file's: a slow-motion clip is written out at the
+ * length it plays, slowed, which can run well past the minute when Photos
+ * says fifteen seconds. One whose file plays past the minute is not
+ * opened (`"long"`), and its copy is deleted. Where the file cannot be
+ * read for its length (no native module: the browser, Android), Photos'
+ * is taken, as before.
  *
  * Photos is asked for the clip (`getAssetInfoAsync`), and brings it down
  * from iCloud when it must. That call answers with more than this wants,
@@ -767,6 +778,12 @@ export async function clipParamsFor(clip: LibraryClip, opts: { signal?: AbortSig
     discardOpened(uri);
     return { status: "stopped" };
   }
+  const info = await inspectVideo(uri);
+  const seconds = info && info.duration > 0 ? info.duration : clip.duration;
+  if (signal?.aborted || clipTooLong(seconds * 1000)) {
+    discardOpened(uri);
+    return { status: signal?.aborted ? "stopped" : "long" };
+  }
   return {
     status: "ok",
     params: {
@@ -774,8 +791,8 @@ export async function clipParamsFor(clip: LibraryClip, opts: { signal?: AbortSig
       mediaType: "video",
       width: String(Math.round(clip.width)),
       height: String(Math.round(clip.height)),
-      // Whole seconds, held to the 1 to 60 the posts table accepts, as a picked clip's are.
-      duration: String(clipSeconds(clip.duration * 1000)),
+      // Whole seconds of the file itself, held to the 1 to 60 the posts table accepts, as a picked clip's are.
+      duration: String(clipSeconds(seconds * 1000)),
       takenAt: captureDateFromEpoch(clip.creationTime) ?? "",
     },
   };

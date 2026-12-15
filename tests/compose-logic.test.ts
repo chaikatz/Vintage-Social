@@ -85,7 +85,10 @@ vi.mock("expo-file-system", () => ({
       phone.deleted.push(this.uri);
     }
   },
+  Paths: { cache: { uri: "file:///caches/" } },
 }));
+// No video module: a clip's file is not read for its length here.
+vi.mock("@/filters/bakeVideo", () => ({ inspectVideo: async () => null }));
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },

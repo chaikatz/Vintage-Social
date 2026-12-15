@@ -2257,6 +2257,14 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
    minute, from either, says "Too long" with Cancel and Trim: Cancel
    opens nothing; Trim opens the iPhone's trimmer on your videos, and the
    clip chosen there again and cut to the minute opens in the editor.
+   With "Too long" up for a clip of the roll, go to Photos and back, then
+   tap Trim: the trimmer still opens, and its clip still reaches the
+   editor (so too if you leave for a moment while the trimmer is open).
+   A slow-motion clip whose slowed playback runs past a minute is
+   refused with "Too long" from the roll, whatever length its corner
+   shows, and Trim cuts it to the minute. A long clip kept only in
+   iCloud, picked from Library, may wait while it comes down before
+   "Too long" is said: that wait is the download, not a fault.
    Trim a long clip in Photos instead, come back and tap it in the roll:
    it opens (the roll's corner may still show the old length). Pick a
    clip kept only in iCloud (Settings → Photos → Optimize iPhone Storage)
