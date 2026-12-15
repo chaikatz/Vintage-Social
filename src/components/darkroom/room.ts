@@ -203,8 +203,8 @@ export const roles = {
   slow: { style: { fontFamily: serif, fontStyle: "italic", fontSize: 14, lineHeight: 20 }, tone: "faint" },
   body: { style: { fontFamily: serif, fontStyle: "italic", fontSize: 15, lineHeight: 22 }, tone: "soft" },
   foot: { style: { fontFamily: serif, fontStyle: "italic", fontSize: 13, lineHeight: 19 }, tone: "faint" },
-  contentsLine: { style: { fontFamily: serif, fontSize: 21, lineHeight: 28 }, tone: "ink" },
-  contentsYear: { style: { fontFamily: serif, fontSize: 21, lineHeight: 28, fontVariant: ["oldstyle-nums"] }, tone: "ink" },
+  contentsLine: { style: { fontFamily: serif, fontSize: 17, lineHeight: 23 }, tone: "ink" },
+  contentsYear: { style: { fontFamily: serif, fontSize: 17, lineHeight: 23, fontVariant: ["oldstyle-nums"] }, tone: "ink" },
 } satisfies Record<string, { style: TextStyle; tone: Tone }>;
 
 export type Role = keyof typeof roles;
