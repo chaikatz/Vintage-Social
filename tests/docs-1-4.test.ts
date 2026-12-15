@@ -31,7 +31,7 @@ describe("the README for 1.4", () => {
   it("says how the film is cut, and that it keeps nothing and asks for nothing", () => {
     expect(movie).toContain("`composeReel`");
     expect(movie).toContain("`editEras`");
-    expect(movie).toContain("Interlude, one per year");
+    expect(movie).toContain("in a chapter of their own under the year alone (an Interlude, one per year, in the code)");
     expect(movie).toContain("Nothing is stored and there is no query of its own");
     expect(movie).toContain("Silent, on purpose.");
     expect(movie).toContain("A film plays muted");
@@ -48,16 +48,30 @@ describe("the README for 1.4", () => {
     expect(movie).toContain('"the day you went back to most"');
   });
 
-  it("says the screen is clean and the poster says Rewind, and the words win at the largest text sizes", () => {
+  it("says the screen is clean and the poster says Documentary in the plain type, and the words win at the largest text sizes", () => {
     expect(movie).toContain("a clean screen with nothing laid over the photographs (no grain, no haze)");
-    expect(movie).toContain('one word, "Rewind", with the years and the counts in small type; no shade over the photograph');
+    expect(movie).toContain(
+      'one word, "Documentary", in the app\'s plain type, the face of the profile\'s name and buttons; no shade over the photograph, no line of years or counts under it',
+    );
+    expect(movie).toContain("one thin line across the top for how far it is through");
+    expect(movie).toContain('The toggle still calls the view Movie: "Documentary" is eleven letters to Movie\'s five');
+    expect(movie).not.toMatch(/Rewind|Re-cut with every post|strips of film|edged in amber|story bars/);
     expect(movie).not.toMatch(/life in photographs|film grain|grain's flicker/);
     expect(movie).toContain("a scene's photograph gets smaller so its words stay on the stage");
     expect(movie).toContain("Year in Film's words scroll (its tap zones lie under them)");
   });
 
+  it("says why the page came back short after the film in build 68, and what holds it now", () => {
+    expect(movie).toContain("The player and Year in Film come up over the page (`STORY_MODAL`");
+    expect(movie).toContain("leave the status bar showing, its words light over the dark");
+    expect(movie).toContain("the profile came back with a band of empty page at its foot");
+    expect(movie).toContain("Movie's list also leaves only its own margin at its foot (`pageFoot`");
+  });
+
   it("names the tests", () => {
-    for (const t of ["tests/movie-reel.test.ts", "tests/year-in-film.test.ts", "tests/movie-screens.test.ts"]) expect(movie).toContain(t);
+    for (const t of ["tests/movie-reel.test.ts", "tests/year-in-film.test.ts", "tests/movie-screens.test.ts", "tests/documentary.test.ts"]) {
+      expect(movie).toContain(t);
+    }
   });
 
   it("sits before the credentials section, and leaves the old notes as they were", () => {
@@ -77,15 +91,17 @@ describe("the launch guide for 1.4", () => {
     expect(phone).not.toContain(" 64. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
-      '"Rewind", the years and the counts',
-      '"Re-cut with every post · newest …"',
-      '"Interlude"',
-      '"VINTAGE presents", "Chapter 1"',
+      'one word, "Documentary", in plain type (no italic, no capitals), with nothing under it',
+      'each with a quiet count ("3 photographs") over a plain row of its photographs; photographs in no era under their year alone.',
+      '"VINTAGE presents", your name and "Documentary · " and the years, "Chapter 1"',
+      "one thin line across the top filling as it plays",
+      "the profile is as it was, the tab bar at the foot of the screen, with no band of empty page above or below it",
+      'Search: on Explore there is no arrow at the top left, only "Search"',
       '"Paused"',
       '"To be continued." and Watch again. No sound at any point.',
       "tap Watch again: the countdown runs at once, with no tap to start it.",
       '"Close the movie"',
-      '"Your 2026, in film"',
+      '"Your 2026 in film"',
       '"Scene 3 of 12. Photograph, …"',
     ]) {
       expect(phone, words).toContain(words);
@@ -93,16 +109,19 @@ describe("the launch guide for 1.4", () => {
   });
 
   it("checks the poster and the screen are clean", () => {
-    expect(phone).toContain("your newest photograph with nothing over it but the play mark");
-    expect(phone).toContain("on a clean dark screen: no grain or haze over anything.");
+    expect(phone).toContain("your newest photograph with nothing over it but a small play mark");
+    expect(phone).toContain("on a clean dark screen: no grain or haze over anything; the time and the battery still show at the top.");
     expect(phone).not.toContain("life in photographs");
   });
 
   it("asks only what a working build does", () => {
     // An era is a place and a year (or a season and a year), by the date taken: a post shares both to join one.
     expect(phone).toContain("Post a photograph taken in the same place and the same year as one of your eras");
-    expect(phone).toContain('plays in that year\'s "Interlude" instead');
-    expect(phone).toContain('"Chapter 1" (or "Interlude", when your oldest photographs are in no era)');
+    expect(phone).toContain("is under that year's own heading instead");
+    expect(phone).toContain('"Chapter 1" (or the year alone, when your oldest photographs are in no era)');
+    // What build 68 showed is asked to be gone, not looked for.
+    expect(phone).toContain('No sprocket holes, no "Rewind", no "Re-cut with every post", no "Interlude".');
+    expect(phone).not.toMatch(/Re-cut with every post ·|amber edge|year's "Interlude"/);
     // Year in Film is about the year the banner names, and needs three posts in it.
     expect(phone).toContain("with three or more posts in that year");
     expect(phone).toContain("Check the counts against your own posts in the year the banner names");

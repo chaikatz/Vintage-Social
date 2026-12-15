@@ -2,12 +2,31 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
+import { StatusBar } from "expo-status-bar";
 import { colors, spacing } from "@/theme";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 import type { Bars } from "@/utils/movie";
 
-/** Between two bars. */
+/** Between two bars (Year in Film's cards; the film has one line). */
 const BAR_GAP = 4;
+/** The line's weight, and how much of the light shows in its unfilled track. */
+const BAR_H = 2;
+const TRACK_OPACITY = 0.25;
+
+/**
+ * How a story is put on the screen, the film's and Year in Film's alike: a
+ * fade, over the page it was opened from. Over it, not instead of it: the
+ * page underneath stays in the window, untouched and unmeasured, so it is
+ * exactly as it was when the story closes. Presented full screen (as in
+ * build 68), iOS takes the whole app's view out of the window while the
+ * story is up and lays it out again as it comes back, and the native stack
+ * holding the tabs is drawn at whatever frame UIKit hands it then
+ * (react-native-screens copies a screen's system frame into React's
+ * layout); with the status bar hidden and shown again across that
+ * dismissal, build 68 came back from the film with a band of empty page at
+ * the profile's foot. The story's own dark covers everything either way.
+ */
+export const STORY_MODAL = { animationType: "fade", presentationStyle: "overFullScreen" } as const;
 /** From the top of the safe area to the bars, and the room the bars and the close control take below it. */
 const BAR_TOP = spacing.sm;
 export const CHROME_TOP = 56;
@@ -59,11 +78,20 @@ interface Props {
 
 /**
  * The frame round a story, shared by the film and Year in Film: the bars
- * across the top, a close control, the tap zones, a swipe down to close,
- * and the stage between them as VoiceOver reads it. The dark room in
- * either print, plain: no texture, haze or shade over what plays. What it
- * lays over the stage is its own bars and close control, and the overlay
- * and foreground the story hands it (the film's Paused and Watch again).
+ * across the top (the film's is one thin line), a close control, the tap
+ * zones, a swipe down to close, and the stage between them as VoiceOver
+ * reads it. The dark room in either print, plain: no texture, haze or
+ * shade over what plays. What it lays over the stage is its own bars and
+ * close control, and the overlay and foreground the story hands it (the
+ * film's Paused and Watch again).
+ *
+ * The status bar stays where it is, its words light on the dark. It is
+ * never hidden: the app sets the status bar app-wide (Expo leaves
+ * UIViewControllerBasedStatusBarAppearance off), so hiding it here hid it
+ * for the whole app, the profile under the story included, and brought it
+ * back only as the story was being dismissed, mid-transition (STORY_MODAL
+ * says what came of that). The bars sit under it, inside the safe area, as
+ * they always did.
  */
 export function StoryChrome({
   bars,
@@ -193,6 +221,7 @@ export function StoryChrome({
 
   return (
     <View style={styles.root}>
+      <StatusBar style="light" />
       <Animated.View style={[styles.root, { opacity: dim, transform: [{ translateY: drag }] }]} {...pan.panHandlers}>
         <View style={{ height: top + CHROME_TOP - BAR_TOP }} />
         {zonesUnder ? zoneRow : null}
@@ -234,10 +263,11 @@ export function StoryChrome({
 }
 
 /**
- * One hairline a chapter (or a card), filled as it plays. The fill is a
- * bar the width of its track moved in from the left, on the native
- * driver; nothing is scaled about an origin, so the browser draws it the
- * same way.
+ * The bars: the film's one line across the top, or Year in Film's one a
+ * card, filled as it plays. The fill is a bar the width of its track moved
+ * in from the left, on the native driver; nothing is scaled about an
+ * origin, so the browser draws it the same way. The track is the same
+ * light at a quarter strength, laid under the fill.
  */
 function StoryBars({ bars, progress, top }: { bars: Bars; progress?: Animated.Value; top: number }) {
   const [row, setRow] = useState(0);
@@ -260,6 +290,7 @@ function StoryBars({ bars, progress, top }: { bars: Bars; progress?: Animated.Va
             : -(1 - (bars.fills[i] ?? 0)) * w;
         return (
           <View key={i} style={styles.track}>
+            <View style={styles.rail} />
             {w > 0 ? <Animated.View style={[styles.fill, { width: w, transform: [{ translateX: x }] }]} /> : null}
           </View>
         );
@@ -272,8 +303,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.camera },
   stage: { flex: 1 },
   zones: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row" },
-  bars: { position: "absolute", left: spacing.lg, right: spacing.lg, height: 2, flexDirection: "row", gap: BAR_GAP },
-  track: { flex: 1, height: 2, overflow: "hidden", backgroundColor: "rgba(246, 241, 232, 0.22)" },
+  bars: { position: "absolute", left: spacing.lg, right: spacing.lg, height: BAR_H, flexDirection: "row", gap: BAR_GAP },
+  track: { flex: 1, height: BAR_H, borderRadius: BAR_H / 2, overflow: "hidden" },
+  rail: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.onCamera, opacity: TRACK_OPACITY },
   fill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: colors.onCamera },
   close: { position: "absolute", right: spacing.sm, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { colors, radii, spacing, type } from "@/theme";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 import { yearCardWords, type YearCard, type YearInFilm as YearData } from "@/utils/yearInFilm";
 import { PhotoTile } from "../PhotoGrid";
-import { StoryChrome } from "./StoryChrome";
+import { STORY_MODAL, StoryChrome } from "./StoryChrome";
 import type { PostRow } from "@/types/db";
 
 /** Below this much room, the card keeps its words and leaves the picture out. */
@@ -72,7 +71,7 @@ export function YearInFilm({
     was.current = open;
   }, [open, onClose]);
   return (
-    <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal visible={open} {...STORY_MODAL} onRequestClose={onClose} onDismiss={onDismiss}>
       {data && data.cards.length > 0 ? <Cards data={data} onClose={onClose} action={action} /> : null}
     </Modal>
   );
@@ -103,7 +102,6 @@ function Cards({ data, onClose, action }: { data: YearData<PostRow>; onClose: ()
 
   return (
     <View style={styles.dark}>
-      <StatusBar hidden />
       <StoryChrome
         bars={bars}
         closeLabel="Close Year in Film"

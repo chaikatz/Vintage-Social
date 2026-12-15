@@ -276,7 +276,8 @@ describe("the way in", () => {
     expect(year).toMatch(/const acting = last && action != null;/);
     expect(year).toMatch(/foreground=\{\s*acting \? \(/);
     expect(year).toMatch(/accessibilityRole="button"\s+accessibilityLabel=\{action\.label\}\s+accessibilityHint=\{action\.hint\}/);
-    expect(year).toMatch(/<Modal visible=\{open\} animationType="fade" presentationStyle="fullScreen" onRequestClose=\{onClose\} onDismiss=\{onDismiss\}>/);
+    // Over the page, as the film is (StoryChrome's STORY_MODAL); its fade's end is still said, for the share to open after it.
+    expect(year).toMatch(/<Modal visible=\{open\} \{\.\.\.STORY_MODAL\} onRequestClose=\{onClose\} onDismiss=\{onDismiss\}>/);
     // The words are the profile's: none of Share in Movie's own files.
     expect(year).not.toMatch(/\bShare\b|Sharing|yearShare|exportPost/);
   });

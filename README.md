@@ -1023,27 +1023,51 @@ Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
 1.4; the taken order lives on where it is used (the gallery's
 `sort=taken`, an era's gallery, the eras' fallback, old links).
 
-The view is a poster (the newest photograph, clean, with a play mark in
-its corner, and beneath it on the paper one word, "Rewind", with the years
-and the counts in small type; no shade over the photograph, and the
-member's name left to the page's header, the title card and VoiceOver),
-"Re-cut with every post · newest …", and the chapters as strips of film,
-oldest first, with this week's frames edged in amber; a tap on a frame
-plays from there. The player is full screen in the dark room, a clean
-screen with nothing laid over the photographs (no grain, no haze): a 3-2-1
-leader, a title card ("VINTAGE presents", the name, "Rewind" and the
-years), a card for each chapter, then each photograph as a scene with a
-slow pan, its place above, its caption below, the amber stamp only where
-the post has one, and story bars. Tap right for the next, left for the one
-before, the middle to pause; hold to wait; swipe down or the × to leave.
-"To be continued." and Watch again at the end. Silent, on purpose.
+The film is called a documentary. The view is its poster (the newest
+photograph, clean, with a small play mark in its corner, and beneath it
+one word, "Documentary", in the app's plain type, the face of the
+profile's name and buttons; no shade over the photograph, no line of
+years or counts under it, and the member's name left to the page's
+header, the title card and VoiceOver), on your own page in December and
+January one plain line into your year ("Your 2026 in film" and a
+chevron), and then the chapters, oldest first, each its name (or, for the
+photographs no era holds, the year alone) and a quiet count ("3
+photographs") over a clean row of its photographs; a tap on a frame plays
+from there. The toggle still calls the view Movie: "Documentary" is
+eleven letters to Movie's five, and the six views would no longer fit
+side by side on a 390-point iPhone. The player comes up over the whole
+screen in the dark room, a clean screen with nothing laid over the
+photographs (no grain, no haze), every word in the same plain type: a
+3-2-1 leader, a title card ("VINTAGE presents", the name, "Documentary"
+and the years), a card for each chapter, then each photograph as a scene
+with a slow pan, its place and date above in small soft type, its caption
+below at a calm size, the photograph as it was posted (its own filter and
+its own amber stamp, nothing added), and one thin line across the top for
+how far it is through. Tap right for the next, left for the one before,
+the middle to pause; hold to wait; swipe down or the × to leave. "To be
+continued." and Watch again at the end. Silent, on purpose.
+
+The player and Year in Film come up over the page (`STORY_MODAL` in
+`src/components/movie/StoryChrome.tsx`: a fade, `overFullScreen`) and
+leave the status bar showing, its words light over the dark. Build 68
+presented them full screen and hid the status bar; with the status bar
+set app-wide (`UIViewControllerBasedStatusBarAppearance` is off), that
+took the whole app's view out of the window while the film played and had
+iOS lay it out again on the way back as the bar reappeared, and the
+profile came back with a band of empty page at its foot (the owner's
+report; read from the code paths, not reproduced off the phone). Now the
+page underneath is never taken out or laid out again, and the status bar
+never changes. On the Profile tab,
+Movie's list also leaves only its own margin at its foot (`pageFoot`, in
+`src/navigation/pageFoot.ts`): the tab bar under it already clears the
+home indicator, where build 68 cleared it twice.
 
 It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
 the rows the grid already holds, the chapters being the eras as `editEras`
 arranges them (the author's names and moves), every time they change. The
 photographs no era holds (undated, or alone in their place or season and
-year) play in an Interlude, one per year, placed in time among the
-chapters. Nothing is stored and there is no query of its own, so a report,
+year) play in a chapter of their own under the year alone (an Interlude,
+one per year, in the code), placed in time among the chapters. Nothing is stored and there is no query of its own, so a report,
 a block or a delete leaves Movie as it leaves the grid, a locked page shows
 none, and a photograph you were tagged in stays in its author's gallery.
 A film plays muted and looping over its poster, on the scene's own clock
@@ -1072,7 +1096,9 @@ zones lie under them); VoiceOver hears the film as one adjustable
 element, swiped up and down, and it moves on by itself only once asked to
 play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
-`tests/movie-screens.test.ts`.
+`tests/movie-screens.test.ts`, and `tests/documentary.test.ts` (the view,
+the player and Year in Film drawn: their words and type, the one line, how
+they come up and what they leave of the status bar, and the list's foot).
 
 Share your year (1.4, your own profile, December and January): Year in
 Film's last card has one button, "Share your year", which the own profile

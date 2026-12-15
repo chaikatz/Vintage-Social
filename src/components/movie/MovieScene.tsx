@@ -21,7 +21,9 @@ const { dateline: DATELINE, caption: CAPTION } = SCENE_WORDS;
 
 /**
  * One photograph, as a scene: where and when it was taken above it, its
- * caption below, and the picture moving slowly in its frame (a Ken Burns
+ * caption below, both in the app's plain type (small and soft above, a
+ * calm size below; no capitals, no tracking, no italic), and the picture
+ * moving slowly in its frame (a Ken Burns
  * move, drawn from the film's clock on the native driver, so it stops when
  * the film does). The feed's copy of the photograph (never the original,
  * which is never uploaded), with the grid's small copy standing in until
@@ -29,9 +31,11 @@ const { dateline: DATELINE, caption: CAPTION } = SCENE_WORDS;
  * long one would otherwise pile hundreds of decoded photographs into the
  * image library's memory, which has no limit of its own.
  *
- * The amber stamp is the post's own choice, as everywhere in the app. A
- * film plays silent in the frame, and does not move (SceneFilm). Under
- * Reduce Motion nothing moves at all.
+ * The photograph is as it was posted: its own filter where that is not
+ * baked in, and the amber stamp where the post has one, as everywhere in
+ * the app; nothing is added to it and nothing taken away. A film plays
+ * silent in the frame, and does not move (SceneFilm). Under Reduce Motion
+ * nothing moves at all.
  *
  * The frame is sized from the room the words can take at the reader's
  * text size (sceneFrame, sceneWordsRoom), so at the largest sizes the
@@ -121,20 +125,18 @@ export function MovieScene({
 
 const styles = StyleSheet.create({
   scene: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: INSET },
+  // The room's light at a softer strength: the place and the date are the quieter of the two lines.
   dateline: {
-    fontFamily: type.mono,
-    fontSize: 11,
+    ...type.caption,
     lineHeight: DATELINE.line,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
-    color: colors.gold,
+    color: colors.onCamera,
+    opacity: 0.7,
     marginBottom: DATELINE.gap,
   },
-  frame: { overflow: "hidden", backgroundColor: "#000000" },
+  frame: { overflow: "hidden", backgroundColor: colors.camera },
   caption: {
-    fontFamily: type.serif,
-    fontStyle: "italic",
-    fontSize: 19,
+    ...type.body,
+    fontSize: 16,
     lineHeight: CAPTION.line,
     color: colors.onCamera,
     marginTop: CAPTION.gap,

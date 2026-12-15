@@ -153,7 +153,7 @@ describe("the pages that answer", () => {
     ];
     for (const [file, hook, ref] of views) {
       const src = code(file);
-      expect(src, file).toMatch(/import \{ useTopOnAgain \} from "@\/navigation\/tabAgain"/);
+      expect(src, file).toMatch(/import \{ (?:\w+, )*useTopOnAgain(?:, \w+)* \} from "@\/navigation\/tabAgain"/);
       expect(src, file).toMatch(hook);
       expect(src, file).toMatch(ref);
     }
