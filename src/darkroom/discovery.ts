@@ -307,11 +307,18 @@ export interface DayResult {
   /**
    * In the order they are shown: the years newest first, each year's in
    * the order they were taken. At the day reach every photograph of the
-   * anniversary, however many; reaching wider, the anniversary's own
-   * photographs, every one, and a few from around it.
+   * anniversary, however many, screenshots and saved pictures among them
+   * (`onTheDay`); reaching wider, the anniversary's own photographs,
+   * every one, and a few from around it.
    */
   prints: Print[];
-  /** How many moments those are — a burst is one — which is what decides whether the day holds enough. */
+  /**
+   * How many moments the camera's photographs among them make — a burst
+   * is one, and a screenshot or a saved picture is none — which is what
+   * decides whether the day holds enough to open the room on, or must
+   * reach wider. A day of screenshots is shown whole, but it is not the
+   * day the room opens on.
+   */
   moments: number;
   /** Each year that holds any of them, newest first, with how many it holds. */
   years: { year: number; count: number }[];
@@ -327,7 +334,29 @@ export function anniversary(year: number, month: number, day: number): Date {
   return new Date(year, month, day);
 }
 
-/** From the start of the day `days` before a date to the end of the day `days` after it, in local time. */
+/**
+ * From the start of the day `days` before a date to the end of the day
+ * `days` after it, in local time: the phone's own calendar, in the time
+ * zone the phone is in now.
+ *
+ * Not the time zone a photograph was taken in. Photos keeps when the
+ * shutter fired as one instant (`creationDate`), not the time on the
+ * clock where it fired, so a photograph taken at 11 PM on the 22nd in
+ * Los Angeles is, to a phone now in London, 7 AM on the 23rd, and it is
+ * shown on the 23rd. The offset a camera writes into the file itself
+ * (OffsetTimeOriginal, from an iPhone) is not among what a question to
+ * the library hands back: expo-media-library reads it only by opening
+ * the photograph's whole original, one photograph at a time (and for a
+ * Live Photo writing its film out too), and under Optimize iPhone
+ * Storage the original of most old photographs is in iCloud, not on the
+ * phone. Photos keeps the zone it records for its own views to itself.
+ * A photograph's place would stand in for it only through the same
+ * one-at-a-time read and a map of the world's zones the app does not
+ * carry. Either would cost far more than the day itself, for every
+ * photograph within a day either side of every anniversary, and still
+ * miss the ones whose original is not on the phone; so the day is read
+ * in the phone's own time zone, as everything else in the room is.
+ */
 function around(date: Date, days: number): TimeRange {
   return {
     from: new Date(date.getFullYear(), date.getMonth(), date.getDate() - days).getTime(),
@@ -335,9 +364,9 @@ function around(date: Date, days: number): TimeRange {
   };
 }
 
-/** Calendar days between a print and a date, whatever the clocks did in between. */
-function daysFrom(p: Print, date: Date): number {
-  const d = new Date(p.takenAt);
+/** Calendar days between a moment and a date, whatever the clocks did in between. */
+function daysFrom(t: number, date: Date): number {
+  const d = new Date(t);
   const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const b = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.round(Math.abs(a - b) / DAY_MS);
@@ -437,7 +466,7 @@ function chooseForYear(moments: readonly Print[], date: Date): Print[] {
   for (const { days } of DAY_REACHES) {
     spreadApart(
       moments.filter((p) => {
-        const d = daysFrom(p, date);
+        const d = daysFrom(p.takenAt, date);
         return d > nearer && d <= days;
       }),
       chosen,
@@ -454,13 +483,31 @@ function joined(a: readonly Print[], b: readonly Print[]): Print[] {
 }
 
 /**
+ * Whether a photograph of the anniversary itself is shown: every one the
+ * library holds, whatever it is — a screenshot, a picture saved from a
+ * message or the web, a small one, a narrow one, one exactly a screen's
+ * size — since it was on the phone on that day, and the member asked for
+ * the day. Only a date that says the real one was lost is not a day at
+ * all (the turn of 1970, Photos' reference date: `isLostDate`). The
+ * room's usual rules (`isEligible`) still choose the few from around the
+ * day when it reaches wider, and still decide whether the day holds
+ * enough. Films are not photographs: the library is asked for
+ * photographs alone.
+ */
+function onTheDay(p: Print): boolean {
+  return !isLostDate(p.takenAt);
+}
+
+/**
  * The same calendar date in every earlier year.
  *
- * The day itself is read first, every photograph of it, in every year.
- * Only when every year together holds fewer than three moments does it
- * reach out to the week, and then to the season, for a few more from
- * around the date; every photograph of the day itself is still shown, so
- * widening never loses any of it. `maxReach` stops it early: the room's
+ * The day itself is read first, every photograph of it, in every year
+ * (`onTheDay`). Only when the camera's photographs of every year together
+ * make fewer than three moments does it reach out to the week, and then
+ * to the season, for a few more from around the date; every photograph of
+ * the day itself is still shown, so widening never loses any of it. A day
+ * of screenshots alone is shown whole, with a few from around it, and is
+ * not the day the room opens on. `maxReach` stops it early: the room's
  * first decision asks only whether the day itself holds enough, and can
  * then turn to Surprise without waiting for two wider sweeps it would
  * throw away.
@@ -490,14 +537,16 @@ export async function onThisDay(
   const usable = (frames: readonly Print[]) => frames.filter((p) => isEligible(p, { now }));
 
   // The day itself, every photograph of it.
-  const days = await Promise.all(dates.map(async (date) => usable(await readAll(lib, around(date, 0)))));
+  const days = await Promise.all(dates.map(async (date) => (await readAll(lib, around(date, 0))).filter(onTheDay)));
+  // Of those, the camera's own, by the room's usual rules: what decides whether the day holds enough.
+  const camera = days.map(usable);
   let shown: Print[][] = days;
-  let moments = days.reduce((n, d) => n + condense(d).length, 0);
+  let moments = camera.reduce((n, d) => n + condense(d).length, 0);
   let reach: DayReach = DAY_REACHES[0].reach;
 
   // Reaching wider, a few more from around the date in each year, the day's own kept whole.
   const widest = Math.max(0, DAY_REACHES.findIndex((r) => r.reach === (opts.maxReach ?? "season")));
-  let carried: Print[][] = days.map((d, k) => chooseForYear(condense(d), dates[k]));
+  let carried: Print[][] = camera.map((d, k) => chooseForYear(condense(d), dates[k]));
   for (let i = 1; i <= widest && moments < ON_THIS_DAY_MINIMUM; i++) {
     const tier = DAY_REACHES[i];
     reach = tier.reach;
@@ -517,6 +566,29 @@ export async function onThisDay(
     moments,
     years: byYear.map((y) => ({ year: y.year, count: y.prints.length })),
   };
+}
+
+/**
+ * Whether photographs taken at these moments could be among today's On
+ * this day: on the anniversary in an earlier year, or near enough to it
+ * to be one of the few from around it (the season's fourteen days either
+ * side, across New Year as well). The room reads the day again when the
+ * library says photographs like these have come in — brought down from
+ * iCloud, taken on another of the member's devices, added to a Shared
+ * Library — and not for the ones just taken, which never are. A moment
+ * the library could not date, or dated only with a lost date, is none.
+ */
+export function withinDayReach(takenAt: readonly (number | null | undefined)[], now: number): boolean {
+  const today = new Date(now);
+  const widest = DAY_REACHES[DAY_REACHES.length - 1].days;
+  return takenAt.some((t) => {
+    if (typeof t !== "number" || isLostDate(t)) return false;
+    const year = new Date(t).getFullYear();
+    // The anniversary in its own year, and either side of it for the turn of the year.
+    return [year - 1, year, year + 1].some(
+      (y) => y < today.getFullYear() && daysFrom(t, anniversary(y, today.getMonth(), today.getDate())) <= widest,
+    );
+  });
 }
 
 /**

@@ -182,15 +182,22 @@ export class Visit {
     this.day = { day: localDay(at), result };
   }
 
-  /** Today's On this day, asked to the end; asked again while it is being read, the same reading is waited for. */
+  /**
+   * Today's On this day, asked to the end; asked again while it is being
+   * read, the same reading is waited for. It is kept for the day it was
+   * asked on, not the day it was answered on: a reading begun at a minute
+   * to midnight is yesterday's anniversary, and is not handed back as
+   * today's.
+   */
   askDay(background = false): Promise<DayResult> {
     const known = this.knownDay();
     if (known) return Promise.resolve(known);
     if (this.dayAsked) return this.dayAsked;
+    const now = Date.now();
     const asked: Promise<DayResult> = this.oldest()
-      .then((oldest) => onThisDay(this.lib(background), { now: Date.now(), oldest }))
+      .then((oldest) => onThisDay(this.lib(background), { now, oldest }))
       .then((result) => {
-        if (this.dayAsked === asked) this.remember(result);
+        if (this.dayAsked === asked) this.remember(result, now);
         return result;
       });
     this.dayAsked = asked;
@@ -378,8 +385,15 @@ export class Visit {
     this.surprises.delete(d);
   }
 
-  /** Photos said the library changed: what was counted is counted again when next asked. */
-  libraryChanged(whole: boolean): void {
+  /**
+   * Photos said the library changed: what was counted is counted again
+   * when next asked. On this day is let go when the whole library changed,
+   * and when `day` says photographs came in that could be among it
+   * (`withinDayReach`): photographs from iCloud or another of the member's
+   * devices arrive as small changes, and a day kept through them went on
+   * without them until the next day.
+   */
+  libraryChanged(whole: boolean, day = whole): void {
     yearCache = null;
     // Lately and the occasions are read again when next asked: photographs come and go from them.
     dropOccasions();
@@ -391,7 +405,7 @@ export class Visit {
     // A count or a day still being read answers its own callers, but is
     // not kept, nor joined: the next ask reads the library as it is now.
     this.yearsAsked = null;
-    if (whole) {
+    if (whole || day) {
       this.day = null;
       this.dayAsked = null;
     }

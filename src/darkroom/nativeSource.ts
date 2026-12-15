@@ -1,5 +1,5 @@
 import * as MediaLibrary from "expo-media-library";
-import { MAX_PAGE } from "./eligibility";
+import { EARLIEST_PLAUSIBLE, MAX_PAGE } from "./eligibility";
 import type { LibrarySource, Page, PageRequest, Print, TimeRange } from "./types";
 
 /**
@@ -59,8 +59,21 @@ export const nativeSource: LibrarySource = {
     return { prints: page.assets.map(toPrint), hasNextPage: page.hasNextPage };
   },
 
+  /**
+   * Asked from 1900, as `oldestPhotoTime` in src/utils/library.ts asks
+   * it. A photograph with no date at all sorts first going up, and its
+   * missing date read as an empty library: On this day then looked in no
+   * year at all, and the room said there was nothing in it. One dated
+   * before 1900 says nothing about where the library begins either.
+   */
   async oldest() {
-    const page = await MediaLibrary.getAssetsAsync({ mediaType: "photo", first: 1, sortBy: [["creationTime", true]] });
-    return page.assets[0]?.creationTime ?? null;
+    const page = await MediaLibrary.getAssetsAsync({
+      mediaType: "photo",
+      createdAfter: EARLIEST_PLAUSIBLE - 1,
+      first: 1,
+      sortBy: [["creationTime", true]],
+    });
+    const taken = page.assets[0]?.creationTime;
+    return typeof taken === "number" && Number.isFinite(taken) ? taken : null;
   },
 };
