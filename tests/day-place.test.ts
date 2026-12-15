@@ -609,9 +609,10 @@ describe("the Privacy Policy (a draft for the owner)", () => {
     expect(paragraph).toContain("It does not name the country you are usually in");
     expect(paragraph).toContain("Nothing about your library, and no place or point, is sent to us or to anyone else to make it.");
     expect(paragraph).toContain("The counts, their years and the place a reminder names are kept on this iPhone");
-    // Marked as a draft where the words are kept.
+    // Marked as the owner's approved words where they are kept, no longer a draft.
     const source = readFileSync(path.join(import.meta.dirname, "..", "src/legal/documents.ts"), "utf8");
-    expect(source).toContain("DRAFT for release 1.4, waiting on the owner's approval: On this day");
+    expect(source).toContain("Release 1.4's words, approved by the owner on 15 December 2026: On this");
+    expect(source).not.toContain("DRAFT for release 1.4");
   });
 });
 

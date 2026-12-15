@@ -165,11 +165,12 @@ describe("the card for 1.4", () => {
     expect(PRIVACY_POLICY).toContain("a reminder may instead say where you were on that day in one of those years");
     expect(PRIVACY_POLICY).toContain("The place is the one you chose for one of your own posts from that day, or the country your library records the day’s photographs were taken in.");
     expect(PRIVACY_POLICY).toContain("Nothing about your library, and no place or point, is sent to us or to anyone else to make it.");
-    // Marked as a draft where the words are kept, and where the policy's draft is.
+    // Marked as approved by the owner, with the policy's words for it, no longer a draft.
     // The comments as one line each.
     const raw = (file: string) => readFileSync(path.join(root, file), "utf8").replace(/\n\s*\*\s?/g, " ");
-    expect(raw("src/components/PolicyNews.tsx")).toContain("That second sentence is a DRAFT, waiting on the owner's approval");
-    expect(raw("src/legal/documents.ts")).toContain("the last sentence of the PRIVACY POLICY card's 1.4 news (NEWS in src/components/PolicyNews.tsx)");
+    expect(raw("src/components/PolicyNews.tsx")).toContain("approved by the owner with the Privacy Policy's words for it (src/legal/documents.ts) on 15 December 2026");
+    expect(raw("src/components/PolicyNews.tsx")).not.toContain("DRAFT");
+    expect(raw("src/legal/documents.ts")).toContain("Release 1.4's words, approved by the owner on 15 December 2026");
   });
 
   it("names no version, as nothing the app says of Share your year does: it first ships in 1.3.1, and reads true in any version", () => {

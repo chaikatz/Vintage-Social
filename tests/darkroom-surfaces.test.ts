@@ -663,7 +663,7 @@ describe("the privacy policy", () => {
     // a post from the roll goes into the Memory Room's list (src/darkroom/posted.ts), so the policy
     // cannot say it keeps nothing.
     expect(text).toContain(
-      "The Post tab shows your newest photographs first; it reads them on your phone while the tab is open and writes nothing down about them except which ones you post, in the list below.",
+      "The Post tab shows your newest photographs and videos first; it reads them on your phone while the tab is open and writes nothing down about them except which ones you post, in the list below.",
     );
     // It no longer counts this date's photographs in earlier years: that was its On this day door's.
     expect(text).not.toMatch(/counts the photographs you took on today/);

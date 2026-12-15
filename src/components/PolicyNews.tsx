@@ -44,10 +44,9 @@ const NEWS_1_3 =
 /**
  * This publication's news (LEGAL_UPDATED, 1.4's): Share your year, which
  * first ships in 1.3.1, so it names no version; then On this day's
- * reminders naming a place (src/memories/dayPlace.ts). That second
- * sentence is a DRAFT, waiting on the owner's approval with the Privacy
- * Policy's words for it (src/legal/documents.ts): if those are not
- * approved, it goes with them.
+ * reminders naming a place (src/memories/dayPlace.ts), approved by the
+ * owner with the Privacy Policy's words for it (src/legal/documents.ts)
+ * on 15 December 2026.
  */
 const NEWS =
   "In December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted. An On this day reminder may now say where you were that day, from the place on one of your own posts or where your library records the photographs were taken: it works that out on the phone and sends us nothing about your library.";
