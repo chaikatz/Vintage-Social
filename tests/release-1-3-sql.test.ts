@@ -226,7 +226,7 @@ describe("the review account's photographs (19)", () => {
   const SOURCES = [
     "00000024-0000-4000-8001-000000000002",
     "0000004b-0000-4000-8001-000000000001",
-    "00000030-0000-4000-8001-000000000005",
+    "0000007f-0000-4000-8001-000000000004",
   ];
 
   it("copies three house photographs, each in the seed, from Wikimedia Commons, public domain or CC0, its page named in the header", () => {
@@ -259,15 +259,17 @@ describe("the review account's photographs (19)", () => {
     );
     expect(code(t)).toContain("insert into public.posts (id, author_id, media_type, media_path, thumb_path, width, height, filter_id, show_date_stamp, caption, taken_at, location, lat, lng, created_at)");
     // The place each shows, with its point, for the review account's Map and Places (the review notes).
-    for (const place of ["'Joshua Tree', 33.8734, -115.9010", "'Vaduz', 47.1410, 9.5209", "'Sylva, North Carolina', 35.3737, -83.2257"]) {
+    for (const place of ["'Joshua Tree', 33.8734, -115.9010", "'Vaduz', 47.1410, 9.5209"]) {
       expect(code(t), place).toContain(place);
     }
+    // The third is Joshua Tree again, at the first one's point (neither Commons nor Flickr geotags it).
+    expect(code(t).split("'Joshua Tree', 33.8734, -115.9010").length - 1).toBe(2);
     expect(read("supabase/production/21_release_1_3_verify.sql")).toContain("and p.location is not null and p.lat is not null and p.lng is not null");
     expect(code(t)).toContain("on conflict (id) do nothing;");
     for (const caption of [
       "Joshua Tree. Public domain, from Wikimedia Commons.",
       "Near Vaduz. Public domain, from Wikimedia Commons.",
-      "Sylva, North Carolina. CC0, from Wikimedia Commons.",
+      "Joshua Tree National Park. Public domain, from Wikimedia Commons.",
     ]) {
       expect(t, caption).toContain(`'${caption}'`);
     }

@@ -42,7 +42,7 @@ $fn$;
 insert into tests.results (name, expected, actual) values
   ('the house seed holds the three sources, house photographs from Wikimedia Commons', '3',
    (select count(*)::text from public.posts p join public.profiles a on a.id = p.author_id
-     where p.id in ('00000024-0000-4000-8001-000000000002', '0000004b-0000-4000-8001-000000000001', '00000030-0000-4000-8001-000000000005')
+     where p.id in ('00000024-0000-4000-8001-000000000002', '0000004b-0000-4000-8001-000000000001', '0000007f-0000-4000-8001-000000000004')
        and a.is_house and p.removed_at is null and p.media_path ~ '^https://(upload|thumb)\.wikimedia\.org/'));
 
 -- Without a review account, 19 stops before adding anything, in its words
@@ -85,14 +85,14 @@ update public.posts set thumb_path = (select thumb_path from r19_thumb) where id
 \o
 insert into tests.results (name, expected, actual) values
   ('three photographs, the review account''s, each its source''s file, shape, film and date taken, its own caption, and the place it shows with its point',
-   '3,3,3,true,Joshua Tree 33.8734 -115.901 | Vaduz 47.141 9.5209 | Sylva, North Carolina 35.3737 -83.2257',
+   '3,3,3,true,Joshua Tree 33.8734 -115.901 | Vaduz 47.141 9.5209 | Joshua Tree 33.8734 -115.901',
    (select count(*)::text from public.posts where id in :ids) || ',' ||
    (select count(*)::text from public.posts p join public.profiles a on a.id = p.author_id where p.id in :ids and a.username = 'app_review') || ',' ||
    (select count(*)::text
       from public.posts p
       join (values ('0a190000-0000-4000-8000-000000000001'::uuid, '00000024-0000-4000-8001-000000000002'::uuid),
                    ('0a190000-0000-4000-8000-000000000002'::uuid, '0000004b-0000-4000-8001-000000000001'::uuid),
-                   ('0a190000-0000-4000-8000-000000000003'::uuid, '00000030-0000-4000-8001-000000000005'::uuid)) v(id, source) on v.id = p.id
+                   ('0a190000-0000-4000-8000-000000000003'::uuid, '0000007f-0000-4000-8001-000000000004'::uuid)) v(id, source) on v.id = p.id
       join public.posts s on s.id = v.source
      where p.media_type = s.media_type and p.media_path = s.media_path and p.thumb_path is not distinct from s.thumb_path
        and p.width is not distinct from s.width and p.height is not distinct from s.height
@@ -101,7 +101,7 @@ insert into tests.results (name, expected, actual) values
        and not p.show_date_stamp and p.removed_at is null
        and p.caption like '%from Wikimedia Commons.') || ',' ||
    (select (string_agg(caption, ' | ' order by created_at desc)
-              = 'Joshua Tree. Public domain, from Wikimedia Commons. | Near Vaduz. Public domain, from Wikimedia Commons. | Sylva, North Carolina. CC0, from Wikimedia Commons.')::text
+              = 'Joshua Tree. Public domain, from Wikimedia Commons. | Near Vaduz. Public domain, from Wikimedia Commons. | Joshua Tree National Park. Public domain, from Wikimedia Commons.')::text
       from public.posts where id in :ids) || ',' ||
    (select string_agg(location || ' ' || lat::text || ' ' || lng::text, ' | ' order by created_at desc)
       from public.posts where id in :ids));
