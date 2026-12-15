@@ -192,7 +192,10 @@ describe("Movie under the poster", () => {
     expect(line.props.accessibilityRole).toBe("button");
     expect(line.style.borderWidth ?? 0).toBe(0);
     expect(line.style.backgroundColor).toBeUndefined();
-    expect(line.style.minHeight).toBeGreaterThanOrEqual(44);
+    // A finger's 44 points to press, with the line itself no taller than its words need.
+    const slop = line.props.hitSlop as { top: number; bottom: number };
+    expect((line.style.minHeight as number) + slop.top + slop.bottom).toBeGreaterThanOrEqual(44);
+    expect(line.style.minHeight as number).toBeLessThan(44);
     const words = textNamed("Your 2026 in film")!;
     expectPlain(words.style, "Your 2026 in film");
     expect(words.style.color).toBe(colors.ink);
