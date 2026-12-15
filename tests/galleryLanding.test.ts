@@ -550,7 +550,9 @@ describe("the cards drawn only on the way down", () => {
     // Frame only: the small copy when it stands in, else nothing. One image either way,
     // so the small copy gives way to the photograph by a change of source.
     expect(media).toMatch(/const inFrame = frameOnly \? \(standIn \? thumb : null\) : url;/);
-    expect(media).toMatch(/\{inFrame \? \(\s*<Animated\.View style=\{\[StyleSheet\.absoluteFill, zoomStyle\]\}>\s*<Image\s+source=\{inFrame\}/);
+    // Inside the print the pinch moves, which is drawn either way: the stamp and the film are on it with
+    // or without a picture (tests/feed-hold.test.ts).
+    expect(media).toMatch(/<Animated\.View style=\{\[StyleSheet\.absoluteFill, zoomStyle\]\}>\s*\{inFrame \? \(\s*<Image\s+source=\{inFrame\}/);
     expect(media).toMatch(/placeholder=\{thumb && thumb !== inFrame \? thumb : undefined\}/);
     expect(media.match(/<Image\b/g)).toHaveLength(3);
     const poster = tags(media, "VideoPoster")[0] ?? "";

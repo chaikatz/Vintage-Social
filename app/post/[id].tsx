@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Screen } from "@/components/Screen";
 import { Avatar } from "@/components/Avatar";
 import { PostMedia } from "@/components/PostMedia";
+import { FeedScrollView } from "@/components/FeedScroll";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PostSkeleton } from "@/components/Skeleton";
@@ -139,7 +140,8 @@ export default function PostDetail() {
   const myTag = shownTags.find((t) => t.user_id === userId);
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    // Stands still while the photograph is pinched (src/components/FeedScroll.tsx).
+    <FeedScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: "" }} />
 
       {/* Laid out as a feed card, because that is what it is: who, then the
@@ -297,7 +299,7 @@ export default function PostDetail() {
           <Feather name="chevron-right" size={15} color={colors.inkFaint} />
         </Pressable>
       ) : null}
-    </ScrollView>
+    </FeedScrollView>
   );
 }
 

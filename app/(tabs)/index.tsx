@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from "react-native";
+import { StyleSheet, View, type FlatList, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken } from "react-native";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { focusManager, onlineManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen } from "@/components/Screen";
 import { PostCard } from "@/components/PostCard";
+import { FeedFlatList } from "@/components/FeedScroll";
 import { EditorialPostCard } from "@/components/feed/EditorialPostCard";
 import { EditorialPendingCard } from "@/components/feed/EditorialPendingCard";
 import { PendingPostCard } from "@/components/PendingPostCard";
@@ -373,7 +374,8 @@ export default function Home() {
 
   return (
     <Screen padded={false} style={paper}>
-      <FlatList
+      {/* Stands still while a photograph in it is pinched (src/components/FeedScroll.tsx). */}
+      <FeedFlatList
         ref={listRef}
         data={posts}
         keyExtractor={(p) => p.id}
