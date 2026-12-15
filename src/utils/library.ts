@@ -84,28 +84,47 @@ const EARLIEST_YEAR = 1900;
  * until the library says there are no more, or until `limit` when there
  * is one. The library leaves out a photograph taken at either moment
  * exactly. A read that fails part way keeps what it had.
+ *
+ * Each page goes on from the moment the last one stopped at, not from a
+ * cursor, as the Memory Room reads a day (`readAll` in
+ * src/darkroom/discovery.ts). Photos finds a cursor by its photograph,
+ * and when that photograph was deleted between two pages — or moved, its
+ * date changed — the next page failed outright and the rest of the day
+ * was left out, or started again from the top. A moment cannot be taken
+ * away. The next page starts at the last one's own moment, so frames
+ * that share it are not skipped, and a frame read twice is kept once; a
+ * page that brings nothing new steps past that moment.
  */
 async function readBetween(after: Date, before: Date, limit = Infinity): Promise<LibraryPhoto[]> {
   const out: LibraryPhoto[] = [];
-  let cursor: string | undefined;
-  while (out.length < limit) {
+  const seen = new Set<string>();
+  const from = after.getTime();
+  let until = before.getTime();
+  while (out.length < limit && until > from) {
     let page: MediaLibrary.PagedInfo<MediaLibrary.Asset>;
     try {
       page = await MediaLibrary.getAssetsAsync({
         mediaType: "photo",
         createdAfter: after,
-        createdBefore: before,
+        createdBefore: until,
         sortBy: [["creationTime", false]],
         first: Math.min(PAGE, limit - out.length),
-        ...(cursor ? { after: cursor } : {}),
       });
     } catch {
       break;
     }
-    for (const asset of page.assets) out.push(toPhoto(asset));
-    // A page that brings nothing, or no new place to go on from, ends it.
-    if (!page.hasNextPage || page.assets.length === 0 || !page.endCursor || page.endCursor === cursor) break;
-    cursor = page.endCursor;
+    let fresh = 0;
+    for (const asset of page.assets) {
+      if (seen.has(asset.id)) continue;
+      seen.add(asset.id);
+      out.push(toPhoto(asset));
+      fresh += 1;
+    }
+    const last = page.assets[page.assets.length - 1]?.creationTime;
+    // A page that brings nothing, or no moment to go on from, ends it.
+    if (!page.hasNextPage || page.assets.length === 0 || typeof last !== "number" || !Number.isFinite(last)) break;
+    // The library's bound is strict: a millisecond past the last moment keeps the frames that share it.
+    until = fresh > 0 && last + 1 < until ? last + 1 : last;
   }
   return out;
 }
@@ -154,6 +173,14 @@ export async function oldestPhotoTime(): Promise<number | null> {
  * next day's, in local time. Null when that year has no such day: the
  * 29th of February is not looked for in a year without one, rather than
  * read as the 1st of March.
+ *
+ * Local time is the phone's time zone now, not the one a photograph was
+ * taken in: Photos hands back when the shutter fired as one instant, and
+ * the offset the camera wrote is in the file's own EXIF, read only by
+ * opening each photograph's original. A photograph taken late in the
+ * evening in another time zone can fall on the next day here, or the
+ * day before, as it does in the Memory Room (`around` in
+ * src/darkroom/discovery.ts says why that is not read).
  */
 export function sameDayIn(year: number, month: number, date: number): { from: Date; to: Date } | null {
   const from = new Date(year, month, date);

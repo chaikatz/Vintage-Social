@@ -28,6 +28,8 @@ const phone = vi.hoisted(() => ({
   calls: [] as Record<string, unknown>[],
   /** Calls past this many throw, as Photos does when a cursor's photograph has gone. */
   failFrom: Infinity,
+  /** Run as each call arrives, before it is answered: the library changing between two pages. */
+  beforeAnswer: null as ((options: Record<string, unknown>) => void) | null,
   permission: { granted: true, status: "granted", canAskAgain: true, accessPrivileges: "all" } as Record<string, unknown>,
   permissionFails: false,
   asked: 0,
@@ -79,6 +81,7 @@ vi.mock("expo-media-library", () => ({
       phone.inFlight -= 1;
     }
     if (phone.calls.length > phone.failFrom) throw new Error("Couldn't find cursor");
+    phone.beforeAnswer?.(options);
     const type = (options.mediaType as string) ?? "photo";
     let list = phone.assets.filter((a) => a.mediaType === type);
     // A comparison with no date is never true, as in a Core Data predicate.
@@ -163,6 +166,7 @@ beforeEach(() => {
   phone.assets = [];
   phone.calls = [];
   phone.failFrom = Infinity;
+  phone.beforeAnswer = null;
   phone.permission = { granted: true, status: "granted", canAskAgain: true, accessPrivileges: "all" };
   phone.permissionFails = false;
   phone.asked = 0;
@@ -214,13 +218,41 @@ describe("On this day from the library", () => {
     expect(days[0].photos).toHaveLength(1000);
     // Newest first, and each one exactly once.
     expect(days[0].photos.map((p) => p.id)).toEqual(wedding.map((a) => a.id).reverse());
-    // Read a page at a time, each going on from the last one's end.
+    // Read a page at a time, each going on from the moment the last one
+    // stopped at (a millisecond past it, the bound being strict), never
+    // from a cursor, which fails when its photograph is deleted.
     const reads = dayCalls().filter((c) => new Date(ms(c.createdBefore)).getFullYear() === 2021);
     expect(reads.length).toBeGreaterThan(1);
-    expect(reads[0].after).toBeUndefined();
+    expect(reads.length).toBeLessThanOrEqual(Math.ceil(1000 / (reads[0].first as number)) + 1);
+    expect(reads.every((c) => c.after === undefined)).toBe(true);
+    expect(ms(reads[0].createdBefore)).toBe(new Date(2021, 10, 3).getTime());
+    const taken = new Set(wedding.map((a) => a.creationTime));
     for (const [i, read] of reads.entries()) {
-      if (i > 0) expect(read.after).toBe(days[0].photos[i * (reads[0].first as number) - 1].id);
+      if (i === 0) continue;
+      expect(ms(read.createdBefore)).toBeLessThan(ms(reads[i - 1].createdBefore));
+      expect(taken.has(ms(read.createdBefore) - 1)).toBe(true);
     }
+  });
+
+  it("loses none of a heavy day when a photograph is deleted between two of its pages", async () => {
+    photo(new Date(2015, 5, 1)); // the oldest
+    const wedding = Array.from({ length: 450 }, (_, i) => photo(new Date(2021, 10, 2, 8, i)));
+    // The member deletes one as the day is read: the last of the first page, the photograph a cursor would go on from.
+    const gone = wedding[wedding.length - 200];
+    let reads = 0;
+    phone.beforeAnswer = (options) => {
+      if (options.createdBefore == null || new Date(ms(options.createdBefore) - 1).getFullYear() !== 2021) return;
+      reads += 1;
+      if (reads === 2) phone.assets = phone.assets.filter((a) => a !== gone);
+    };
+
+    const days = await photosOnThisDay(TODAY);
+
+    // Before, the next page went on from the deleted photograph, Photos could not find it, and the day stopped at 200.
+    // The one deleted was read before it went; every one after it is here too.
+    expect(reads).toBeGreaterThan(1);
+    expect(days[0].photos).toHaveLength(450);
+    expect(days[0].photos.map((p) => p.id)).toEqual(wedding.map((a) => a.id).reverse());
   });
 
   it("asks for photographs only, so a film taken that day is not among them", async () => {

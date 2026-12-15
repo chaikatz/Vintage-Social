@@ -529,11 +529,17 @@ There are four ways in, chosen in Contents (the chapter name, or the
 CONTENTS tab in the running head, which says what is inside until it is
 first opened), and the stretches of the library Contents lists besides.
 *On this day* is this date in earlier years: every photograph of the day,
-year by year, newest year first, each year's in the order taken, with
-each year and its count listed under the line in Contents. When the day
-holds fewer than three moments it widens to the week and then the season
-for a few more (at most four moments a year from around it), keeping every
-photograph of the day itself. Nothing caps it.
+screenshots and pictures saved from elsewhere among them, year by year,
+newest year first, each year's in the order taken, with each year and its
+count listed under the line in Contents. When the camera's photographs of
+the day make fewer than three moments it widens to the week and then the
+season for a few more (at most four moments a year from around it, chosen
+by the room's usual rules), keeping every photograph of the day itself.
+Nothing caps it. Photographs that come in for the day while the room is
+open (from iCloud, another device, a Shared Library) are read into it, and
+a chapter kept from earlier in the day takes in what came since. The day
+is the phone's calendar day where it is now: Photos gives the instant a
+photograph was taken, not the time zone it was taken in.
 *Surprise me* deals rolls of 24 from anywhere older than 90 days, weighted
 towards older and fuller years, and passes over what was looked at in the
 last three weeks, posted in the last year, or set aside. *By year* is an

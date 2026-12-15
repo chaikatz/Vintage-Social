@@ -9,10 +9,10 @@ import {
   DEFAULT_DAY_MINIMUM,
   dropOnSettle,
   endingOf,
+  foldDay,
   JUMP_HALF_MS,
   keptStillHolds,
   opensOnThisDay,
-  pageAmong,
   placeIndex,
   startIndex,
   type Chapter,
@@ -27,7 +27,7 @@ import { warmIds } from "@/components/darkroom/plateImage";
 import { Visit } from "@/components/darkroom/visit";
 import type { DayState, EmptyWhy } from "@/components/darkroom/words";
 import { readAccess, requestAccess, type LibraryAccess } from "./access";
-import { REDISCOVERY_AGE_DAYS, type DayResult, type YearCount } from "./discovery";
+import { REDISCOVERY_AGE_DAYS, withinDayReach, type DayResult, type YearCount } from "./discovery";
 import type { OccasionsView } from "./occasions";
 import { dayFinished, finishDay, flushHistory, localDay, markSeen, SEEN_AFTER_MS } from "./history";
 import {
@@ -78,14 +78,17 @@ import type { DarkroomMode, DayReach, Print, Span } from "./types";
  * deals on with a new seed, the deck's prints excluded and counted toward
  * the roll; a year builds its edit again and carries on after the deck;
  * On this day shows the deck and asks the day again in the background,
- * to learn how far it reached. In every case the year index is read again
- * after the first print, and a chapter that can deal no further ends on
- * its end page: nothing waits on a reader that does not exist.
+ * to learn how far it reached and to take in every photograph of it. In
+ * every case the year index is read again after the first print, and a
+ * chapter that can deal no further ends on its end page: nothing waits on
+ * a reader that does not exist.
  *
- * Sequences only ever grow at the end. The exception is a print that has
- * left the chapter — put back from the shelf, or gone from the library —
- * which is taken out once the member has turned past it, with the pager
- * told to keep its place (`rebase`).
+ * Sequences only ever grow at the end. The exceptions are a print that
+ * has left the chapter — put back from the shelf, or gone from the
+ * library — which is taken out once the member has turned past it, and On
+ * this day read again (`takeDay`), whose photographs come in where they
+ * fall in the day; either way the pager is told to keep its place
+ * (`rebase`).
  *
  * Everything is read on the phone. Nothing here is sent anywhere.
  */
@@ -376,6 +379,36 @@ export function useDarkroom(params: RoomParams) {
   // --- showing -----------------------------------------------------------------
 
   /**
+   * On this day as just read, taken into its chapter: the one on the stage
+   * and the position kept for it, if either was showing an earlier reading
+   * (`foldDay`). A deck restored from disk learns how far the day reached,
+   * and takes back the day's prints from before the twenty it kept (§10.8);
+   * a chapter kept from a visit earlier today, or open while photographs
+   * came in from iCloud, takes in every photograph that came in since. The
+   * member is left on the same print, and those put in ahead of it have the
+   * pager told to keep its place.
+   */
+  const takeDay = useCallback(
+    (result: DayResult) => {
+      if (!mounted.current) return;
+      const key = chapterKey("on-this-day", null, 0);
+      const c = live.current.chapter;
+      if (c?.key === key && live.current.view.kind === "prints") {
+        const folded = foldDay(c.prints, c.index, result.prints);
+        if (folded) commit({ chapter: { ...c, ...folded, reach: result.reach, rebase: c.rebase + 1 } });
+        else if (c.reach !== result.reach) commit({ chapter: { ...c, reach: result.reach } });
+      }
+      // Kept already, as the member chose another chapter: the kept position is put right too.
+      const kept = recallChapter(key);
+      if (kept) {
+        const folded = foldDay(kept.prints, kept.index, result.prints);
+        if (folded || kept.reach !== result.reach) keepChapter(key, { ...kept, ...folded, reach: result.reach });
+      }
+    },
+    [commit],
+  );
+
+  /**
    * Reads that wait for the first print: the year index, the whole day,
    * the open year's months. In the background, so the chapter on the
    * stage deals its next prints ahead of them.
@@ -386,40 +419,17 @@ export function useDarkroom(params: RoomParams) {
     setTimeout(() => {
       if (!mounted.current) return;
       void loadYears(false, true);
-      if (!visit.knownDay()) {
-        askDay(true)
-          .then((result) => {
-            if (!mounted.current) return;
-            // A deck restored from disk without its reach learns it now, and
-            // takes back the day's prints from before the twenty it kept,
-            // with the member left on the same print (§10.8): those are put
-            // in ahead of the member, so the pager is told to keep its place.
-            const key = chapterKey("on-this-day", null, 0);
-            const c = live.current.chapter;
-            if (c?.key === key && c.reach == null) {
-              const index = pageAmong(result.prints, c.prints, c.index);
-              commit({
-                chapter:
-                  index == null
-                    ? { ...c, reach: result.reach }
-                    : { ...c, prints: result.prints, index, reach: result.reach, rebase: c.rebase + 1 },
-              });
-            }
-            // Kept already, as the member chose another chapter: the kept position is put right too.
-            const kept = recallChapter(key);
-            if (kept && kept.reach == null) {
-              const index = pageAmong(result.prints, kept.prints, kept.index);
-              if (index != null) keepChapter(key, { ...kept, prints: result.prints, index, reach: result.reach });
-            }
-          })
-          .catch(() => undefined);
-      }
+      // The whole day, as this visit reads it, taken into the day's chapter
+      // on the stage or kept: a deck restored from disk, or a chapter kept
+      // from earlier today, takes in what has come in since.
+      const known = visit.knownDay();
+      (known ? Promise.resolve(known) : askDay(true)).then(takeDay).catch(() => undefined);
       const c = live.current.chapter;
       if (c?.mode === "year" && c.year != null) void loadMonths(c.year, true);
       // Lately and the first occasions, so Contents has them when it opens: once a visit, or taken up from an earlier one.
       void loadOccasions();
     }, 0);
-  }, [visit, loadYears, askDay, commit, loadMonths, loadOccasions]);
+  }, [visit, loadYears, askDay, takeDay, loadMonths, loadOccasions]);
 
   const show = useCallback(
     (c: Omit<Chapter, "generation" | "rebase" | "failed">, d: Dealer | null) => {
@@ -1002,9 +1012,13 @@ export function useDarkroom(params: RoomParams) {
   // --- the library changing underneath (§8.4, §9.5) -------------------------------
 
   const libraryChanged = useCallback(
-    async (whole: boolean, deleted: readonly string[]) => {
+    async (whole: boolean, deleted: readonly string[], arrived: readonly (number | null | undefined)[] = []) => {
       if (!visit) return;
-      visit.libraryChanged(whole);
+      // Photographs that came in for this day in an earlier year, or near
+      // it — from iCloud, another of the member's devices, a Shared
+      // Library — are read into On this day; those just taken never are.
+      const day = whole || withinDayReach(arrived, Date.now());
+      visit.libraryChanged(whole, day);
       const access = await readAccess();
       if (!mounted.current) return;
       const before = live.current;
@@ -1012,6 +1026,14 @@ export function useDarkroom(params: RoomParams) {
       const missing = whole ? new Set<string>() : new Set([...before.missing, ...deleted]);
       commit({ access, missing, revision: before.revision + 1, years: whole ? null : before.years, occasions: null, occasionsReading: false });
       if (!isGranted(access)) return settleAccess(access);
+      // On this day, on the stage or kept, read again in the back line and
+      // taken in where the member is — unless the room opens it afresh
+      // below (its empty page looks again; the whole library changed under
+      // it on the stage), which reads it in the front line itself.
+      const dayKey = chapterKey("on-this-day", null, 0);
+      const reopening = before.where?.mode === "on-this-day" && (before.view.kind === "empty" || (whole && before.view.kind === "prints"));
+      const dayHeld = (before.view.kind === "prints" && before.chapter?.key === dayKey) || recallChapter(dayKey) != null;
+      if (day && dayHeld && !reopening) void askDay(true).then(takeDay).catch(() => undefined);
       const v = before.view;
       // The first chapter is still being dealt: it finishes with what it
       // has, rather than starting over on the default rule and dropping
@@ -1040,7 +1062,7 @@ export function useDarkroom(params: RoomParams) {
       // Lately and the occasions, read again from the library as it is now.
       if (before.occasions != null) void loadOccasions();
     },
-    [visit, commit, settleAccess, open, openDefault, begin, loadYears, loadOccasions],
+    [visit, commit, settleAccess, askDay, takeDay, open, openDefault, begin, loadYears, loadOccasions],
   );
 
   useEffect(() => {
@@ -1048,19 +1070,24 @@ export function useDarkroom(params: RoomParams) {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let whole = false;
     const deleted = new Set<string>();
+    // When the photographs that came in (or changed) were taken: whether On this day must be read again.
+    let arrived: (number | null | undefined)[] = [];
     let sub: { remove: () => void } | null = null;
     try {
       sub = MediaLibrary.addListener((event) => {
         if (!event.hasIncrementalChanges) whole = true;
         for (const a of event.deletedAssets ?? []) deleted.add(a.id);
+        for (const a of [...(event.insertedAssets ?? []), ...(event.updatedAssets ?? [])]) arrived.push(a?.creationTime);
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
           timer = null;
           const all = whole;
           const ids = [...deleted];
+          const times = arrived;
           whole = false;
           deleted.clear();
-          void libraryChanged(all, ids);
+          arrived = [];
+          void libraryChanged(all, ids, times);
         }, LIBRARY_SETTLE_MS);
       });
     } catch {
