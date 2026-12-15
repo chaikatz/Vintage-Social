@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     color: colors.onPhotoWord,
     textShadowColor: colors.onPhotoWordShadow,
     textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 8,
+    textShadowRadius: 10,
   },
   play: {
     position: "absolute",

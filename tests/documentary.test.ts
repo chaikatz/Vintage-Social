@@ -208,13 +208,14 @@ describe("the poster", () => {
     expect((word.style.bottom as number) + (word.style.lineHeight as number) / 2).toBe((disc.style.bottom as number) + (disc.style.height as number) / 2);
     expect(word.style.right as number).toBeGreaterThanOrEqual((disc.style.right as number) + (disc.style.width as number));
     expect(word.props.numberOfLines).toBe(1);
-    // Legible on a light picture by a soft shadow under its letters only: plain black, part see-through, blurred.
+    // Legible on a light picture by a soft shadow under its letters only: plain black, part see-through, blurred, and
+    // strong enough to hold the white on a very pale print (0.7, 10), still never a bar, a gradient or a scrim.
     expect(word.style.textShadowColor).toBe(colors.onPhotoWordShadow);
     const alpha = Number(String(colors.onPhotoWordShadow).match(/^rgba\(0, 0, 0, (0?\.\d+)\)$/)?.[1]);
-    expect(alpha).toBeGreaterThan(0);
-    expect(alpha).toBeLessThanOrEqual(0.6);
-    expect(word.style.textShadowRadius as number).toBeGreaterThanOrEqual(3);
-    expect(word.style.textShadowRadius as number).toBeLessThanOrEqual(10);
+    expect(alpha).toBeGreaterThanOrEqual(0.65);
+    expect(alpha).toBeLessThanOrEqual(0.75);
+    expect(word.style.textShadowRadius as number).toBeGreaterThanOrEqual(9);
+    expect(word.style.textShadowRadius as number).toBeLessThanOrEqual(12);
     expect(word.style.backgroundColor).toBeUndefined();
     expect(word.style.opacity).toBeUndefined();
   });

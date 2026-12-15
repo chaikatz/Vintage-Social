@@ -86,7 +86,7 @@ describe("the light print", () => {
       onPhoto: "#F6F1E8",
       // A word written on a photograph (the documentary's poster) is white, over a soft shadow of plain black.
       onPhotoWord: "#FFFFFF",
-      onPhotoWordShadow: "rgba(0, 0, 0, 0.55)",
+      onPhotoWordShadow: "rgba(0, 0, 0, 0.7)",
       knob: light.paperRaised,
     });
     expect((GATE_BUTTON as unknown as Print).light).toBe("#3F3C35");
