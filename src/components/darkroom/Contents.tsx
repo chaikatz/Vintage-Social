@@ -37,7 +37,7 @@ const OPEN_OFFSET = 96;
 /** The years under On this day, to a row. */
 const DAY_YEARS_ACROSS = 4;
 /** An occasion's cover, square, beside its line. */
-const COVER = 40;
+const COVER = 34;
 
 /**
  * The Contents sheet, set like the front of a photobook and read as an
@@ -487,7 +487,9 @@ function Line({
         <RoomText
           kind={year ? "contentsYear" : "contentsLine"}
           tone={disabled ? "faint" : current ? "accent" : "ink"}
-          maxFontSizeMultiplier={2.4}
+          // A contents line, not a heading: it grows with Larger Text, but
+          // not so far that one title fills the sheet's width.
+          maxFontSizeMultiplier={1.6}
           style={styles.title}
         >
           {title}
@@ -590,7 +592,7 @@ const styles = StyleSheet.create({
   done: { minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center" },
   headRule: { height: 1, marginHorizontal: 24 },
   scroll: { paddingHorizontal: 24, paddingTop: 14 },
-  line: { flexDirection: "row", alignItems: "center", minHeight: 52, marginLeft: -20 },
+  line: { flexDirection: "row", alignItems: "center", minHeight: 46, marginLeft: -20 },
   // A ribbon marker, hanging in the margin 8 pt from the title.
   ribbon: { width: 3, height: 22, marginLeft: 9, marginRight: 8 },
   lineRow: { flex: 1, flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
