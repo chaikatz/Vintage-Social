@@ -15,6 +15,7 @@ import {
   composeParamsFor,
   discardOpened,
   libraryGranted,
+  libraryQuery,
   photosFromSameNight,
   photosOnThisDay,
   type LibraryPhoto,
@@ -41,26 +42,28 @@ export default function LibraryPicker() {
   }>();
   const [opening, setOpening] = useState<string | null>(null);
 
-  const photos = useQuery({
-    queryKey: ["library-picker", mode, iso ?? new Date().toDateString()],
-    queryFn: async (): Promise<Section[]> => {
-      if (!(await libraryGranted(true))) return [];
-      if (mode === "night" && iso) {
-        return [{ key: "night", label: signatureDate(iso), photos: await photosFromSameNight(iso, 120) }];
-      }
-      const days = await photosOnThisDay();
-      return days.map((d) => ({
-        key: String(d.yearsAgo),
-        label: d.yearsAgo === 1 ? "1 year ago" : `${d.yearsAgo} years ago`,
-        photos: d.photos,
-      }));
-    },
-    staleTime: 5 * 60_000,
-    // Read again each time the page is opened, shown as it was meanwhile:
-    // photographs may have come in since (from iCloud, another device),
-    // and nothing here hears the library change while it is closed.
-    refetchOnMount: "always",
-  });
+  // Kept five minutes, but read again each time the page is opened, shown
+  // as it was meanwhile (`libraryQuery`): photographs may have come in
+  // since (from iCloud, another device), and nothing here hears the
+  // library change while it is closed.
+  const photos = useQuery(
+    libraryQuery(
+      ["library-picker", mode, iso ?? new Date().toDateString()],
+      async (): Promise<Section[]> => {
+        if (!(await libraryGranted(true))) return [];
+        if (mode === "night" && iso) {
+          return [{ key: "night", label: signatureDate(iso), photos: await photosFromSameNight(iso, 120) }];
+        }
+        const days = await photosOnThisDay();
+        return days.map((d) => ({
+          key: String(d.yearsAgo),
+          label: d.yearsAgo === 1 ? "1 year ago" : `${d.yearsAgo} years ago`,
+          photos: d.photos,
+        }));
+      },
+      5 * 60_000,
+    ),
+  );
 
   const rows = useMemo(() => {
     const out: Row[] = [];

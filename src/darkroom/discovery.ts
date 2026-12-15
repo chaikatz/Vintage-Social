@@ -308,17 +308,18 @@ export interface DayResult {
   /**
    * In the order they are shown: the years newest first, each year's in
    * the order they were taken. At the day reach every photograph of the
-   * anniversary, however many, screenshots and saved pictures among them
-   * (`onTheDay`); reaching wider, the anniversary's own photographs,
-   * every one, and a few from around it.
+   * anniversary but its screenshots, saved pictures among them
+   * (`onTheDay`), up to the reading's bound (`readAll`); reaching wider,
+   * the anniversary's own photographs, every one of those, and a few from
+   * around it.
    */
   prints: Print[];
   /**
    * How many moments the camera's photographs among them make — a burst
-   * is one, and a screenshot or a saved picture is none — which is what
-   * decides whether the day holds enough to open the room on, or must
-   * reach wider. A day of screenshots is shown whole, but it is not the
-   * day the room opens on.
+   * is one, and a saved picture is none — which is what decides whether
+   * the day holds enough to open the room on, or must reach wider. A day
+   * of saved pictures is shown whole, but it is not the day the room
+   * opens on.
    */
   moments: number;
   /** Each year that holds any of them, newest first, with how many it holds. */
@@ -329,7 +330,14 @@ function isLeap(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/** Today's month and day in another year; the 29th of February falls on the 28th in a common year. */
+/**
+ * Today's month and day in another year; the 29th of February falls on
+ * the 28th in a common year, here and in the reminders' counts
+ * (`dayCount`). The On this day page's own library rows (app/memories.tsx)
+ * do not look for it in a common year at all (`sameDayIn` in
+ * src/utils/library.ts), so on the 29th of February the two differ: the
+ * room shows the 28th of the common years, and that page does not.
+ */
 export function anniversary(year: number, month: number, day: number): Date {
   if (month === 1 && day === 29 && !isLeap(year)) return new Date(year, 1, 28);
   return new Date(year, month, day);
@@ -360,16 +368,19 @@ export function anniversary(year: number, month: number, day: number): Date {
  * network, as `photoPoint` in modules/vintage-places reads it for the
  * photograph being posted, and a fetch of a day and its neighbours could
  * hand back every point at once. (This engine reads none: no place, no
- * metadata.) Turning a point into a time zone is what is not: iOS
- * has no way to do it on the phone. CLGeocoder names a placemark's time
+ * metadata.) What stops it is turning a point into a time zone on the
+ * phone, offline: iOS has no way to. CLGeocoder names a placemark's time
  * zone only by asking Apple's servers, one point at a time, rate-limited
  * (Apple asks for at most one request for each thing the member does),
  * and it would send where the member's photographs were taken off the
  * phone, which the room never does; the only other way is a map of the
- * world's zones, which the app does not carry. And a photograph with no
- * place — most scans, screenshots, pictures saved from elsewhere, any
- * taken with Location Services off — would still have only the phone's
- * clock.
+ * world's zones, which the app does not carry. And the privacy policy
+ * says the room chooses photographs by their dates and what the library
+ * records of them, "never by place" (src/legal/documents.ts): reading a
+ * photograph's place to choose its day would change that promise, and
+ * so the policy first. A photograph with no place — most scans,
+ * screenshots, pictures saved from elsewhere, any taken with Location
+ * Services off — would still have only the phone's clock.
  *
  * So the day is read in the phone's own time zone, as everything else in
  * the room is.
@@ -530,36 +541,48 @@ function joined(a: readonly Print[], b: readonly Print[]): Print[] {
 
 /**
  * Whether a photograph of the anniversary itself is shown: every one the
- * library holds, whatever it is — a screenshot, a picture saved from a
- * message or the web, a small one, a narrow one, one exactly a screen's
- * size — since it was on the phone on that day, and the member asked for
- * the day. Only a date that says the real one was lost is not a day at
- * all (the turn of 1970, Photos' reference date: `isLostDate`). The
- * room's usual rules (`isEligible`) still choose the few from around the
- * day when it reaches wider, and still decide whether the day holds
- * enough. Films are not photographs: the library is asked for
- * photographs alone.
+ * library holds but a screenshot — a picture saved from a message or the
+ * web, a small one, a narrow one, one exactly a screen's size — since it
+ * was on the phone on that day, and the member asked for the day.
+ *
+ * Screenshots are left out, as they were before the day's other
+ * photographs were let in, and as the reminders leave them out (`dayCount`;
+ * the privacy policy's "On this day reminders" says so): a reminder's
+ * count and years, Contents' years and counts (the reading's own), and
+ * the chapter are then the same photographs. Photos marks a screenshot
+ * by its subtype, which is what the reminders' count asks for too.
+ *
+ * A date that says the real one was lost is not a day at all (the turn
+ * of 1970, Photos' reference date: `isLostDate`). The room's usual rules
+ * (`isEligible`) still choose the few from around the day when it
+ * reaches wider, and still decide whether the day holds enough. Films are
+ * not photographs: the library is asked for photographs alone.
  */
 function onTheDay(p: Print): boolean {
-  return !isLostDate(p.takenAt);
+  return !isLostDate(p.takenAt) && !p.subtypes.includes("screenshot");
 }
 
 /**
  * The same calendar date in every earlier year.
  *
- * The day itself is read first, every photograph of it, in every year
- * (`onTheDay`). Only when the camera's photographs of every year together
- * make fewer than three moments does it reach out to the week, and then
- * to the season, for a few more from around the date; every photograph of
- * the day itself is still shown, so widening never loses any of it. A day
- * of screenshots alone is shown whole, with a few from around it, and is
- * not the day the room opens on. `maxReach` stops it early: the room's
- * first decision asks only whether the day itself holds enough, and can
- * then turn to Surprise without waiting for two wider sweeps it would
- * throw away.
+ * The day itself is read first, every photograph of it but its
+ * screenshots, in every year (`onTheDay`). Only when the camera's
+ * photographs of every year together make fewer than three moments does
+ * it reach out to the week, and then to the season, for a few more from
+ * around the date; the day's own are all still shown, so widening never
+ * loses any of them. A day of saved pictures alone
+ * is shown whole, with a few from around it, and is not the day the room
+ * opens on. `maxReach` stops it early: the room's first decision asks
+ * only whether the day itself holds enough, and can then turn to
+ * Surprise without waiting for two wider sweeps it would throw away.
  *
  * Shown by year, newest first, and in each year in the order they were
- * taken, so the day reads as it went, year by year back. Nothing caps it.
+ * taken, so the day reads as it went, year by year back. Beyond its
+ * screenshots no rule for choosing thins it out; only the reading's own
+ * bound caps it: each year's day is read in at most `DAY_PAGES` pages of
+ * `DAY_FIRST`, an instant read whole counted as the pages it would have
+ * taken (`readAll`), so no more than 6,000 photographs of the day in any
+ * one year are shown.
  *
  * Seen history is ignored here — the date is the reason to look again.
  * `oldest`, when the caller already has it (null for an empty library),
@@ -582,7 +605,7 @@ export async function onThisDay(
   const dates = list.map((year) => anniversary(year, today.getMonth(), today.getDate()));
   const usable = (frames: readonly Print[]) => frames.filter((p) => isEligible(p, { now }));
 
-  // The day itself, every photograph of it.
+  // The day itself, every photograph of it but its screenshots.
   const days = await Promise.all(dates.map(async (date) => (await readAll(lib, around(date, 0))).filter(onTheDay)));
   // Of those, the camera's own, by the room's usual rules: what decides whether the day holds enough.
   const camera = days.map(usable);
@@ -647,12 +670,13 @@ export function withinDayReach(takenAt: readonly (number | null | undefined)[], 
  * in whichever line they are handed.
  *
  * Screenshots are left out because the privacy policy says the reminders
- * leave them out ("On this day reminders", src/legal/documents.ts). On
- * this day itself shows every photograph of the day, screenshots among
- * them (`onTheDay`), so on a day that holds screenshots a reminder names
- * fewer than the chapter then shows, and a year whose day holds only
- * screenshots is not among its years. Counting them here is a change to
- * that promise, and so to the policy first.
+ * leave them out ("On this day reminders", src/legal/documents.ts), and
+ * On this day leaves them out of the day too (`onTheDay`): a reminder
+ * names the photographs of the day the chapter shows, as the library
+ * held them when it was counted (and up to the chapter's reading bound,
+ * `readAll`), and a year whose day holds only screenshots is among
+ * neither. Counting them here is a change to that
+ * promise, and so to the policy first.
  */
 export async function dayCount(
   source: LibrarySource,

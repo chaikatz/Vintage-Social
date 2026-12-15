@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { QueryClient, QueryObserver, type QueryObserverOptions } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -148,7 +149,9 @@ import {
   dayRows,
   libraryAccess,
   libraryNeverAsked,
+  libraryQuery,
   oldestPhotoTime,
+  onThisDayQuery,
   openLibrarySettings,
   photoLabel,
   photosBetween,
@@ -558,6 +561,95 @@ describe("watching the library", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Opened again
+// ---------------------------------------------------------------------------
+
+describe("the day, opened again", () => {
+  /**
+   * A page opened: an observer of its query on a real QueryClient,
+   * subscribed, as `useQuery` subscribes one when the page mounts, and
+   * `close` unsubscribes it, as the page unmounting does.
+   */
+  function openPage<T>(client: QueryClient, options: QueryObserverOptions<T, Error, T, T, readonly unknown[]>) {
+    const observer = new QueryObserver<T, Error, T, T, readonly unknown[]>(client, options);
+    const close = observer.subscribe(() => undefined);
+    return { observer, close };
+  }
+
+  const shown = (days: LibraryDay[] | undefined) => (days ?? []).flatMap((d) => d.photos.map((p) => p.id));
+
+  it("is read again each time the On this day page is opened, what was kept shown until the new reading is in", async () => {
+    vi.useFakeTimers({ now: TODAY, toFake: ["Date"] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    photo(new Date(2015, 0, 3)); // the oldest, on another day
+    const kept = photo(new Date(2020, 10, 2, 9));
+    const options = onThisDayQuery(TODAY.toDateString(), "all");
+
+    const first = openPage(client, options);
+    await vi.waitFor(() => expect(first.observer.getCurrentResult().isSuccess).toBe(true));
+    expect(shown(first.observer.getCurrentResult().data)).toEqual([kept.id]);
+    first.close();
+
+    // With the page closed, one from this day comes down from iCloud: nothing on the page hears it.
+    const arrived = photo(new Date(2022, 10, 2, 18));
+    const reads = phone.calls.length;
+    // Opened again within the hour the day is kept for.
+    const again = openPage(client, options);
+    const meanwhile = again.observer.getCurrentResult();
+    expect(shown(meanwhile.data)).toEqual([kept.id]);
+    expect(meanwhile.isFetching).toBe(true);
+    await vi.waitFor(() => expect(again.observer.getCurrentResult().isFetching).toBe(false));
+    // Before, the kept answer was shown for the rest of the hour, and the one from iCloud was missing.
+    expect(phone.calls.length).toBeGreaterThan(reads);
+    expect(shown(again.observer.getCurrentResult().data)).toEqual([arrived.id, kept.id]);
+    again.close();
+
+    // It is "always" that reads it: the same query left to its hour reads nothing on opening.
+    photo(new Date(2023, 10, 2, 8));
+    const before = phone.calls.length;
+    const left = openPage(client, { ...options, refetchOnMount: true });
+    await Promise.resolve();
+    expect(left.observer.getCurrentResult().isFetching).toBe(false);
+    expect(phone.calls.length).toBe(before);
+    left.close();
+    client.clear();
+  });
+
+  it("is read again while the page is open when the page looks again, by the key's first word", async () => {
+    vi.useFakeTimers({ now: TODAY, toFake: ["Date"] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    photo(new Date(2015, 0, 3));
+    const kept = photo(new Date(2020, 10, 2, 9));
+    const page = openPage(client, onThisDayQuery(TODAY.toDateString(), "limited"));
+    await vi.waitFor(() => expect(page.observer.getCurrentResult().isSuccess).toBe(true));
+    const shared = photo(new Date(2021, 10, 2, 9));
+    // What `lookAgain(true)` on the page asks, once more photographs are shared.
+    await client.invalidateQueries({ queryKey: ["library-on-this-day"] });
+    await vi.waitFor(() => expect(shown(page.observer.getCurrentResult().data)).toEqual([shared.id, kept.id]));
+    page.close();
+    client.clear();
+  });
+
+  it("is read again each time the picker is opened, within the five minutes it keeps it", async () => {
+    vi.useFakeTimers({ now: TODAY, toFake: ["Date"] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    photo(new Date(2015, 0, 3));
+    const kept = photo(new Date(2020, 10, 2, 9));
+    const options = libraryQuery(["library-picker", "day", TODAY.toDateString()], () => photosOnThisDay(), 5 * 60_000);
+
+    const first = openPage(client, options);
+    await vi.waitFor(() => expect(first.observer.getCurrentResult().isSuccess).toBe(true));
+    first.close();
+    const arrived = photo(new Date(2024, 10, 2, 12));
+    const again = openPage(client, options);
+    expect(shown(again.observer.getCurrentResult().data)).toEqual([kept.id]);
+    await vi.waitFor(() => expect(shown(again.observer.getCurrentResult().data)).toEqual([arrived.id, kept.id]));
+    again.close();
+    client.clear();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // The contact sheet
 // ---------------------------------------------------------------------------
 
@@ -630,10 +722,14 @@ describe("the On this day page", () => {
     expect(render).toMatch(/<Image\s+source=\{p\.uri\}/);
   });
 
-  it("asks for the whole day, with no limit, and cuts none of it short", () => {
-    expect(page).toMatch(/photosOnThisDay\(\)/);
-    expect(page).not.toMatch(/photosOnThisDay\([^)]/);
+  it("asks for the whole day, with no limit, and cuts none of it short", async () => {
     expect(page).not.toMatch(/day\.photos\.slice|photos\.slice\(0/);
+    // What the page's query reads (`onThisDayQuery`): every one of a heavy day, newest first.
+    vi.useFakeTimers({ now: TODAY, toFake: ["Date"] });
+    photo(new Date(2015, 0, 3));
+    const heavy = Array.from({ length: 450 }, (_, i) => photo(new Date(2019, 10, 2, 8, 0, i * 30)));
+    const days = await onThisDayQuery(TODAY.toDateString(), "all").queryFn();
+    expect(days.flatMap((d) => d.photos.map((p) => p.id))).toEqual([...heavy].reverse().map((p) => p.id));
   });
 
   it("says when only some photographs were shared, with a way to share more and to Settings", () => {
@@ -646,11 +742,10 @@ describe("the On this day page", () => {
 
   it("looks again once more photographs are shared, or the access changes", () => {
     expect(page).toMatch(/watchLibrary\(\(\) => lookAgain\(true\)\)/);
-    expect(page).toMatch(/queryKey: \["library-on-this-day", dayKey, reach\]/);
-    // Opened again, the day is read again, what was kept shown meanwhile: photographs may have come in while the page was closed.
-    expect(page).toMatch(/staleTime: 60 \* 60_000,\s*refetchOnMount: "always",\s*placeholderData: keepPreviousData,/);
-    const picker = readFileSync(path.resolve(__dirname, "..", "app/library-picker.tsx"), "utf8");
-    expect(picker).toMatch(/staleTime: 5 \* 60_000,[\s\S]{0,240}?refetchOnMount: "always",/);
+    // The day's query, read again on each opening ("the day, opened again", above), keyed by the day and the access.
+    expect(page).toMatch(/useQuery\(\{\s*\.\.\.onThisDayQuery\(dayKey, reach\),/);
+    expect(onThisDayQuery("Mon Nov 02 2026", "limited").queryKey).toEqual(["library-on-this-day", "Mon Nov 02 2026", "limited"]);
+    expect(code("app/library-picker.tsx")).toMatch(/useQuery\(\s*libraryQuery\(/);
     // Back from Settings: a return from the background (src/utils/appReturn.ts).
     expect(page).toMatch(/return onReturnFromBackground\(\(\) => lookAgain\(reachNow\.current === "limited"\)\);/);
   });

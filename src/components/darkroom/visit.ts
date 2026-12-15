@@ -48,8 +48,9 @@ import { appendNew, Dealer, type Reader } from "./dealer";
  * year index, the whole of On this day, the open year's months — is asked
  * with `background`, in the gate's back line (`inBackground`), so the
  * prints a chapter is dealing are never kept waiting behind it. A second
- * ask for the year index or the day while one is being read waits for the
- * same answer rather than reading it all again.
+ * ask for the year index while one is being read, or for the day on the
+ * local day the reading under way was begun for, waits for the same
+ * answer rather than reading it all again.
  */
 
 const YEARS_FRESH_MS = 10 * 60_000;
@@ -90,7 +91,8 @@ export class Visit {
   private oldestAsked: Promise<number | null> | null = null;
   private readonly monthsAsked = new Map<number, Promise<number[]>>();
   private yearsAsked: Promise<YearCount[]> | null = null;
-  private dayAsked: Promise<DayResult> | null = null;
+  /** The reading of the day under way, with the local day it was begun for. */
+  private dayAsked: { day: string; asked: Promise<DayResult> } | null = null;
   private occasionsAsked: Promise<Occasions> | null = null;
   /** The reader of lately and the occasions this visit made, or took up from an earlier one once it had asked. */
   private occasionsMine: Occasions | null = null;
@@ -210,24 +212,26 @@ export class Visit {
 
   /**
    * Today's On this day, asked to the end; asked again while it is being
-   * read, the same reading is waited for. It is kept for the day it was
-   * asked on, not the day it was answered on: a reading begun at a minute
-   * to midnight is yesterday's anniversary, and is not handed back as
-   * today's. A reading that photographs came in during is not kept
-   * (`dayCurrent`): the next ask reads the day again.
+   * read for the same local day, the same reading is waited for. It is
+   * kept for the day it was asked on, not the day it was answered on: a
+   * reading begun at a minute to midnight is yesterday's anniversary, and
+   * is neither kept as today's nor joined by an ask made after midnight,
+   * which begins today's. A reading that photographs came in during is
+   * not kept (`dayCurrent`): the next ask reads the day again.
    */
   askDay(background = false): Promise<DayResult> {
     const known = this.knownDay();
     if (known) return Promise.resolve(known);
-    if (this.dayAsked) return this.dayAsked;
     const now = Date.now();
+    const today = localDay(now);
+    if (this.dayAsked?.day === today) return this.dayAsked.asked;
     const begun = this.dayChanges;
     const asked: Promise<DayResult> = this.oldest()
       .then((oldest) => onThisDay(this.lib(background), { now, oldest }))
-      .then((result) => this.answered(result, begun, now, this.dayAsked === asked));
-    this.dayAsked = asked;
+      .then((result) => this.answered(result, begun, now, this.dayAsked?.asked === asked));
+    this.dayAsked = { day: today, asked };
     const done = () => {
-      if (this.dayAsked === asked) this.dayAsked = null;
+      if (this.dayAsked?.asked === asked) this.dayAsked = null;
     };
     asked.then(done, done);
     return asked;

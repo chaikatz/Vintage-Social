@@ -640,7 +640,11 @@ export function useDarkroom(params: RoomParams) {
 
   /**
    * The first way in (§4.2): the day itself, and Surprise's cold start,
-   * asked together. The rule decides as soon as the day answers.
+   * asked together. The rule decides as soon as the day answers, on a
+   * reading that holds every photograph that came in (`dayCurrent`): one
+   * that photographs came in during is read again first, so a day they
+   * made full enough opens on itself, and one that was full before they
+   * came is not decided on from a reading without them.
    */
   const openDefault = useCallback(async () => {
     if (!visit) return;
@@ -661,7 +665,12 @@ export function useDarkroom(params: RoomParams) {
       const cold = !d.hasYears;
       const dealt = s.next(BATCH.surprise).catch(() => [] as Print[]);
 
-      const day = await dayAsked;
+      let day = await dayAsked;
+      // Photographs came in for the day while it was read: the day alone is
+      // read again before the rule decides on it, as `open` reads it again
+      // before it shows it. Twice at most; anything later is taken in by
+      // the chapter once it is up (`followDay`).
+      for (let again = 0; again < 2 && still() && day && !visit.dayCurrent(day); again++) day = await visit.askDayOnly(now);
       if (!still()) {
         void dealt.then((p) => keepAside(surpriseKey, p, d, null));
         return;

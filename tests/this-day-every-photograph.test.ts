@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * This Day in the Memory Room holds every photograph of the day.
+ * This Day in the Memory Room holds every photograph of the day but its
+ * screenshots, which it leaves out as the On this day reminders do.
  *
  * The owner saw it miss a few. Each way one went missing is held here,
  * from expo-media-library's answer to what the room shows:
  *
  *   the day's own photographs were put through the room's rules for
- *     choosing — no screenshots, no PNG, GIF or WebP, nothing under 320
- *     pixels, nothing narrower than 1:2, nothing exactly a screen's
- *     size — and those rules are for choosing a few, not for a day;
+ *     choosing — no PNG, GIF or WebP, nothing under 320 pixels, nothing
+ *     narrower than 1:2, nothing exactly a screen's size — and those
+ *     rules are for choosing a few, not for a day (screenshots stay out,
+ *     by the owner's decision, so the chapter, Contents and a reminder's
+ *     count name the same photographs);
  *   a photograph with no date sorted first, and the library read as
  *     empty;
  *   a day read earlier was kept through photographs coming in from
@@ -102,7 +105,7 @@ vi.mock("expo-media-library", () => ({
 
 import { foldDay } from "@/components/darkroom/chapter";
 import { Visit } from "@/components/darkroom/visit";
-import { onThisDay, opensOnThisDay, withinDayReach } from "@/darkroom/discovery";
+import { dayCount, onThisDay, opensOnThisDay, withinDayReach } from "@/darkroom/discovery";
 import { DAY_FIRST, EARLIEST_PLAUSIBLE, INSTANT_MAX, REFERENCE_DATE } from "@/darkroom/eligibility";
 import { nativeSource } from "@/darkroom/nativeSource";
 import type { Print } from "@/darkroom/types";
@@ -147,11 +150,12 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("the day's own photographs", () => {
-  it("are every photograph Photos holds of the day: screenshots, saved pictures, small, narrow and screen-sized ones too", async () => {
+  it("are every photograph Photos holds of the day but its screenshots: saved pictures, small, narrow and screen-sized ones too", async () => {
     asset(at(2014, 0, 2)); // the oldest, on another day
+    // A screenshot is left out, as the reminders leave it out.
+    asset(at(2019, 9, 22, 9, 30), { mediaSubtypes: ["screenshot"], width: 1179, height: 2556, filename: "IMG_0002.PNG" });
     const day = [
       asset(at(2019, 9, 22, 9)), // the camera's own
-      asset(at(2019, 9, 22, 9, 30), { mediaSubtypes: ["screenshot"], width: 1179, height: 2556, filename: "IMG_0002.PNG" }),
       asset(at(2019, 9, 22, 10), { width: 1200, height: 800, filename: "saved.png" }), // from the web
       asset(at(2019, 9, 22, 11), { width: 240, height: 180 }), // a small copy sent in a message
       asset(at(2019, 9, 22, 12), { width: 1000, height: 2400 }), // cropped narrower than 1:2
@@ -164,32 +168,62 @@ describe("the day's own photographs", () => {
 
     const result = await onThisDay(nativeSource, { now: NOW, maxReach: "day" });
 
-    // Before, only the camera's own photograph: seven of the day's eight were left out.
+    // Before, only the camera's own photograph: six of the day's seven were left out.
     expect(ids(result.prints)).toEqual(ids(day));
     expect(result.years).toEqual([{ year: 2019, count: day.length }]);
     // Photographs only were asked for.
     expect(phone.calls.every((c) => c.mediaType === "photo")).toBe(true);
   });
 
-  it("are shown whole, but the room still decides on the camera's: a day of screenshots does not open it", async () => {
+  it("are shown whole, but the room still decides on the camera's: a day of saved pictures does not open it", async () => {
     asset(at(2014, 0, 2));
     const camera = [asset(at(2016, 9, 22, 9)), asset(at(2018, 9, 22, 9))];
-    const shots = [10, 11, 12, 13, 14].map((h) => asset(at(2016, 9, 22, h), { mediaSubtypes: ["screenshot"], width: 1179, height: 2556 }));
+    const saved = [10, 11, 12, 13, 14].map((h) => asset(at(2016, 9, 22, h), { width: 1200, height: 800, filename: `saved${h}.png` }));
 
     const thin = await onThisDay(nativeSource, { now: NOW });
     // Two moments of the camera's: it reaches wider, and keeps every photograph of the day.
     expect(thin.reach).toBe("season");
     expect(thin.moments).toBe(2);
-    for (const p of [...camera, ...shots]) expect(ids(thin.prints)).toContain(p.id);
+    for (const p of [...camera, ...saved]) expect(ids(thin.prints)).toContain(p.id);
     expect(opensOnThisDay(thin)).toBe(false);
 
-    // A third of the camera's, and the day itself holds enough: every one of them, screenshots and all.
+    // A third of the camera's, and the day itself holds enough: every one of them, saved pictures and all.
     const third = asset(at(2020, 9, 22, 9));
     const full = await onThisDay(nativeSource, { now: NOW });
     expect(full.reach).toBe("day");
     expect(full.moments).toBe(3);
-    expect(ids(full.prints)).toEqual([third.id, camera[1].id, camera[0].id, ...ids(shots)]);
+    expect(ids(full.prints)).toEqual([third.id, camera[1].id, ...ids([camera[0], ...saved].sort((a, b) => a.creationTime! - b.creationTime!))]);
     expect(opensOnThisDay(full)).toBe(true);
+  });
+
+  it("leave out screenshots, so the chapter, Contents' years and a reminder's count name the same photographs", async () => {
+    asset(at(2014, 0, 2));
+    const shot = (y: number, h: number) => asset(at(y, 9, 22, h), { mediaSubtypes: ["screenshot"], width: 1179, height: 2556, filename: "IMG.PNG" });
+    const kept = [
+      asset(at(2016, 9, 22, 9)),
+      asset(at(2016, 9, 22, 11), { width: 1200, height: 800, filename: "saved.png" }),
+      asset(at(2019, 9, 22, 9)),
+      asset(at(2021, 9, 22, 9)),
+    ];
+    shot(2016, 10);
+    shot(2019, 15);
+    // A year whose day holds nothing but screenshots is no year of the day's.
+    shot(2018, 9);
+    shot(2018, 10);
+
+    const result = await onThisDay(nativeSource, { now: NOW, maxReach: "day" });
+    expect(new Set(ids(result.prints))).toEqual(new Set(ids(kept)));
+    expect(result.prints.every((p) => !p.subtypes.includes("screenshot"))).toBe(true);
+    expect(result.years).toEqual([
+      { year: 2021, count: 1 },
+      { year: 2019, count: 1 },
+      { year: 2016, count: 2 },
+    ]);
+
+    // The reminder for the day, counted from the library's counts alone.
+    const reminder = await dayCount(nativeSource, 9, 22, [2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]);
+    expect(reminder.total).toBe(result.prints.length);
+    expect(reminder.years).toEqual(result.years.map((y) => y.year).sort((a, b) => a - b));
   });
 
   it("are read to the end of a heavy day, a page of at most 150 at a time, from where the last one stopped", async () => {
@@ -403,6 +437,39 @@ describe("a reading of the day under way when photographs come in", () => {
 });
 
 describe("a reading of the day that runs past midnight", () => {
+  it("is not joined by an ask made after midnight, which reads the new day", async () => {
+    // Two seconds to midnight on the 22nd, with a slow library.
+    vi.useFakeTimers({ now: at(2026, 9, 22, 23, 59) + 58_000 });
+    phone.delayMs = 1_000;
+    asset(at(2014, 0, 2));
+    const day = [2019, 2021, 2023].map((y) => asset(at(y, 9, 22, 9)));
+    const next = [2018, 2020, 2022].map((y) => asset(at(y, 9, 23, 9)));
+    const visit = new Visit(nativeSource);
+    visit.libraryChanged(true);
+
+    const reading = visit.askDay();
+    let answered = false;
+    void reading.then(() => (answered = true));
+    // Asked again the same day, while it is read: the same reading.
+    expect(visit.askDay()).toBe(reading);
+
+    // Past midnight, the 22nd's reading still under way.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(new Date(Date.now()).getDate()).toBe(23);
+    expect(answered).toBe(false);
+
+    const asking = visit.askDay();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(ids((await reading).prints)).toEqual(ids([...day].reverse()));
+    // Before, this ask was handed the 22nd's reading, and the room showed yesterday's prints as today's.
+    expect(asking).not.toBe(reading);
+    const today = await asking;
+    expect(ids(today.prints)).toEqual(ids([...next].reverse()));
+    // Today's is the one kept; the 22nd's is not, though it was answered after it was begun.
+    expect(visit.knownDay()).toBe(today);
+    await expect(visit.askDay()).resolves.toBe(today);
+  });
+
   it("is kept as the day it was asked on, not handed back as the next day's", async () => {
     // Two seconds to midnight on the 22nd, with a slow library.
     vi.useFakeTimers({ now: at(2026, 9, 22, 23, 59) + 58_000 });

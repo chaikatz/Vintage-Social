@@ -206,15 +206,22 @@ export async function oldestPhotoTime(): Promise<number | null> {
  * Today's month and day in another year, from its first moment to the
  * next day's, in local time. Null when that year has no such day: the
  * 29th of February is not looked for in a year without one, rather than
- * read as the 1st of March.
+ * read as the 1st of March. The Memory Room reads it as the 28th of a
+ * common year instead (`anniversary` in src/darkroom/discovery.ts), as
+ * the reminders count it, so on the 29th of February this page shows
+ * the leap years alone and the room the 28th of the others besides; the
+ * difference is kept, not an oversight.
  *
  * Local time is the phone's time zone now, not the one a photograph was
  * taken in: Photos hands back when the shutter fired as one instant, and
  * the offset the camera wrote is in the file's own EXIF, read only by
- * opening each photograph's original. A photograph taken late in the
- * evening in another time zone can fall on the next day here, or the
- * day before, as it does in the Memory Room (`around` in
- * src/darkroom/discovery.ts says why that is not read).
+ * opening each photograph's original. Its place is cheap to read, but
+ * a point cannot be turned into a time zone on the phone, offline, and
+ * the privacy policy says the Memory Room chooses photographs "never by
+ * place". A photograph taken late in the evening in another time zone
+ * can fall on the next day here, or the day before, as it does in the
+ * Memory Room (`around` in src/darkroom/discovery.ts says why neither is
+ * read).
  */
 export function sameDayIn(year: number, month: number, date: number): { from: Date; to: Date } | null {
   const from = new Date(year, month, date);
@@ -253,14 +260,17 @@ async function inTurn<T, R>(items: readonly T[], width: number, task: (item: T) 
  * photographs read a page at a time, two years at once. Photographs
  * only: a film taken that day is not among them.
  *
- * The same day as the Memory Room's On this day (`onTheDay` in
- * src/darkroom/discovery.ts): every photograph of it, screenshots and
- * saved pictures among them, and none whose date only says the real one
- * was lost (`isLostDate`) — the turn of 1970, which a clock that was
- * never set writes, and Photos' reference date, the first instant of
- * 2001 in UTC, which an app that lost the date writes. Those are not
- * photographs of this day in 1970 or 2000, and the room does not show
- * them as such either.
+ * Every photograph of the day, screenshots and saved pictures among
+ * them, and none whose date only says the real one was lost
+ * (`isLostDate`) — the turn of 1970, which a clock that was never set
+ * writes, and Photos' reference date, the first instant of 2001 in UTC,
+ * which an app that lost the date writes. Those are not photographs of
+ * this day in 1970 or 2000, and the Memory Room does not show them as
+ * such either. The room's On this day (`onTheDay` in
+ * src/darkroom/discovery.ts) also leaves out screenshots, as the
+ * reminders do, and finds the 29th of February in a common year on the
+ * 28th (`sameDayIn` says why this page does not): on a day that holds
+ * screenshots this page shows more than the room's chapter.
  */
 export async function photosOnThisDay(today: Date = new Date()): Promise<LibraryDay[]> {
   if (!available()) return [];
@@ -294,6 +304,34 @@ export async function libraryAccess(): Promise<LibraryAccess> {
   } catch {
     return "none";
   }
+}
+
+/**
+ * How a page that shows the library's own day asks React Query for it:
+ * kept `fresh` long, but read again each time the page is opened (each
+ * mount, `refetchOnMount: "always"`), what was kept shown until the new
+ * reading is in. With the page closed nothing hears the library change,
+ * and photographs come in meanwhile — down from iCloud, from another of
+ * the member's devices — that a kept answer would leave out until it went
+ * stale. The On this day page (`onThisDayQuery`) and the picker
+ * (app/library-picker.tsx) both.
+ */
+export function libraryQuery<K extends readonly unknown[], T>(queryKey: K, queryFn: () => Promise<T>, fresh: number) {
+  return { queryKey, queryFn, staleTime: fresh, refetchOnMount: "always" as const };
+}
+
+/**
+ * The On this day page's library rows (app/memories.tsx): every
+ * photograph from the day, or none without access, kept an hour for this
+ * day and this access, and read again each time the page is opened
+ * (`libraryQuery`).
+ */
+export function onThisDayQuery(dayKey: string, reach: LibraryAccess | undefined) {
+  return libraryQuery(
+    ["library-on-this-day", dayKey, reach] as const,
+    async (): Promise<LibraryDay[]> => ((await libraryAccess()) !== "none" ? photosOnThisDay() : []),
+    60 * 60_000,
+  );
 }
 
 /**

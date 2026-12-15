@@ -343,6 +343,29 @@ describe("a photograph that comes in while the day is being read", () => {
     expect(r.current.state.dayYears?.map((y) => y.year)).toEqual([2023, 2021, 2019, 2017]);
   });
 
+  it("is read in before the room decides how to open: a day it makes full enough opens on itself", async () => {
+    library();
+    const day = [2019, 2021].map((y) => asset(at(y, 9, 22, 9)));
+    phone.delayMs = 1_000;
+    let arrived: FakeAsset | null = null;
+    // Just after the 22nd of 2013 was read for the first decision, one from that day comes in: the third moment.
+    phone.afterAnswer = (options) => {
+      if (arrived || options.first === 0 || ms(options.createdBefore) !== at(2013, 9, 23, 0)) return;
+      phone.afterAnswer = null;
+      queueMicrotask(() => {
+        arrived = arrives(at(2013, 9, 22, 18));
+      });
+    };
+    const r = open();
+    await settle();
+    expect(arrived).not.toBeNull();
+    // Before, the rule decided on the reading begun before it came, two moments, and the room opened on Surprise.
+    expect(r.current.state.where?.mode).toBe("on-this-day");
+    expect(ids(r.current.state.chapter?.prints)).toEqual([day[1].id, day[0].id, arrived!.id]);
+    expect(r.current.state.day).toBe("day");
+    expect(r.current.state.dayYears?.map((y) => y.year)).toEqual([2021, 2019, 2013]);
+  });
+
   it("is in the chapter opened from Contents while the day was being read", async () => {
     library();
     const day = [2019, 2021, 2023].map((y) => asset(at(y, 9, 22, 9)));

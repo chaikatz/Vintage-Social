@@ -96,14 +96,16 @@ export const DAY_REACHES: readonly { reach: DayReach; days: number }[] = [
 ];
 /**
  * The day itself is read a page this long at a time, each page on from
- * where the last one stopped, until the day is read to its end: every
- * photograph of the anniversary is shown, however many there are.
+ * where the last one stopped, until the day is read to its end or to
+ * `DAY_PAGES` pages: every photograph of the anniversary but its
+ * screenshots is shown, up to that bound.
  */
 export const DAY_FIRST = 150;
 /**
  * However many photographs one anniversary holds, it is read in no more
- * than this many pages: six thousand photographs on one day of one year.
- * A bound on the reading, not on what is shown — no camera roll comes near it.
+ * than this many pages: six thousand photographs on one day of one year,
+ * and no more than those are shown of it. A bound on the reading, far
+ * past any real day; it is the only cap on what the day shows.
  */
 export const DAY_PAGES = 40;
 /**

@@ -7,8 +7,10 @@ import type { LibrarySource, Page, PageRequest, Print, TimeRange } from "./types
  *
  * Each call is one Photos fetch with a date predicate, which Photos
  * answers from its own index without loading a single image; a count
- * (`first: 0`) reads no assets at all. Pages are short and ordered by
- * capture time, and there is no cursor: a cursor is found by a linear
+ * (`first: 0`) reads no assets at all. Pages are ordered by capture time
+ * and short, at most `MAX_PAGE` (150), but a page of a one-millisecond
+ * range, which may hold up to `INSTANT_MAX` (6,000) frames that share
+ * that instant; and there is no cursor: a cursor is found by a linear
  * scan of the whole fetch, and it fails when its photograph has been
  * deleted, where a time range does neither. The fetch already leaves out
  * hidden photographs and the extra frames of a burst, and keeps to the
@@ -59,7 +61,7 @@ export const nativeSource: LibrarySource = {
   },
 
   async page({ range, first, order }: PageRequest): Promise<Page> {
-    // One instant's frames are read in one page, however long (`INSTANT_MAX`): they cannot be read on from by time.
+    // One instant's frames are read in one page of up to `INSTANT_MAX`, not `MAX_PAGE`: they cannot be read on from by time.
     const most = range.to - range.from <= 1 ? INSTANT_MAX : MAX_PAGE;
     const page = await MediaLibrary.getAssetsAsync({
       mediaType: "photo",
