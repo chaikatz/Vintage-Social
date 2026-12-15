@@ -33,7 +33,7 @@ import { COUNTRY_CODES, COUNTRY_FINE_SCALE, COUNTRY_NAMES, COUNTRY_SCALE, COUNTR
  * country or for none (Baengnyeong, Saibai, Alderney, Carriacou and a few
  * more); and Borkum, which it draws as the Netherlands', is drawn as
  * Germany's. Every other place, contested ones included, is named as that
- * map draws it, for the owner to decide: Srinagar is India, Taipei
+ * map draws it, as the owner chose on 15 December 2026: Srinagar is India, Taipei
  * Taiwan, Stanley the Falkland Islands, the Golan Heights inside Israel's
  * outline, and Donetsk and Mariupol, which Russia holds, Ukraine. The
  * script lists them all (scripts/build-countries.mjs).

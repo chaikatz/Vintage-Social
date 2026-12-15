@@ -685,8 +685,8 @@ released:
   islands beside them too; and Borkum, which the 1:50m map draws as
   Dutch, is drawn as German. The script lists them all, and the few left
   to the neighbour, where no visitor lands. Everywhere else it follows
-  Natural Earth's 1:50m lines, contested places included, left for the
-  owner to decide: Srinagar is named India, Gilgit Pakistan, Aksai Chin
+  Natural Earth's 1:50m lines, contested places included, as the owner
+  chose on 15 December 2026: Srinagar is named India, Gilgit Pakistan, Aksai Chin
   China, Taipei Taiwan, Stanley the Falkland Islands, and the Golan
   Heights Israel, as each is held, but Sukhumi is named Georgia,
   Tiraspol Moldova, and Donetsk, Luhansk, Mariupol and Melitopol, which

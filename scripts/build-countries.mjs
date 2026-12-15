@@ -81,7 +81,7 @@
  * beside them with it.
  *
  * Every other place, contested ones included, is named as Natural Earth's
- * map at 1:50 million draws it, for the owner to decide. Some of its lines
+ * map at 1:50 million draws it, as the owner chose on 15 December 2026. Some of its lines
  * are where a place is held, and some are not. The Golan Heights are
  * inside Israel's outline (Katzrin and Majdal Shams are named Israel);
  * Srinagar and Leh are named India, Gilgit Pakistan, Aksai Chin China,
