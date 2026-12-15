@@ -32,6 +32,7 @@ import { useSession } from "@/providers/SessionProvider";
 import { showAlert } from "@/utils/alert";
 import { isDemoMode } from "@/lib/env";
 import { canShareYear, captureFrame, clearYearFiles, shareFiles } from "@/utils/exportPost";
+import { waitForSheet } from "@/utils/shareSheet";
 import { showsMemberNumber } from "@/utils/membership";
 import { sharesOutside } from "@/utils/shareOutside";
 import { shortDate } from "@/utils/time";
@@ -134,6 +135,8 @@ export default function YearShare() {
   const whenReady = useRef<(() => void) | null>(null);
   // Checked and set in the tap itself, as Share outside does: a second tap makes nothing.
   const sharing = useRef(false);
+  // The latest share: a sheet that answers late deletes the pictures only if no later share has made its own.
+  const lastShare = useRef(0);
   // Closed while the pictures were made: no more of them, no share sheet, and no alert over the profile.
   const mounted = useRef(true);
   const navigation = useNavigation();
@@ -240,10 +243,12 @@ export default function YearShare() {
     if (!able || !data) return;
     if (sharing.current) return;
     sharing.current = true;
+    const run = ++lastShare.current;
     // The set is the pictures as they are at this tap, and each is drawn from the same moment.
     const from: Drawn = { options, paper, member, data };
     setBusy(true);
     setChanging(null);
+    let keepFiles = false;
     try {
       // Read again: a photograph deleted, or removed, since the preview was drawn drops out.
       const fresh = await posts.refetch();
@@ -262,13 +267,27 @@ export default function YearShare() {
       setCapturing(null);
       setStage(null);
       if (!mounted.current) return;
-      await shareFiles(uris);
+      // Held only until the sheet is up, as the app's other sheets are (src/utils/shareSheet.ts): a sheet
+      // that never answers must not keep the screen, and its swipe, for good.
+      let settled = false;
+      const sheet = shareFiles(uris).finally(() => {
+        settled = true;
+      });
+      await waitForSheet(sheet);
+      if (!settled) {
+        // The screen is given back; the pictures go only when the sheet answers, never from under it.
+        keepFiles = true;
+        const clearMine = () => {
+          if (lastShare.current === run) clearYearFiles();
+        };
+        sheet.then(clearMine, clearMine);
+      }
     } catch {
       // Said only while the screen is there: closed, it has nothing to say over the profile.
       if (mounted.current) showAlert(YEAR_SHARE_LINES.failedTitle, YEAR_SHARE_LINES.failedBody);
     } finally {
-      // Whatever was chosen in the sheet, or if it never opened: the pictures go.
-      clearYearFiles();
+      // Whatever was chosen in the sheet, or if it never opened: the pictures go (once it has answered).
+      if (!keepFiles) clearYearFiles();
       setCapturing(null);
       setStage(null);
       setBusy(false);
@@ -280,7 +299,7 @@ export default function YearShare() {
   if (year == null || (read !== "waiting" && read !== "failed" && !data)) {
     return (
       <Screen>
-        <EmptyState title="Share your year" body={YEAR_SHARE_LINES.outOfSeason} />
+        <EmptyState title="Share your year" body={year == null ? YEAR_SHARE_LINES.outOfSeason : YEAR_SHARE_LINES.tooFew} />
       </Screen>
     );
   }

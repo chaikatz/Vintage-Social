@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { yearInFilm, yearInFilmYear, type YearInFilm } from "@/utils/yearInFilm";
+import { YEAR_MIN_POSTS, yearInFilm, yearInFilmYear, type YearInFilm } from "@/utils/yearInFilm";
 import {
   END_WORDS,
   FRAME_ORDER,
@@ -370,6 +370,9 @@ describe("the words", () => {
     expect(YEAR_SHARE_LINES.lock).toBe("Nothing is posted by VINTAGE. You choose where it goes.");
     expect(YEAR_SHARE_LINES.placesHint).toBe("Off: no place name appears in the pictures.");
     expect(YEAR_SHARE_LINES.outOfSeason).toBe("Your year can be shared in December and January.");
+    // "three": Year in Film's own threshold.
+    expect(YEAR_MIN_POSTS).toBe(3);
+    expect(YEAR_SHARE_LINES.tooFew).toBe("Your year can be shared once it has three posts.");
     expect(YEAR_SHARE_LINES.web).toBe("Sharing your year is for the iPhone app.");
     expect([YEAR_SHARE_LINES.failedTitle, YEAR_SHARE_LINES.failedBody]).toEqual(["Couldn’t share", "Nothing was shared. Try again in a moment."]);
     expect(shareAllLabel(7)).toBe("Share all 7");

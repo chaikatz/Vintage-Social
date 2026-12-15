@@ -780,6 +780,13 @@ describe("the native modules match their JS side", () => {
     // Every way it closes resolves, once; an app cancelled while the sheet stays does not.
     expect(sheet).toMatch(/if completed \|\| activity == nil \{\s*once\.finish\(completed && error == nil\)/);
     expect(sheet).toContain("sheet.presentingViewController == nil || sheet.viewIfLoaded?.window == nil");
+    // Never shown from a screen that cannot show it: UIKit would drop it, and nothing would answer.
+    expect(sheet).toMatch(/let sheet = UIActivityViewController/);
+    expect(sheet).toMatch(/guard presenter\.presentedViewController == nil, presenter\.viewIfLoaded\?\.window != nil else \{\s*promise\.reject\("E_SHARE_SHEET"[^\n]*\n\s*return\s*\}\s*let sheet = UIActivityViewController/);
+    // An app cancelled: looked at again until the sheet is off the screen, however long it takes to go.
+    expect(sheet).toMatch(/guard let sheet = sheet else \{\s*once\.finish\(false\)\s*return\s*\}\s*SheetFiles\.finishWhenGone\(sheet, once\)\s*\}/);
+    expect(sheet).toMatch(/fileprivate static func finishWhenGone\(_ sheet: UIActivityViewController, _ once: SheetOutcome\) \{\s*DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.5\) \{ \[weak sheet\] in\s*if once\.settled \{\s*return\s*\}[\s\S]*?\} else \{\s*SheetFiles\.finishWhenGone\(sheet, once\)\s*\}/);
+    expect(video).toMatch(/private final class SheetOutcome \{[\s\S]*?var settled: Bool \{ done \}/);
     expect(video).toMatch(/private var done = false[\s\S]*?if done \{\s*return\s*\}\s*done = true\s*promise\.resolve\(\["completed": completed\]\)/);
     // A popover on an iPad.
     expect(sheet).toContain("popover.sourceView = presenter.view");

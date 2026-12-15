@@ -69,9 +69,14 @@ describe("the share", () => {
   it("makes each picture alone and hands them to the share sheet together, then deletes them whatever happened", () => {
     const body = shareBody();
     expect(body).toMatch(/for \(let n = 0; n < set\.length; n\+\+\) \{[\s\S]*?uris\.push\(await captureOne\(set\[n\], n, from\)\);/);
-    expect(body).toMatch(/await shareFiles\(uris\);/);
+    expect(body).toMatch(/const sheet = shareFiles\(uris\)\.finally\(\(\) => \{\s*settled = true;\s*\}\);\s*await waitForSheet\(sheet\);/);
     expect(body.indexOf("captureOne(")).toBeLessThan(body.indexOf("shareFiles(uris)"));
-    expect(body).toMatch(/finally \{\s*clearYearFiles\(\);/);
+    expect(body).toMatch(/finally \{[^}]*?if \(!keepFiles\) clearYearFiles\(\);/);
+    // A sheet still up when the screen is given back keeps its pictures until it answers; a later share's are not its to delete.
+    expect(body).toMatch(/if \(!settled\) \{[^]*?keepFiles = true;[^]*?if \(lastShare\.current === run\) clearYearFiles\(\);[^]*?sheet\.then\(clearMine, clearMine\);/);
+    expect(body).toMatch(/let keepFiles = false;\s*try \{/);
+    expect(body).toMatch(/sharing\.current = true;\s*const run = \+\+lastShare\.current;/);
+    expect(screen).toMatch(/import \{ waitForSheet \} from "@\/utils\/shareSheet";/);
     // On opening and on leaving, too.
     expect(screen).toMatch(/useEffect\(\(\) => \{\s*clearYearFiles\(\);\s*return \(\) => clearYearFiles\(\);\s*\}, \[\]\);/);
     // Said calmly when it fails, as Share outside says it.
@@ -107,7 +112,8 @@ describe("the share", () => {
   it("is about the year Year in Film is about, and says when a year can be shared", () => {
     expect(screen).toMatch(/const year = useMemo\(\(\) => yearInFilmYear\(new Date\(today\)\), \[today\]\);/);
     expect(screen).toMatch(/year == null \? null : yearInFilm\(ownRows\(posts\.data, userId\), eraEdits\.data\?\.edits, year\)/);
-    expect(screen).toMatch(/<EmptyState title="Share your year" body=\{YEAR_SHARE_LINES\.outOfSeason\} \/>/);
+    // Out of season says so; in season, a year with too few posts says that instead.
+    expect(screen).toMatch(/<EmptyState title="Share your year" body=\{year == null \? YEAR_SHARE_LINES\.outOfSeason : YEAR_SHARE_LINES\.tooFew\} \/>/);
   });
 });
 
@@ -161,7 +167,7 @@ describe("while the pictures are made", () => {
     const body = shareBody();
     expect(screen).toMatch(/useEffect\(\(\) => \{\s*mounted\.current = true;\s*return \(\) => \{\s*mounted\.current = false;\s*\};\s*\}, \[\]\);/);
     expect(body).toMatch(/for \(let n = 0; n < set\.length; n\+\+\) \{\s*if \(!mounted\.current\) return;/);
-    expect(body).toMatch(/if \(!mounted\.current\) return;\s*await shareFiles\(uris\);/);
+    expect(body).toMatch(/if \(!mounted\.current\) return;\s*(\/\/[^\n]*\n\s*)*let settled = false;\s*const sheet = shareFiles\(uris\)/);
     expect(body).toMatch(/catch \{\s*if \(mounted\.current\) showAlert\(YEAR_SHARE_LINES\.failedTitle, YEAR_SHARE_LINES\.failedBody\);\s*\}/);
   });
 

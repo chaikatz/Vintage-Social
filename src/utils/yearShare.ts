@@ -402,6 +402,7 @@ export const YEAR_SHARE_LINES = {
   stampsHint: "On: a photograph has its date stamp only if you put one on it.",
   stampsOffHint: "Off: no date stamp on any photograph.",
   outOfSeason: "Your year can be shared in December and January.",
+  tooFew: "Your year can be shared once it has three posts.",
   web: "Sharing your year is for the iPhone app.",
   demo: "This preview build makes no pictures to share.",
   failedTitle: "Couldn’t share",

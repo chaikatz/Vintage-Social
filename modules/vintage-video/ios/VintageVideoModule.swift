@@ -253,6 +253,13 @@ enum SheetFiles {
   }
 
   static func present(urls: [URL], from presenter: UIViewController, promise: Promise) {
+    // UIKit drops a presentation from a screen that is already presenting,
+    // or is off the window, without a word: the sheet would never show, and
+    // nothing would ever answer.
+    guard presenter.presentedViewController == nil, presenter.viewIfLoaded?.window != nil else {
+      promise.reject("E_SHARE_SHEET", "There is no screen to show the share sheet on")
+      return
+    }
     let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
     let once = SheetOutcome(promise: promise)
     sheet.completionWithItemsHandler = { [weak sheet] activity, completed, _, error in
@@ -263,19 +270,15 @@ enum SheetFiles {
       }
       // An app chosen from the sheet and then cancelled in it. On some
       // versions of iOS the sheet comes back, to be closed later (which
-      // calls here again, with no activity); on others it has gone. Look
-      // again once the app's own sheet is down, and finish only if the
-      // share sheet is gone too: the pictures are deleted when this
-      // resolves, and must not be while the sheet can still use them.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-        guard let sheet = sheet else {
-          once.finish(false)
-          return
-        }
-        if sheet.presentingViewController == nil || sheet.viewIfLoaded?.window == nil {
-          once.finish(false)
-        }
+      // calls here again, with no activity); on others it goes, and may
+      // say nothing more. Finish only once the share sheet is gone: the
+      // pictures are deleted when this resolves, and must not be while
+      // the sheet can still use them.
+      guard let sheet = sheet else {
+        once.finish(false)
+        return
       }
+      SheetFiles.finishWhenGone(sheet, once)
     }
     // On an iPad the sheet is a popover, and needs somewhere to point.
     if UIDevice.current.userInterfaceIdiom == .pad, let popover = sheet.popoverPresentationController {
@@ -286,6 +289,26 @@ enum SheetFiles {
     }
     presenter.present(sheet, animated: true)
   }
+
+  /// Looks again every half second until the sheet is off the screen (its
+  /// dismissal over, too), then finishes, unless the sheet has answered
+  /// first.
+  fileprivate static func finishWhenGone(_ sheet: UIActivityViewController, _ once: SheetOutcome) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak sheet] in
+      if once.settled {
+        return
+      }
+      guard let sheet = sheet else {
+        once.finish(false)
+        return
+      }
+      if sheet.presentingViewController == nil || sheet.viewIfLoaded?.window == nil {
+        once.finish(false)
+      } else {
+        SheetFiles.finishWhenGone(sheet, once)
+      }
+    }
+  }
 }
 
 /// Resolves a share sheet's promise exactly once, however many times the
@@ -293,6 +316,8 @@ enum SheetFiles {
 private final class SheetOutcome {
   private let promise: Promise
   private var done = false
+
+  var settled: Bool { done }
 
   init(promise: Promise) {
     self.promise = promise
