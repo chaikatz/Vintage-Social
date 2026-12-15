@@ -4,7 +4,6 @@
   "main": "expo-router/entry",
   "scripts": {
     "build:mark": "node scripts/build-mark.mjs",
-    "build:grain": "node scripts/build-grain.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

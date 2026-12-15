@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { colors, radii, spacing, type } from "@/theme";
@@ -6,17 +6,33 @@ import { posterMeta, posterSpoken, type Reel } from "@/utils/movie";
 import { PhotoTile } from "../PhotoGrid";
 import type { PostRow } from "@/types/db";
 
-/** The poster's margin from the sides of the screen, and the least it stands tall. */
+/** The poster's margin from the sides of the screen, and how tall its photograph stands. */
 const MARGIN = 14;
-const MIN_TALL = 290;
+const TALL = 290;
+/** The words beneath it start where the page's own lines under it do ("Re-cut with every post"). */
+const WORDS_INSET = 4;
 
 /**
  * The film's poster at the top of Movie: the newest photograph (the feed's
- * copy over its grid copy; a film's poster frame), the member's name, "A
- * life in photographs", the years and the counts, and a play mark. The
- * whole poster is the one button that plays the film. A flat shade under
- * the words, not a gradient: the app has none. It grows with its words at
- * the larger text sizes.
+ * copy over its grid copy; a film's poster frame), clean, with the play
+ * mark in its corner; and beneath it, on the page's own paper, one word,
+ * "Rewind", with the years and the counts under it in small type. The
+ * whole poster is the one button that plays the film.
+ *
+ * Nothing is laid over the photograph but the play mark: no shade, no
+ * band of words across its foot. The words sit under it, as a print's
+ * caption does, small and quiet in the app's own type (the serif's italic
+ * for the word, the tracked typewriter capitals the chapters below use for
+ * the line under it), so they need nothing behind them to be read, on
+ * paper or on black. The member's name is not set again here: it is the
+ * page's own header just above, the film's title card, and what VoiceOver
+ * hears after the button's name. At the larger text sizes the words grow
+ * beneath the photograph, which keeps its height.
+ *
+ * The button's name starts with the one word it shows ("Rewind. Play your
+ * movie"), so a member who says "Tap Rewind" to Voice Control presses it;
+ * the hint says the rest without the word again: the name, the years and
+ * the counts.
  */
 export function Poster({
   reel,
@@ -32,51 +48,43 @@ export function Poster({
   onPlay: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const [tall, setTall] = useState(MIN_TALL);
-  const label = own ? "Play your movie" : `Play ${member ?? name}’s movie`;
+  const label = own ? "Rewind. Play your movie" : `Rewind. Play ${member ?? name}’s movie`;
+  const meta = posterMeta(reel);
   const said = posterSpoken(reel);
   return (
     <Pressable
       onPress={onPlay}
-      onLayout={(e) => setTall(Math.max(MIN_TALL, Math.round(e.nativeEvent.layout.height)))}
       style={({ pressed }) => [styles.poster, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={label}
       // Said as words: "2019 to 2026, 5 chapters", not the dots and the dash the line is set in.
-      accessibilityHint={[`${name}. A life in photographs.`, said ? `${said}.` : ""].filter(Boolean).join(" ")}
+      accessibilityHint={[`${name}.`, said ? `${said}.` : ""].filter(Boolean).join(" ")}
     >
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        {reel.newest ? <PhotoTile post={reel.newest} size={width - MARGIN * 2} height={tall} full onPress={() => undefined} /> : null}
-      </View>
-      <View style={styles.play} pointerEvents="none">
-        <Feather name="play" size={22} color={colors.camera} style={styles.playGlyph} />
+      <View style={styles.photo} pointerEvents="none">
+        {reel.newest ? <PhotoTile post={reel.newest} size={width - MARGIN * 2} height={TALL} full onPress={() => undefined} /> : null}
+        <View style={styles.play}>
+          <Feather name="play" size={22} color={colors.camera} style={styles.playGlyph} />
+        </View>
       </View>
       <View style={styles.words} pointerEvents="none">
-        <Text style={styles.name} maxFontSizeMultiplier={1.4} numberOfLines={2}>
-          {name}
+        <Text style={styles.title} maxFontSizeMultiplier={1.6}>
+          Rewind
         </Text>
-        <Text style={styles.sub} maxFontSizeMultiplier={1.6}>
-          A life in photographs
-        </Text>
-        <Text style={styles.meta} maxFontSizeMultiplier={1.8}>
-          {posterMeta(reel)}
-        </Text>
+        {meta ? (
+          <Text style={styles.meta} maxFontSizeMultiplier={1.8}>
+            {meta}
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  poster: {
-    marginHorizontal: MARGIN,
-    marginTop: MARGIN,
-    minHeight: MIN_TALL,
-    borderRadius: radii.sm,
-    overflow: "hidden",
-    backgroundColor: colors.camera,
-    justifyContent: "flex-end",
-  },
+  poster: { marginHorizontal: MARGIN, marginTop: MARGIN },
   pressed: { opacity: 0.85 },
+  // The photograph alone, edge to edge in its frame; the paper's own well shows while it comes in.
+  photo: { height: TALL, borderRadius: radii.sm, overflow: "hidden", backgroundColor: colors.paperSunken },
   play: {
     position: "absolute",
     top: 18,
@@ -91,21 +99,15 @@ const styles = StyleSheet.create({
   },
   // The triangle's weight sits left of its box: nudged so it looks centred in the disc.
   playGlyph: { marginLeft: 3 },
-  words: {
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    paddingHorizontal: 18,
-    paddingTop: spacing.md,
-    paddingBottom: 18,
-  },
-  name: { fontFamily: type.serif, fontSize: 30, lineHeight: 34, color: colors.onPhoto },
-  sub: { fontFamily: type.serif, fontStyle: "italic", fontSize: 15, lineHeight: 21, color: colors.onPhoto, marginTop: 2 },
+  words: { paddingHorizontal: WORDS_INSET, paddingTop: spacing.md },
+  title: { fontFamily: type.serif, fontStyle: "italic", fontSize: 19, lineHeight: 25, color: colors.ink },
   meta: {
+    marginTop: 2,
     fontFamily: type.mono,
-    fontSize: 12,
-    lineHeight: 17,
-    letterSpacing: 1.4,
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 1.3,
     textTransform: "uppercase",
-    color: colors.gold,
-    marginTop: spacing.sm,
+    color: colors.inkSoft,
   },
 });

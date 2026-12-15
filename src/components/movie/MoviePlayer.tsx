@@ -9,7 +9,6 @@ import { useReducedMotion } from "@/utils/useReducedMotion";
 import { useScreenReader } from "@/utils/useRoomAccessibility";
 import { cardWords, keepPlace, reelBars, sceneIndex, stepIndex, type Reel } from "@/utils/movie";
 import { CHROME_TOP, StoryChrome } from "./StoryChrome";
-import { Grain } from "./Grain";
 import { Leader, TitleCard } from "./MovieCards";
 import { MovieScene } from "./MovieScene";
 import { useReelClock } from "./useReelClock";
@@ -38,6 +37,14 @@ interface Props {
  * across the top, one a chapter. Tap the right for the next, the left for
  * the one before, the middle to pause; hold to wait; swipe down or the
  * close control to leave. Silent throughout, on purpose.
+ *
+ * A clean screen: the photographs crisp on the plain dark of the room,
+ * with no texture, haze or shade laid over the stage. What is drawn over
+ * it is only what the film needs: the story bars and the close control
+ * (StoryChrome's), the word "Paused" on its own small solid tag while it
+ * waits, Watch again at the end, and in each scene the post's own amber
+ * stamp and, where its filter is not baked into the picture, that filter,
+ * as the feed shows it.
  *
  * It plays the film the profile cut and handed it, so it can never show a
  * photograph the page itself is not showing. Cut again while it plays (a
@@ -181,16 +188,13 @@ function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
         }}
         keys={{ next, back, pause: ending ? undefined : toggle }}
         overlay={
-          <>
-            <Grain />
-            {!playing && !ending ? (
-              <View pointerEvents="none" style={styles.pausedRow}>
-                <Text style={styles.paused} maxFontSizeMultiplier={1.6}>
-                  Paused
-                </Text>
-              </View>
-            ) : null}
-          </>
+          !playing && !ending ? (
+            <View pointerEvents="none" style={styles.pausedRow}>
+              <Text style={styles.paused} maxFontSizeMultiplier={1.6}>
+                Paused
+              </Text>
+            </View>
+          ) : null
         }
         foreground={
           ending ? (
@@ -241,6 +245,9 @@ const styles = StyleSheet.create({
   dark: { flex: 1, backgroundColor: colors.camera },
   stage: { flex: 1 },
   pausedRow: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  // A small solid tag in the room's own dark, the Watch again button turned
+  // the other way round: crisp, not a see-through shade over the photograph,
+  // and the gold reads on it over the brightest picture in either print.
   paused: {
     fontFamily: type.mono,
     fontSize: 12,
@@ -248,7 +255,8 @@ const styles = StyleSheet.create({
     marginRight: -3.6,
     textTransform: "uppercase",
     color: colors.gold,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    backgroundColor: colors.camera,
+    borderRadius: radii.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     overflow: "hidden",

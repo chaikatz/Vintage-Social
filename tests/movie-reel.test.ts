@@ -384,8 +384,8 @@ describe("the words", () => {
     expect(cardWords(item("title"), reel, own)).toEqual({
       kicker: "VINTAGE presents",
       heading: "Mara Chen",
-      sub: "A life in photographs, 2019 – 2024",
-      spoken: "Mara Chen. A life in photographs, 2019 to 2024.",
+      sub: "Rewind, 2019 – 2024",
+      spoken: "Mara Chen. Rewind, 2019 to 2024.",
     });
     expect(cardWords(item("chapter:Kyoto 2021"), reel, own)).toEqual({
       kicker: "Chapter 2",

@@ -2301,14 +2301,16 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
 46. Profile: the views read Posted · Timeline · Eras · Map · Places ·
     Movie, and Taken is gone. Eras → a print still opens the gallery in
     the order the photographs were taken.
-47. Movie, on your own profile: the poster with your name, "A life in
-    photographs", the years and the counts; "Re-cut with every post ·
+47. Movie, on your own profile: the poster, your newest photograph with
+    nothing over it but the play mark, and beneath it in small type
+    "Rewind", the years and the counts; "Re-cut with every post ·
     newest …"; your eras as strips, oldest first, under the names you
     gave them; photographs in no era under "Interlude".
 48. Tap the poster: 3, 2, 1, "VINTAGE presents", "Chapter 1" (or
     "Interlude", when your oldest photographs are in no era), then each
     photograph moving slowly, its place above and caption below, the
-    amber stamp only where the post has one. Tap the right side: the
+    amber stamp only where the post has one, on a clean dark screen: no
+    grain or haze over anything. Tap the right side: the
     next; the left: back; the middle: "Paused", again to go on; hold: it
     waits while you hold. Swipe down closes; so does the ×. At the end,
     "To be continued." and Watch again. No sound at any point. Play

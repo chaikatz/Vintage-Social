@@ -14,7 +14,7 @@ import type { PostRow } from "@/types/db";
 interface Props {
   /** The film the profile cut from the rows it shows. */
   reel: Reel<PostRow>;
-  /** The name on the poster. */
+  /** The film's name: VoiceOver hears it on the poster, which shows one word, "Rewind". */
   name: string;
   /** Your own page: the end card, the empty page and Year in Film say so. */
   own?: boolean;
