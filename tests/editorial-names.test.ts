@@ -167,11 +167,11 @@ const TITLE_READERS: Record<string, RegExp> = {
 };
 
 describe("a bar titled with a username", () => {
-  it("is laid by the stack over its own title face, bold on the phone, whose weight the names' face replaces", () => {
-    // The app's title style: a family and a size, no weight of its own.
-    expect(stackTitleStyle()).toEqual({ fontFamily: type.serif, fontSize: 17 });
+  it("is laid by the stack over its own title face, bold on the phone, whose weight the app's regular replaces", () => {
+    // The app's title style: a family, a size and the regular weight, so a bar's title reads as Search's.
+    expect(stackTitleStyle()).toEqual({ fontFamily: type.serif, fontSize: 17, fontWeight: "400" });
     expect(code("app/_layout.tsx")).toMatch(/headerTintColor: colors\.ink as unknown as string,/);
-    expect(code("app/_layout.tsx")).not.toMatch(/nameFace|fontWeight/);
+    expect(code("app/_layout.tsx")).not.toMatch(/nameFace/);
     // Laid over the system's bold on iOS (its medium elsewhere): a weight in the title style is the one drawn.
     const stack = readFileSync(path.join(root, "node_modules/@react-navigation/native-stack/src/views/useHeaderConfigProps.tsx"), "utf8");
     expect(stack).toMatch(/const headerTitleStyleFlattened =\s*StyleSheet\.flatten\(\[\s*Platform\.select\(\{ ios: fonts\.bold, default: fonts\.medium \}\),\s*headerTitleStyle,\s*\]\)/);
@@ -244,7 +244,7 @@ describe("a bar titled with a username", () => {
     expect(tabs).toMatch(/<Text\s+style=\{\[styles\.headerTitle, titleStyle, nameTitle, pages && styles\.unseen\]\}[^>]*>\s*\{title\}\s*<\/Text>/);
     // Under Original the title style is the tab title's own family and size, so nothing changes.
     const own = rule("app/(tabs)/_layout.tsx", "headerTitle");
-    expect(own).toEqual({ fontFamily: type.serif, fontSize: 17, color: colors.ink });
+    expect(own).toEqual({ fontFamily: type.serif, fontSize: 17, fontWeight: "400", color: colors.ink });
     expect({ ...own, ...nameTitleStyle("original") }).toEqual(own);
     // Under Editorial, the face; its line is taller than the serif's, so the difference is given back to the bar's
     // padding above and below, and the bar is as tall on the Profile tab as on the others, at the reader's text size.

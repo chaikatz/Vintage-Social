@@ -216,8 +216,9 @@ export function nameEdge(size: number, name: string, side: "left" | "right"): Na
  * author's gallery, a message thread, the Profile tab).
  *
  * Under Original it is the stack's own style, exactly app/_layout.tsx's
- * (the serif at 17 pt, which the stack lays over its own title face, bold
- * on the iPhone), so the title is drawn as it always was. Under Editorial
+ * (the serif at 17 pt in its regular weight, which replaces the bold the
+ * stack would otherwise lay under it on the iPhone, so a bar's title reads
+ * as Search's does). Under Editorial
  * the username is in the names' face at the size that matches that title,
  * nameStyle(17), whose weight also replaces the stack's bold underneath, on
  * a line of TITLE_LINE, standing alone: with the room its letters reach
@@ -250,7 +251,7 @@ const TITLE_SIZE = 17;
 const TITLE_LINE = 28;
 
 const TITLES: Record<FeedLayout, TitleStyle> = {
-  original: { fontFamily: type.serif, fontSize: TITLE_SIZE },
+  original: { fontFamily: type.serif, fontSize: TITLE_SIZE, fontWeight: "400" },
   editorial: { ...nameStyle(TITLE_SIZE, "alone"), lineHeight: TITLE_LINE },
 };
 

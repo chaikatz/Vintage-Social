@@ -47,7 +47,9 @@ export default function RootLayout() {
             // platform: dynamic colours pass straight through processColor.
             headerStyle: { backgroundColor: colors.paper as unknown as string },
             headerTintColor: colors.ink as unknown as string,
-            headerTitleStyle: { fontFamily: type.serif, fontSize: 17 },
+            // Regular weight, as the tabs' own header sets Search: left to
+            // itself the native header draws its title semibold.
+            headerTitleStyle: { fontFamily: type.serif, fontSize: 17, fontWeight: "400" },
             headerShadowVisible: false,
             // The chevron alone. iOS labels a back button with the previous
             // screen's title, and the previous screen is usually the tab

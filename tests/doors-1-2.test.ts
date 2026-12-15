@@ -82,7 +82,7 @@ describe("an invitation's web address in the app", () => {
       /<Stack\.Screen name="invite\/\[slug\]" options=\{\{ headerShown: false \}\} \/>\s*<Stack\.Screen name="i\/\[slug\]" options=\{\{ headerShown: false \}\} \/>/,
     );
     expect(layout).toContain('<Stack.Screen name="admin/growth" options={{ title: "Growth" }} />');
-    expect(layout).toMatch(/headerTitleStyle: \{ fontFamily: type\.serif, fontSize: 17 \}/);
+    expect(layout).toMatch(/headerTitleStyle: \{ fontFamily: type\.serif, fontSize: 17, fontWeight: "400" \}/);
     expect(layout).toContain('<StatusBar style="auto" />');
   });
 
