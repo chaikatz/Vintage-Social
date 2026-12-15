@@ -64,7 +64,7 @@ export function MoviePlayer({ reel, visible, from, name, own, onClose }: Props) 
   }, [visible, onClose]);
   if (!visible) return null;
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <Modal visible animationType="fade" presentationStyle="overFullScreen" onRequestClose={onClose}>
       <Playing reel={reel} from={from} name={name} own={own} onClose={onClose} />
     </Modal>
   );

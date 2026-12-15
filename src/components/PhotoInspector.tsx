@@ -74,7 +74,7 @@ export function PhotoInspector({ posts, index, onClose, onOpenPost }: Props) {
   };
 
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={close}>
+    <Modal visible animationType="fade" presentationStyle="overFullScreen" onRequestClose={close}>
       <View style={styles.root}>
         <FlatList
           data={posts}
