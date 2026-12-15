@@ -72,7 +72,7 @@ export function YearInFilm({
     was.current = open;
   }, [open, onClose]);
   return (
-    <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose} onDismiss={onDismiss}>
+    <Modal visible={open} animationType="fade" presentationStyle="overFullScreen" onRequestClose={onClose} onDismiss={onDismiss}>
       {data && data.cards.length > 0 ? <Cards data={data} onClose={onClose} action={action} /> : null}
     </Modal>
   );
