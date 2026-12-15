@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { code, root } from "./helpers/screenSource";
@@ -10,9 +10,11 @@ import { code, root } from "./helpers/screenSource";
  * shows none; nothing in Movie reads the server, keeps anything, shares
  * or sounds; every movement is on the native driver and minds Reduce
  * Motion; a film is silent and cannot hold the film up; the scene draws
- * the sizes the app already asks for; and the player and Year in Film are
- * labelled for VoiceOver. The reel's own logic is in movie-reel.test.ts,
- * the year's in year-in-film.test.ts.
+ * the sizes the app already asks for; the player and Year in Film are
+ * labelled for VoiceOver; and the screens are clean: no grain or any
+ * other fuzz over the photographs, and a poster that says one word,
+ * "Rewind", beneath its photograph with no shade over it. The reel's own
+ * logic is in movie-reel.test.ts, the year's in year-in-film.test.ts.
  */
 
 const own = code("app/(tabs)/profile.tsx");
@@ -116,17 +118,17 @@ describe("movement", () => {
       }
       expect(src, name).not.toMatch(/useNativeDriver: false/);
     }
-    expect(animations).toBeGreaterThanOrEqual(6);
+    // The two fades, each item's clock, and the swipe's spring back (twice).
+    expect(animations).toBeGreaterThanOrEqual(5);
   });
 
   it("minds Reduce Motion wherever something moves", () => {
-    for (const name of ["MoviePlayer", "MovieScene", "MovieCards", "Grain", "StoryChrome", "YearInFilm"]) {
+    for (const name of ["MoviePlayer", "MovieScene", "MovieCards", "StoryChrome", "YearInFilm"]) {
       expect(movie[name], name).toMatch(/useReducedMotion\(\)/);
     }
-    // No pan or zoom at all, no hand on the leader, no flicker, no drag.
+    // No pan or zoom at all, no hand on the leader, no drag.
     expect(movie.MovieScene).toMatch(/still \|\| isFilm\s*\? null/);
     expect(movie.MovieCards).toMatch(/\{still \? null : \(/);
-    expect(movie.Grain).toMatch(/if \(still\) \{\s*jump\.setValue\(0\);\s*return;/);
     expect(movie.StoryChrome).toMatch(/if \(!stillRef\.current\) drag\.setValue/);
     expect(movie.MoviePlayer).toMatch(/ms=\{still \? 300 : 600\}/);
   });
@@ -150,14 +152,6 @@ describe("movement", () => {
     expect(clock).not.toMatch(/useState/);
     // The item left behind is let go where it stands.
     expect(clock).toMatch(/if \(place\.current !== here\) \{\s*progress\.stopAnimation\(\);\s*return;/);
-  });
-
-  it("flickers the grain on the native driver's own loop: one timing, never a sequence", () => {
-    expect(movie.Grain).not.toMatch(/Animated\.sequence/);
-    expect(movie.Grain).toMatch(
-      /jump\.setValue\(0\);\s*const flicker = Animated\.loop\(\s*Animated\.timing\(jump, \{ toValue: 1, duration: 2 \* FLICKER_MS, easing: thereAndBack, useNativeDriver: true \}\),\s*\);/,
-    );
-    expect(movie.Grain).toMatch(/function thereAndBack\(t: number\): number \{\s*return t < 0\.5 \? 0 : 1;/);
   });
 });
 
@@ -253,7 +247,7 @@ describe("for VoiceOver", () => {
     expect(movie.ChapterStrip).toMatch(/accessibilityHint="Plays the movie from here\."/);
     // The poster's line heard in words ("2019 to 2026, 5 chapters"), not in the dots and the dash it is set in.
     expect(movie.Poster).toMatch(/const said = posterSpoken\(reel\);/);
-    expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\. A life in photographs\.`, said \? `\$\{said\}\.` : ""\]/);
+    expect(movie.Poster).toMatch(/accessibilityHint=\{\[`\$\{name\}\. Rewind\.`, said \? `\$\{said\}\.` : ""\]/);
     expect(movie.Poster).not.toMatch(/accessibilityHint=\{[^}]*posterMeta/);
     expect(movie.MovieView).toMatch(/accessibilityLabel=\{banner\.title\}\s+accessibilityHint=\{banner\.hint\}/);
   });
@@ -272,7 +266,9 @@ describe("for VoiceOver", () => {
     expect(movie.MovieScene).not.toMatch(/MAX_FRAME|<Text style=\{styles\.caption\}> <\/Text>/);
     expect(movie.YearInFilm).toMatch(/<ScrollView\s+style=\{styles\.words\}/);
     expect(movie.YearInFilm).toMatch(/room\.height >= PICTURE_MIN/);
-    expect(movie.Poster).toMatch(/minHeight: MIN_TALL/);
+    // The poster's words sit beneath its photograph, which keeps its height while they grow.
+    expect(movie.Poster).toMatch(/photo: \{ height: TALL,/);
+    expect(movie.Poster).not.toMatch(/numberOfLines|adjustsFontSizeToFit|onLayout/);
   });
 });
 
@@ -305,12 +301,61 @@ describe("the tap zones", () => {
   });
 });
 
-describe("the grain", () => {
-  it("is a small tile drawn by a script, committed", () => {
-    const file = path.join(root, "assets/movie/grain.png");
-    expect(statSync(file).size).toBeLessThan(40 * 1024);
-    expect(code("scripts/build-grain.mjs")).toMatch(/s = \(s \* 16807\) % 2147483647/);
-    expect(movie.Grain).toMatch(/require\("\.\.\/\.\.\/\.\.\/assets\/movie\/grain\.png"\)/);
-    expect(movie.Grain).toMatch(/pointerEvents="none"/);
+describe("a clean screen", () => {
+  it("has no grain: the layer, its tile and the script that drew it are gone", () => {
+    expect(existsSync(path.join(root, "src/components/movie/Grain.tsx"))).toBe(false);
+    expect(existsSync(path.join(root, "assets/movie/grain.png"))).toBe(false);
+    expect(existsSync(path.join(root, "scripts/build-grain.mjs"))).toBe(false);
+    expect(JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).scripts).not.toHaveProperty("build:grain");
+  });
+
+  it("lays no fuzz over Movie or Year in Film: no grain, noise, flicker, blur, haze, scanlines, light leaks or vignette", () => {
+    // Every part of both, the view, the player, the cards and the chrome round them, read without its comments.
+    expect(Object.keys(movie)).toEqual(expect.arrayContaining(["MovieView", "Poster", "MoviePlayer", "MovieScene", "MovieCards", "StoryChrome", "YearInFilm"]));
+    for (const [name, src] of Object.entries(movie)) {
+      expect(src, name).not.toMatch(/grain|noise|flicker|scanline|blur|haze|light ?leak|vignette/i);
+      // No texture tiled across a screen, no picture of the app's own laid over one, no gradient or frosted glass.
+      expect(src, name).not.toMatch(/resizeMode="repeat"|require\("[^"]*assets\//);
+      expect(src, name).not.toMatch(/Gradient|BlurView|expo-blur|expo-linear-gradient|react-native-svg/);
+    }
+    // A scene is the photograph as the feed shows it: its own filter where it is not baked in, and nothing more.
+    expect(movie.MovieScene).toMatch(/\{live \? <FilterOverlay filter=\{filter\} \/> : null\}/);
+  });
+
+  it("draws only the word Paused over the film's stage, on the room's own plain dark", () => {
+    const overlay = movie.MoviePlayer.match(/overlay=\{([\s\S]*?)\}\s*foreground=/)?.[1] ?? "";
+    expect(overlay).toMatch(/!playing && !ending \?/);
+    expect(overlay).toMatch(/>\s*Paused\s*<\/Text>/);
+    expect(overlay.match(/<\w+/g)).toEqual(["<View", "<Text"]);
+    expect(movie.MoviePlayer).toMatch(/dark: \{ flex: 1, backgroundColor: colors\.camera \}/);
+    expect(movie.StoryChrome).toMatch(/root: \{ flex: 1, backgroundColor: colors\.camera \}/);
+    expect(movie.YearInFilm).toMatch(/dark: \{ flex: 1, backgroundColor: colors\.camera \}/);
+    expect(movie.YearInFilm).not.toMatch(/overlay=/);
+  });
+
+  it("sets one word on the poster, Rewind, beneath a clean photograph: no scrim, no band of words over it", () => {
+    const poster = movie.Poster;
+    expect(poster).toMatch(/>\s*Rewind\s*<\/Text>/);
+    for (const [name, src] of [...Object.entries(movie), ...utils.map((f) => [f, code(f)])]) {
+      expect(src, name).not.toMatch(/life in photographs/i);
+    }
+    // Nothing on the photograph but the play mark; the words come after its frame, in the page's own flow.
+    const photo = poster.match(/<View style=\{styles\.photo\}[\s\S]*?\n {6}<\/View>/)?.[0] ?? "";
+    expect(photo).toMatch(/<PhotoTile post=\{reel\.newest\}/);
+    expect(photo).toMatch(/<View style=\{styles\.play\}>/);
+    expect(photo).not.toMatch(/<Text/);
+    expect(poster.indexOf("<View style={styles.words}")).toBeGreaterThan(poster.indexOf(photo) + photo.length - 1);
+    // No shade anywhere: no translucent black, no gradient, nothing behind the words, no colour but the theme's.
+    expect(poster).not.toMatch(/rgba\(|Gradient|"#[0-9A-Fa-f]{3,8}"/);
+    const words = poster.match(/\bwords: \{[^}]*\}/)?.[0] ?? "";
+    expect(words).toMatch(/paddingTop: spacing\.md/);
+    expect(words).not.toMatch(/backgroundColor|position|opacity/);
+    // Small, quiet type from the theme: the serif's italic for the word, the tracked typewriter capitals for the years and counts.
+    expect(poster).toMatch(/title: \{ fontFamily: type\.serif, fontStyle: "italic", fontSize: 19, lineHeight: 25, color: colors\.ink \}/);
+    expect(poster).toMatch(/meta: \{[^}]*fontFamily: type\.mono,[^}]*fontSize: 11,[^}]*textTransform: "uppercase",[^}]*color: colors\.inkSoft,/);
+    for (const m of poster.matchAll(/fontSize: (\d+)/g)) expect(Number(m[1])).toBeLessThanOrEqual(19);
+    // The play mark stays, and the whole poster is still the one button.
+    expect(poster).toMatch(/<Feather name="play"/);
+    expect(poster.match(/<Pressable\b/g)).toHaveLength(1);
   });
 });

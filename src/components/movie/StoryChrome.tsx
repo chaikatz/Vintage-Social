@@ -51,7 +51,7 @@ interface Props {
   keys?: { next?: () => void; back?: () => void; pause?: () => void };
   /** What the stage shows. */
   children: React.ReactNode;
-  /** Over the stage, under the zones: the grain, the paused mark. Never touched. */
+  /** Over the stage, under the zones: the paused mark, and nothing else (the stage stays clean). Never touched. */
   overlay?: React.ReactNode;
   /** Over everything on the stage, its own controls (Watch again). */
   foreground?: React.ReactNode;
@@ -61,7 +61,7 @@ interface Props {
  * The frame round a story, shared by the film and Year in Film: the bars
  * across the top, a close control, the tap zones, a swipe down to close,
  * and the stage between them as VoiceOver reads it. The dark room in
- * either print.
+ * either print, plain: no grain, no haze, nothing laid over what plays.
  */
 export function StoryChrome({
   bars,

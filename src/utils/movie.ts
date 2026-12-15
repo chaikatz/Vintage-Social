@@ -338,7 +338,7 @@ function counted(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The name on the poster: the member's full name, or their username. */
+/** The name the film carries (its title card, and what VoiceOver hears of the poster): the member's full name, or their username. */
 export function posterName(p: { full_name: string | null; username: string }): string {
   return p.full_name?.trim() || p.username;
 }
@@ -466,8 +466,8 @@ export function cardWords(
       return {
         kicker: "VINTAGE presents",
         heading: who.name,
-        sub: years ? `A life in photographs, ${years}` : "A life in photographs",
-        spoken: spokenYears ? `${who.name}. A life in photographs, ${spokenYears}.` : `${who.name}. A life in photographs.`,
+        sub: years ? `Rewind, ${years}` : "Rewind",
+        spoken: spokenYears ? `${who.name}. Rewind, ${spokenYears}.` : `${who.name}. Rewind.`,
       };
     }
     case "chapter": {

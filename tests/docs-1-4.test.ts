@@ -48,8 +48,10 @@ describe("the README for 1.4", () => {
     expect(movie).toContain('"the day you went back to most"');
   });
 
-  it("says the grain loops on the driver, and the words win at the largest text sizes", () => {
-    expect(movie).toContain("the grain's flicker is one timing the driver loops itself");
+  it("says the screen is clean and the poster says Rewind, and the words win at the largest text sizes", () => {
+    expect(movie).toContain("a clean screen with nothing laid over the photographs (no grain, no haze)");
+    expect(movie).toContain('one word, "Rewind", with the years and the counts in small type; no shade over the photograph');
+    expect(movie).not.toMatch(/life in photographs|film grain|grain's flicker/);
     expect(movie).toContain("a scene's photograph gets smaller so its words stay on the stage");
     expect(movie).toContain("Year in Film's words scroll (its tap zones lie under them)");
   });
@@ -75,7 +77,7 @@ describe("the launch guide for 1.4", () => {
     expect(phone).not.toContain(" 57. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
-      '"A life in photographs"',
+      '"Rewind", the years and the counts',
       '"Re-cut with every post · newest …"',
       '"Interlude"',
       '"VINTAGE presents", "Chapter 1"',
@@ -88,6 +90,12 @@ describe("the launch guide for 1.4", () => {
     ]) {
       expect(phone, words).toContain(words);
     }
+  });
+
+  it("checks the poster and the screen are clean", () => {
+    expect(phone).toContain("your newest photograph with nothing over it but the play mark");
+    expect(phone).toContain("on a clean dark screen: no grain or haze over anything.");
+    expect(phone).not.toContain("life in photographs");
   });
 
   it("asks only what a working build does", () => {

@@ -9,7 +9,6 @@ import { useReducedMotion } from "@/utils/useReducedMotion";
 import { useScreenReader } from "@/utils/useRoomAccessibility";
 import { cardWords, keepPlace, reelBars, sceneIndex, stepIndex, type Reel } from "@/utils/movie";
 import { CHROME_TOP, StoryChrome } from "./StoryChrome";
-import { Grain } from "./Grain";
 import { Leader, TitleCard } from "./MovieCards";
 import { MovieScene } from "./MovieScene";
 import { useReelClock } from "./useReelClock";
@@ -38,6 +37,12 @@ interface Props {
  * across the top, one a chapter. Tap the right for the next, the left for
  * the one before, the middle to pause; hold to wait; swipe down or the
  * close control to leave. Silent throughout, on purpose.
+ *
+ * A clean screen: the photographs crisp on the plain dark of the room,
+ * and nothing laid over them. There was a film grain here once, a tile of
+ * specks flickering over the whole stage; it read as fuzz, not as film,
+ * and the photographs are the vintage part, so it went. The only thing
+ * ever drawn over the stage is the word "Paused".
  *
  * It plays the film the profile cut and handed it, so it can never show a
  * photograph the page itself is not showing. Cut again while it plays (a
@@ -181,16 +186,13 @@ function Playing({ reel, from, name, own, onClose }: Omit<Props, "visible">) {
         }}
         keys={{ next, back, pause: ending ? undefined : toggle }}
         overlay={
-          <>
-            <Grain />
-            {!playing && !ending ? (
-              <View pointerEvents="none" style={styles.pausedRow}>
-                <Text style={styles.paused} maxFontSizeMultiplier={1.6}>
-                  Paused
-                </Text>
-              </View>
-            ) : null}
-          </>
+          !playing && !ending ? (
+            <View pointerEvents="none" style={styles.pausedRow}>
+              <Text style={styles.paused} maxFontSizeMultiplier={1.6}>
+                Paused
+              </Text>
+            </View>
+          ) : null
         }
         foreground={
           ending ? (

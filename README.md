@@ -1009,16 +1009,20 @@ Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
 1.4; the taken order lives on where it is used (the gallery's
 `sort=taken`, an era's gallery, the eras' fallback, old links).
 
-The view is a poster (the newest photograph, the member's name, "A life in
-photographs", the years and the counts, one Play button), "Re-cut with
-every post · newest …", and the chapters as strips of film, oldest first,
-with this week's frames edged in amber; a tap on a frame plays from there.
-The player is full screen in the dark room: a 3-2-1 leader, a title card,
-a card for each chapter, then each photograph as a scene with a slow pan,
-its place above, its caption below, the amber stamp only where the post
-has one, film grain and story bars. Tap right for the next, left for the
-one before, the middle to pause; hold to wait; swipe down or the × to
-leave. "To be continued." and Watch again at the end. Silent, on purpose.
+The view is a poster (the newest photograph, clean, with a play mark in
+its corner, and beneath it on the paper one word, "Rewind", with the years
+and the counts in small type; no shade over the photograph, and the
+member's name left to the page's header, the title card and VoiceOver),
+"Re-cut with every post · newest …", and the chapters as strips of film,
+oldest first, with this week's frames edged in amber; a tap on a frame
+plays from there. The player is full screen in the dark room, a clean
+screen with nothing laid over the photographs (no grain, no haze): a 3-2-1
+leader, a title card ("VINTAGE presents", the name, "Rewind" and the
+years), a card for each chapter, then each photograph as a scene with a
+slow pan, its place above, its caption below, the amber stamp only where
+the post has one, and story bars. Tap right for the next, left for the one
+before, the middle to pause; hold to wait; swipe down or the × to leave.
+"To be continued." and Watch again at the end. Silent, on purpose.
 
 It updates itself: `composeReel` (`src/utils/movie.ts`) cuts the film from
 the rows the grid already holds, the chapters being the eras as `editEras`
@@ -1044,12 +1048,11 @@ would be about other members), and neither is "the day you went back to
 most" (how often the Memory Room opens on a day is not recorded, and the
 Privacy Policy says what you look at is not noted).
 
-Every movement is React Native's `Animated` on the native driver (the
-grain's flicker is one timing the driver loops itself, and each item's
-clock is a value of its own, so a bar never starts full); the scenes draw
-the feed's 1440 px copy over the grid's copy, kept on disk only, with the
-next scenes fetched ahead; Reduce Motion stops the pans, the leader's hand
-and the grain; at the largest text sizes a scene's photograph gets smaller
+Every movement is React Native's `Animated` on the native driver (each
+item's clock is a value of its own, so a bar never starts full); the
+scenes draw the feed's 1440 px copy over the grid's copy, kept on disk
+only, with the next scenes fetched ahead; Reduce Motion stops the pans
+and the leader's hand; at the largest text sizes a scene's photograph gets smaller
 so its words stay on the stage, and Year in Film's words scroll (its tap
 zones lie under them); VoiceOver hears the film as one adjustable
 element, swiped up and down, and it moves on by itself only once asked to
