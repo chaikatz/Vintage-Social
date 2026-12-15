@@ -6,15 +6,15 @@ import type { ActivityWithRefs } from "@/types/db";
  * A comment's row in Activity says what the commenter wrote, in the words
  * its push uses, as the owner put it: "chai commented “cool”". Before 1.4
  * it said only "chai commented on your photograph.", which it still says
- * when the comment's words are not there to quote (one an admin removed,
- * or one from a member blocked since: the database keeps both from the
- * member).
+ * when the comment's words are not there to quote: one an admin removed,
+ * whose words Activity's read never asks for, even when an admin, who may
+ * read every comment, is the one reading.
  *
  * The row is drawn here from the Activity screen's own code (React's
  * server renderer over React Native stand-ins, tests/helpers/rnStandIns.ts),
  * with the rows given to it as its query would give them; and the query
  * itself is asked of a fake database, to show it asks for a comment's
- * words and nothing else of it.
+ * words and nothing else of it, and only while the comment is live.
  */
 
 const h = vi.hoisted(() => ({
@@ -164,5 +164,16 @@ describe("Activity's read", () => {
     expect(h.calls).toContain('eq("recipient_id", "member-1")');
     expect(h.calls).toContain('neq("type", "message")');
     expect(rows[0].comment).toEqual({ body: "cool" });
+  });
+
+  it("asks for a comment's words only while it is live, so an admin's Activity never quotes one removed", async () => {
+    // Admins may read every comment, removed ones too (0023, "comments:
+    // admins read all"); the read itself leaves a removed one out, as the
+    // photograph's own comments do (src/api/posts.ts). The filter is on the
+    // comment the notice embeds, not on the notice: the row is kept.
+    await fetchActivity("member-1");
+    expect(h.calls).toContain('is("comment.removed_at", null)');
+    expect(h.calls.filter((c) => c.startsWith("is("))).toEqual(['is("comment.removed_at", null)']);
+    expect(h.calls.some((c) => c.includes("!inner"))).toBe(false);
   });
 });

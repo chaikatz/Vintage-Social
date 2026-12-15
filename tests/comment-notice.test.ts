@@ -15,8 +15,11 @@ import { DEMO_IDS } from "@/demo/fixtures";
  * should show chai commented 'cool'". The push reads as one line, with no
  * title, as a like's and a follow's do: chai commented “cool”. The comment
  * is put on one line, trimmed, and cut at a hundred characters with an
- * ellipsis, never inside an emoji; a comment with nothing to quote says
- * what it always said, "chai commented on your photograph." The Activity
+ * ellipsis, never inside an emoji: not between the halves of a code
+ * point, and not among the code points of one emoji (a flag, a family, a
+ * skin tone), held here to Intl.Segmenter's characters, the Unicode
+ * standard's own rule. A comment with nothing to quote says what it
+ * always said, "chai commented on your photograph." The Activity
  * row says the same words after the commenter's name (drawn in
  * tests/comment-notice-activity.test.ts).
  *
@@ -54,7 +57,32 @@ const COMMENTS: (string | null | undefined)[] = [
   "word ".repeat(40),
   "he said “hi”",
   "🎞️ the light in this one",
+  "a".repeat(98) + "🇯🇵🇯🇵",
+  "a".repeat(97) + "🇯🇵🇯🇵",
+  "a".repeat(97) + "👩‍👩‍👧 home",
+  "a".repeat(98) + "👋🏽 hi",
+  "a".repeat(98) + "❤️!",
+  "a".repeat(98) + "1️⃣",
+  "a".repeat(98) + "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+  "a".repeat(98) + "e\u0301!",
 ];
+
+/**
+ * Every emoji the cut must keep whole or leave out, each several code
+ * points: a flag (two letters), a family and a profession (joined), a
+ * hand with a skin tone, a heart with its selector, a keycap, the flag of
+ * England (tags), and a letter with its accent written apart.
+ */
+const DRAWN_AS_ONE = ["🇯🇵", "👩‍👩‍👧", "👩🏽‍💻", "👋🏽", "❤️", "1️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "e\u0301", "📷"];
+
+/** Where the screen's own characters end in these words, by the Unicode standard's rule. */
+function characterEnds(words: string): Set<number> {
+  const ends = new Set<number>([0]);
+  for (const { index, segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(words)) {
+    ends.add(index + segment.length);
+  }
+  return ends;
+}
 
 describe("the push's words for a comment", () => {
   it("are the owner's: chai commented “cool”, one line, no full stop after the quote", () => {
@@ -96,6 +124,49 @@ describe("the push's words for a comment", () => {
     for (const c of COMMENTS) expect(commentNoticeBody("chai", c)).not.toMatch(BROKEN);
   });
 
+  it("keep an emoji drawn from several code points whole, or leave it out, at the cut", () => {
+    // A flag is two letters: cut between them, the phone draws a boxed 🇯.
+    expect(pushExcerpt("a".repeat(98) + "🇯🇵🇯🇵")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(97) + "🇯🇵🇯🇵")).toBe("a".repeat(97) + "🇯🇵…");
+    // A family is three people joined: cut among them, one person and a dangling joiner.
+    expect(pushExcerpt("a".repeat(97) + "👩‍👩‍👧 home")).toBe("a".repeat(97) + "…");
+    expect(pushExcerpt("a".repeat(94) + "👩‍👩‍👧 home")).toBe("a".repeat(94) + "👩‍👩‍👧…");
+    // A skin tone, a selector, a keycap's frame, a flag's tags and an accent follow the one they change.
+    expect(pushExcerpt("a".repeat(98) + "👋🏽 hi")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(98) + "❤️!")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(98) + "1️⃣")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(98) + "🏴󠁧󠁢󠁥󠁮󠁧󠁿")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(98) + "e\u0301!")).toBe("a".repeat(98) + "…");
+    expect(pushExcerpt("a".repeat(97) + "e\u0301 and more")).toBe("a".repeat(97) + "e\u0301…");
+  });
+
+  it("end what they keep where the screen's characters end, wherever the cut falls", () => {
+    // Every cut, from 2 to the comment's length, through every kind of
+    // emoji: what is kept is the comment's own start, ending on a whole
+    // character by Intl.Segmenter's graphemes, and the two files agree.
+    const written = DRAWN_AS_ONE.map((one) => `${one}a${one}${one}`).join(" x ");
+    const ends = characterEnds(written);
+    const length = Array.from(written).length;
+    for (let max = 2; max < length; max++) {
+      const excerpt = pushExcerpt(written, max);
+      expect(excerpt.endsWith("…"), `max ${max}`).toBe(true);
+      const kept = excerpt.slice(0, -1);
+      expect(written.startsWith(kept), `max ${max}`).toBe(true);
+      expect(ends.has(kept.length), `max ${max}: ${JSON.stringify(kept.slice(-8))}`).toBe(true);
+      expect(Array.from(kept).length, `max ${max}`).toBeLessThan(max);
+      expect(commentExcerpt(written, max), `max ${max}`).toBe(excerpt);
+    }
+  });
+
+  it("still keep something of a comment that is one long run of joined code points", () => {
+    // No phone draws a hundred joined emoji as one; the cut then falls where it would have.
+    const run = Array(60).fill("👩").join("\u200d");
+    const excerpt = pushExcerpt(run);
+    expect(excerpt.endsWith("…")).toBe(true);
+    expect(Array.from(excerpt)).toHaveLength(100);
+    expect(commentExcerpt(run)).toBe(excerpt);
+  });
+
   it("leave no space before the ellipsis when the cut falls after a word", () => {
     expect(pushExcerpt("a".repeat(98) + " " + "b".repeat(10))).toBe("a".repeat(98) + "…");
     expect(pushExcerpt("word ".repeat(40))).toBe("word ".repeat(19) + "word…");
@@ -107,6 +178,20 @@ describe("the Activity row's words for a comment", () => {
     expect(commentLine("cool")).toBe("commented “cool”");
     expect(commentLine(null)).toBe("commented on your photograph.");
     expect(commentLine("   ")).toBe("commented on your photograph.");
+  });
+
+  it("are cut by the same code as the push's, letter for letter", () => {
+    // Two files, one on Deno and one on the phone, that cannot import each other.
+    const cutCode = (rel: string) => {
+      const code = noComments(read(rel));
+      const from = code.indexOf("export function commentExcerpt(");
+      const to = code.indexOf("\n}\n", code.indexOf("function isFlagLetter(")) + 2;
+      expect(from).toBeGreaterThan(-1);
+      return code.slice(from, to).replace(/\n\s*\n/g, "\n");
+    };
+    const pushCode = cutCode("supabase/functions/push/logic.ts");
+    expect(pushCode).toMatch(/function wholeCut\(/);
+    expect(cutCode("src/utils/commentNotice.ts")).toBe(pushCode);
   });
 
   it("are the push's words after the name, for every comment", () => {

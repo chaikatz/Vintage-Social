@@ -1695,6 +1695,50 @@ it untrue is followed the same day by the change below: edit
   account has three of its own, from Wikimedia Commons too", ending the
   sentence at "by Places.".
 
+#### Release 1.4
+
+Only after you approve it: nothing of 1.4 is deployed anywhere yet. On
+staging and on production it comes after every item of "Release 1.3".
+
+1.4 adds no migration. On the server it changes one thing: version 7 of
+the `push` function, whose comment notice reads as one line, with no
+title, as the owner put it: "chai commented “cool”" (version 6 put the
+commenter's name as the title and the comment alone under it). The
+comment is put on one line and cut at a hundred characters with "…",
+never inside an emoji; one removed before its notice went says "chai
+commented on your photograph." as before. Who is told, and when, is as
+version 6 has it: Comments off in Settings → Notifications still sends
+nothing, and a comment across a block still files no Activity row to
+send. The notice is the server's, so it reads this way on every version
+of the app; the Activity row says the same words from the 1.4 build on.
+Nothing new leaves anyone's phone: the comment's words went to Expo and
+Apple in its notice before 1.4 too, so the Privacy Policy does not
+change. The function's header (version 7) says the same. Do it on
+staging (`omvezsrkjizxdfeogccw`) first, then on production.
+
+1. **Push version 7.** From the merged 1.4 branch, in the project folder:
+   `npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`
+   (on staging, `omvezsrkjizxdfeogccw` in its place), which uploads the
+   folder's two files, `supabase/functions/push/index.ts` and
+   `supabase/functions/push/logic.ts`, with the JWT check off, as for
+   versions 5 and 6; nothing else is part of it. **Edge Functions** →
+   `push` must show a new version, JWT verification off. Check the code,
+   not the number: the deployed `index.ts` has "Version 7 (release 1.4)"
+   in its header and `commentNoticeBody` in its `comment` case, and
+   `logic.ts` has `commentNoticeBody` and `wholeCut`. Then, from a second
+   account, comment "cool" on one of your photographs: the notice must
+   arrive, reading "… commented “cool”" with no name over it (section 6's
+   check 64).
+
+**Rollback.** **Push version 7:** on your Mac, in the project folder:
+`git worktree add ../push-v6 4d03c9a`, then from `../push-v6`:
+`npx supabase functions deploy push --project-ref scfwowqsqrnzpknzurmm --no-verify-jwt`.
+`4d03c9a` is version 6, 1.3's code. Nothing in the database changed with
+version 7, so nothing else is undone, and nothing in the Privacy Policy
+or the Terms changes either way. A comment's notice then has the
+commenter's name as its title and the comment alone under it again; the
+1.4 build's Activity rows still quote the comment, as before.
+
 ### Step 5 · Check the share link's photograph
 
 On your iPhone: open any of your photographs → the paper plane (Send to)
@@ -2608,6 +2652,19 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     the largest: the screen's words grow, the pictures stay as they are.
 63. Time Share all for the most pictures your year makes, on the oldest
     phone to hand: note the seconds here.
+64. A comment's notice (after step 4's "Release 1.4"). With this iPhone
+    locked, from the second account comment "cool" on one of your
+    photographs: the notice has the app's name over it and no username
+    as a title, and reads "… commented “cool”", the second account's
+    username first, the words in curly quotes, no full stop. Activity:
+    the row reads the same. Comment again, several lines and more than a
+    hundred characters: the notice and the row show it on one line, cut
+    with "…" inside the quotes. Then Japan's flag fifty-five times and
+    nothing else: the notice ends on whole flags, never a boxed letter,
+    before the "…". Settings → Notifications → Comments off, comment
+    again: no notice (the row still comes); on again. On your admin account, press and hold the second account's
+    comment → Remove comment (admin), then pull Activity down: its row
+    says "… commented on your photograph." and no longer quotes it.
 
 ---
 

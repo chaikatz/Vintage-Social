@@ -1021,7 +1021,8 @@ the account's files from `media`, `thumbnails` and `avatars` with the
 Storage API and has the database delete the account as Delete my account
 does (`finish_account_deletion`, the service role's alone); a deletion not
 finished is asked for again every ten minutes (`vintage-deletion-retry`).
-Version 6's nine doors are listed in `supabase/functions/push/index.ts`.
+Version 6's nine doors are listed in `supabase/functions/push/index.ts`;
+version 7 (1.4) keeps all nine and changes only a comment's notice (below).
 
 From 1.2 anyone, member or not, can ask for something to be removed at
 `/takedown` on the website (intimate images, copyright, other; 0046). Each
@@ -1264,7 +1265,12 @@ these need accounts or values that are intentionally not in this repo:
 - **Edge function `supabase/functions/push`** — deployed to both projects. Sends
   likes (at most one per member per half hour), comments (with the words), follows and requests,
   tags, messages, welcome notes, "someone you follow posted", and one "N years ago today" a day,
-  each honouring the member's toggles in Settings → Notifications. From 0052 and version 6, new
+  each honouring the member's toggles in Settings → Notifications. From version 7 (1.4, not
+  deployed yet: `APP_STORE_LAUNCH.md`, step 4's "Release 1.4") a comment's notice is one line
+  with no title, who and what they wrote: `chai commented “cool”`, the comment on one line and
+  cut at a hundred characters, never inside an emoji (`commentNoticeBody`, `logic.ts`); one
+  removed before its notice went says "chai commented on your photograph." as before. Activity's row says the same words (`src/utils/commentNotice.ts`),
+  and never quotes a removed comment, an admin's Activity included. From 0052 and version 6, new
   photographs come at most one notice an hour: the first at once, as before; the rest combined
   into one notice once the hour is up ("mara posted 4 photographs.", "mara and ben posted 3
   photographs and a short film."), named by username and never a count of people

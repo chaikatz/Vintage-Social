@@ -602,8 +602,9 @@ export type ActivityWithRefs = ActivityRow & {
   post: Pick<PostRow, "id" | "media_path" | "thumb_path" | "media_type"> | null;
   /**
    * A comment's words, which its row quotes (src/utils/commentNotice.ts).
-   * Null for every other notice, and for a comment the member may not
-   * read (removed by an admin, or from a member blocked since).
+   * Null for every other notice, and for a comment an admin has removed,
+   * whoever reads it, admins too (fetchActivity asks only for a live
+   * comment's words, src/api/activity.ts).
    */
   comment: Pick<CommentRow, "body"> | null;
 };
