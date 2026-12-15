@@ -99,8 +99,12 @@ describe("Invitations", () => {
 });
 
 describe("app.json for 1.3", () => {
-  it("is version 1.3.0", () => {
+  // 1.3.1 is the TestFlight build after 1.3.0: 1.3 with Movie and Year in
+  // Film, and the bounded wait on the share sheet (Share outside,
+  // Invitations and the tag sheet: src/utils/shareSheet.ts,
+  // src/utils/inviteSheet.ts).
+  it("is version 1.3.1", () => {
     const expo = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8")).expo;
-    expect(expo.version).toBe("1.3.0");
+    expect(expo.version).toBe("1.3.1");
   });
 });

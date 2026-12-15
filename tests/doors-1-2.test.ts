@@ -25,8 +25,18 @@ describe("app.json for 1.2", () => {
     expect(major * 1000 + minor).toBeGreaterThanOrEqual(1002);
   });
 
-  it("associates the domain, for universal links and for saved passwords", () => {
-    expect(expo.ios.associatedDomains).toEqual(["applinks:vintagesocial.app", "webcredentials:vintagesocial.app"]);
+  // The 1.3.1 TestFlight build leaves the domain out: the signing profile
+  // EAS builds with does not carry the Associated Domains capability, so
+  // the build cannot ask for it. Universal links (and saved
+  // passwords for vintagesocial.app) come back once the profile carries
+  // Associated Domains, and this then expects the two entries again:
+  // "applinks:vintagesocial.app" and "webcredentials:vintagesocial.app".
+  // Until then a shared link opens the website, vintagesocial.app, whose
+  // invitation page hands off to the app through the vintage:// scheme
+  // (api/invite.ts, vintage://invite/<slug>), so the scheme has to stay.
+  it("leaves the domain out until the signing profile carries Associated Domains, and keeps the vintage:// scheme", () => {
+    expect(expo.ios.associatedDomains).toBeUndefined();
+    expect(expo.scheme).toBe("vintage");
   });
 
   it("says On this day from this iPhone in the photo purpose string, the same in all three places", () => {

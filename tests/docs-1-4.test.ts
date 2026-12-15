@@ -123,7 +123,7 @@ describe("the launch guide for 1.4", () => {
 });
 
 describe("app.json", () => {
-  it("is still 1.3.0: the 1.4 bump happens at release", () => {
-    expect(JSON.parse(read("app.json")).expo.version).toBe("1.3.0");
+  it("is still 1.3, at 1.3.1: the 1.4 bump happens at release", () => {
+    expect(JSON.parse(read("app.json")).expo.version).toBe("1.3.1");
   });
 });
