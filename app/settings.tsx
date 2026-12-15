@@ -11,7 +11,7 @@ import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { Button } from "@/components/Button";
 import { colors, radii, spacing, type } from "@/theme";
-import { fetchPendingRequests, updateOwnProfile } from "@/api/profiles";
+import { fetchMyUsername, fetchPendingRequests, updateOwnProfile } from "@/api/profiles";
 import { mediaUrl, prepareAvatar, uploadFile } from "@/api/media";
 import { isDemoMode } from "@/lib/env";
 import { supabase } from "@/lib/supabase";
@@ -40,6 +40,8 @@ import { deleteMyAccount } from "@/api/account";
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from "@/config/launch";
 import { createSettingWriter } from "@/components/settingWriter";
 import { DELETION_KEEPS_REPORTS } from "@/legal/documents";
+import { usernameHint } from "@/utils/usernameChange";
+import { useNameFace } from "@/utils/nameFace";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
 // page as well as in its header: a screen opened from a link has no back button
@@ -103,6 +105,8 @@ export default function Settings() {
   // set on. Each takes effect at once, on this phone only.
   const feedLayout = useFeedLayout();
   const feedPaper = useFeedPaper();
+  // Editorial (Preview): the member's username on the Username row, in the names' face.
+  const face = useNameFace();
 
   // What the phone is allowed to say. Read once; each switch writes at once.
   const userId = session?.user?.id ?? "";
@@ -112,6 +116,14 @@ export default function Settings() {
   userIdRef.current = userId;
   const refreshRef = useRef(refreshProfile);
   refreshRef.current = refreshProfile;
+  // The member's username, and whether they may change it (0056): the
+  // Username row, shown only once the server says, and never where it has
+  // no such function (fetchMyUsername answers null there).
+  const usernameQ = useQuery({
+    queryKey: ["my-username", userId],
+    queryFn: fetchMyUsername,
+    enabled: Boolean(userId),
+  });
   const prefsQuery = useQuery({
     queryKey: ["notification-prefs", userId],
     queryFn: () => fetchNotificationPrefs(userId),
@@ -445,6 +457,28 @@ export default function Settings() {
         )}
         <Text style={styles.avatarLabel}>Change photograph</Text>
       </Pressable>
+
+      {/* The username: changed on a page of its own (app/username.tsx), at most once every 14 days; the App Review
+          account's is kept, and says so. */}
+      {usernameQ.data && (usernameQ.data.can_change || usernameQ.data.kept) ? (
+        <View style={styles.usernameWrap}>
+          <Pressable
+            style={styles.usernameRow}
+            onPress={() => router.push("/username")}
+            disabled={!usernameQ.data.can_change}
+            accessibilityRole="button"
+            accessibilityHint={usernameQ.data.can_change ? "Opens the page where you change your username." : undefined}
+            accessibilityState={{ disabled: !usernameQ.data.can_change }}
+          >
+            <Text style={styles.settingLabel}>Username</Text>
+            <View style={styles.usernameRight}>
+              <Text style={[styles.usernameValue, face(15, "alone")]} numberOfLines={1}>{usernameQ.data.username}</Text>
+              {usernameQ.data.can_change ? <Feather name="chevron-right" size={16} color={colors.inkFaint} /> : null}
+            </View>
+          </Pressable>
+          <Text style={styles.settingHint}>{usernameHint(usernameQ.data)}</Text>
+        </View>
+      ) : null}
 
       <TextField label="Name" value={fullName} onChangeText={setFullName} />
       <TextField
@@ -808,6 +842,17 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   linkLabel: { fontSize: 15, color: colors.ink },
+  // The Username row: the label, then the name and the way in, on one line, with the rule under it.
+  usernameWrap: { marginBottom: spacing.lg },
+  usernameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    minHeight: 44,
+  },
+  usernameRight: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  usernameValue: { flexShrink: 1, fontSize: 15, color: colors.inkSoft },
   linkHint: { ...type.caption, fontSize: 12, marginTop: 2 },
   deleteWrap: { marginTop: spacing.lg },
   deleteHint: { ...type.caption, fontSize: 12, textAlign: "center", marginTop: spacing.sm },

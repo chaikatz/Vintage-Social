@@ -40,6 +40,14 @@ import { groupEras } from "@/utils/memories";
 import { SEARCH_LIMIT, SEARCH_MIN_LENGTH, matchTier, orderMatches, searchNeedle } from "@/utils/memberSearch";
 import type { EraEdits } from "@/utils/eraEdits";
 import type { RedeemResult } from "@/utils/invitationReasons";
+import { USERNAME_WAIT_DAYS, normalizeUsername } from "@/utils/validation";
+import {
+  USERNAME_REFUSALS,
+  usernameRefusal,
+  waitRefusal,
+  type UsernameChanged,
+  type UsernameStatus,
+} from "@/utils/usernameChange";
 
 /**
  * The in-memory backend for demo mode (browser review without Supabase).
@@ -749,7 +757,120 @@ function invitationNotes(memberId: string, inviterId: string, memberNo: number, 
 }
 
 export function demoUsernameAvailable(username: string): boolean {
-  return !state.profiles.some((p) => p.username === username.toLowerCase());
+  const name = username.toLowerCase();
+  // As the database (0056): a name held for a member other than the one asking is taken too.
+  return !state.profiles.some((p) => p.username === name) && !nameHeld(name, (c) => c.member_id !== state.currentUserId);
+}
+
+// ---------------------------------------------------------------------------
+// a new username, the old one kept (0056)
+// ---------------------------------------------------------------------------
+/**
+ * Each change a demo member makes, as private.username_changes keeps
+ * them: the name left, the name taken, when, and until when the name left
+ * is held for them (none for a going back). The same rules as the server
+ * (src/utils/usernameChange.ts): at most one change every 14 days, the
+ * name left held 14 days for its member, who may go back to it at any
+ * time while it is held; going back ends the hold, holds nothing, and
+ * does not start the 14 days again.
+ */
+interface DemoUsernameChange {
+  member_id: string;
+  old_username: string;
+  new_username: string;
+  returned: boolean;
+  changed_at: number;
+  held_until: number | null;
+}
+const usernameChanges: DemoUsernameChange[] = [];
+const USERNAME_WAIT_MS = USERNAME_WAIT_DAYS * 86_400_000;
+
+/** A live hold on a name, of a change `which` picks out. */
+function nameHeld(name: string, which: (c: DemoUsernameChange) => boolean, now = Date.now()): DemoUsernameChange | undefined {
+  return usernameChanges.find((c) => c.old_username === name && c.held_until != null && c.held_until > now && which(c));
+}
+
+/** When a member may next change their username, while that is still to come. */
+function nextUsernameChange(memberId: string, now = Date.now()): number | null {
+  const last = Math.max(0, ...usernameChanges.filter((c) => c.member_id === memberId && !c.returned).map((c) => c.changed_at));
+  return last > 0 && last + USERNAME_WAIT_MS > now ? last + USERNAME_WAIT_MS : null;
+}
+
+/** The latest name held for a member, and until when. */
+function heldFor(memberId: string, now = Date.now()): DemoUsernameChange | undefined {
+  return usernameChanges
+    .filter((c) => c.member_id === memberId && c.held_until != null && c.held_until > now)
+    .sort((a, b) => b.changed_at - a.changed_at)[0];
+}
+
+const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
+
+/** The demo mirror of my_username. */
+export function demoMyUsername(): UsernameStatus | null {
+  const me = state.profiles.find((p) => p.id === state.currentUserId);
+  if (!me) return null;
+  const held = heldFor(me.id);
+  return {
+    username: me.username,
+    can_change: me.status === "approved" && !me.is_house && me.username !== "app_review",
+    kept: me.username === "app_review",
+    next_change_at: iso(nextUsernameChange(me.id)),
+    held: held?.old_username ?? null,
+    held_until: iso(held?.held_until),
+  };
+}
+
+/** The demo mirror of change_username: the same refusals, in the same words. */
+export function demoChangeUsername(typed: string): UsernameChanged {
+  const me = state.profiles.find((p) => p.id === requireUser());
+  if (!me) throw new Error("Not signed in");
+  if (me.is_house) throw new Error(USERNAME_REFUSALS.house);
+  if (me.status === "suspended") throw new Error(USERNAME_REFUSALS.suspended);
+  if (me.status !== "approved") throw new Error(USERNAME_REFUSALS.notApproved);
+  if (me.username === "app_review") throw new Error(USERNAME_REFUSALS.kept);
+  const name = normalizeUsername(typed);
+  const now = Date.now();
+  const mine = (c: DemoUsernameChange) => c.member_id === me.id;
+  const refusal = usernameRefusal(name, {
+    current: me.username,
+    takenByAnother: (n) => state.profiles.some((p) => p.username === n && p.id !== me.id),
+    heldForAnother: (n) => nameHeld(n, (c) => !mine(c), now) != null,
+    heldForMe: (n) => nameHeld(n, mine, now) != null,
+    houseNames: state.profiles.filter((p) => p.is_house).map((p) => p.username),
+  });
+  if (refusal) throw new Error(refusal);
+  const back = nameHeld(name, mine, now);
+  if (!back) {
+    const next = nextUsernameChange(me.id, now);
+    if (next != null) throw new Error(waitRefusal(new Date(next).toISOString()));
+  }
+  const old = me.username;
+  me.username = name;
+  if (back) {
+    back.held_until = now;
+    usernameChanges.push({ member_id: me.id, old_username: old, new_username: name, returned: true, changed_at: now, held_until: null });
+  } else {
+    usernameChanges.push({ member_id: me.id, old_username: old, new_username: name, returned: false, changed_at: now, held_until: now + USERNAME_WAIT_MS });
+  }
+  emit();
+  const held = heldFor(me.id, now);
+  return { username: name, held: held?.old_username ?? null, held_until: iso(held?.held_until), next_change_at: iso(nextUsernameChange(me.id, now)) };
+}
+
+/** The demo mirror of username_now: a held name to its member's name now, for a member; any name ever left, for an admin. */
+export function demoUsernameNow(asked: string): string | null {
+  const viewer = state.profiles.find((p) => p.id === state.currentUserId);
+  if (!viewer || viewer.status !== "approved") return null;
+  const name = normalizeUsername(asked);
+  if (state.profiles.some((p) => p.username === name)) return null;
+  const admin = viewer.role === "admin";
+  const now = Date.now();
+  const left = usernameChanges
+    .filter((c) => c.old_username === name && (admin || (c.held_until != null && c.held_until > now)))
+    .sort((a, b) => b.changed_at - a.changed_at)[0];
+  const member = left ? state.profiles.find((p) => p.id === left.member_id) : undefined;
+  if (!member || (!admin && member.status !== "approved")) return null;
+  return member.username;
 }
 
 export function demoSubmitApplication(input: {
@@ -1274,6 +1395,7 @@ export function demoReset(): void {
   inviteLinks.clear();
   closedLinks.clear();
   oneInvitations.length = 0;
+  usernameChanges.length = 0;
   emit();
 }
 

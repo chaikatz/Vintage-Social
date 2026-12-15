@@ -4,6 +4,9 @@ import * as demo from "@/demo/store";
 import { forgetFollowingIds } from "./posts";
 import { readInChunks } from "./batch";
 import { demoKeysetPage, pageAfter, type Cursor } from "./keyset";
+import { functionMissing, noteRpcMissing, rpcKnownMissing } from "./rpcMissing";
+import { normalizeUsername } from "@/utils/validation";
+import type { UsernameChanged, UsernameStatus } from "@/utils/usernameChange";
 import {
   NAMES_FROM,
   SEARCH_LIMIT,
@@ -108,6 +111,97 @@ export interface ProfileEdits {
    * switch says so and goes back, while Save, which never sends it, works.
    */
   show_member_no?: boolean;
+}
+
+/**
+ * A member's own username, and changing it (migration 0056).
+ *
+ * The username is not among the columns a member may update (0039):
+ * change_username is the one way to change it, and decides everything
+ * (src/utils/usernameChange.ts). A build can reach members before 0056
+ * is applied: there my_username is missing, fetchMyUsername answers null,
+ * and Settings shows no Username row; a change asked for all the same
+ * says it isn't ready on the server.
+ */
+
+/** Said when the server does not have 0056 yet. */
+export const USERNAME_NOT_READY = "Changing your username isn’t ready on the server yet. Try again later.";
+
+/** What Settings shows of the member's username; null where the server has no such function. Any other error throws. */
+export async function fetchMyUsername(): Promise<UsernameStatus | null> {
+  if (isDemoMode()) return demo.demoMyUsername();
+  if (rpcKnownMissing("my_username")) return null;
+  const { data, error } = await supabase.rpc("my_username");
+  if (error) {
+    if (!functionMissing(error)) throw error;
+    noteRpcMissing("my_username");
+    return null;
+  }
+  const row = data as Partial<UsernameStatus> | null;
+  if (!row || typeof row.username !== "string") return null;
+  return {
+    username: row.username,
+    can_change: row.can_change === true,
+    kept: row.kept === true,
+    next_change_at: row.next_change_at ?? null,
+    held: row.held ?? null,
+    held_until: row.held_until ?? null,
+  };
+}
+
+/** Change the member's username to what was typed, trimmed and lowercased. The server's own words when it refuses. */
+export async function changeUsername(typed: string): Promise<UsernameChanged> {
+  const name = normalizeUsername(typed);
+  if (isDemoMode()) return demo.demoChangeUsername(name);
+  const { data, error } = await supabase.rpc("change_username", { p_username: name });
+  if (error) {
+    if (functionMissing(error)) throw new Error(USERNAME_NOT_READY);
+    throw error;
+  }
+  const row = (data ?? {}) as Partial<UsernameChanged>;
+  return {
+    username: typeof row.username === "string" ? row.username : name,
+    held: row.held ?? null,
+    held_until: row.held_until ?? null,
+    next_change_at: row.next_change_at ?? null,
+  };
+}
+
+/**
+ * Whether a name is free, as the field asks while a member types a new
+ * one: nobody has it, and it is not held for another member (the Apply
+ * and Join forms' own check, username_available, which knows the holds
+ * from 0056). Null when it could not be asked: the server, at Save, has
+ * the last word anyway, the reserved words and the house accounts' names
+ * among it.
+ */
+export async function usernameFree(asked: string): Promise<boolean | null> {
+  const name = normalizeUsername(asked);
+  if (!name) return null;
+  if (isDemoMode()) return demo.demoUsernameAvailable(name);
+  const { data, error } = await supabase.rpc("username_available", { p_username: name });
+  if (error || typeof data !== "boolean") return null;
+  return data;
+}
+
+/**
+ * The name a member has now, asked by a name nobody has (a link, an
+ * @name or a recent search that names them by one they have left): while
+ * it is held for them, their name now; for an admin, for any name ever
+ * left. Otherwise, and where the server has no such function, null.
+ */
+export async function usernameNow(asked: string): Promise<string | null> {
+  const name = normalizeUsername(asked);
+  if (!name) return null;
+  if (isDemoMode()) return demo.demoUsernameNow(name);
+  if (rpcKnownMissing("username_now")) return null;
+  const { data, error } = await supabase.rpc("username_now", { p_username: name });
+  if (error) {
+    if (!functionMissing(error)) throw error;
+    noteRpcMissing("username_now");
+    return null;
+  }
+  return typeof data === "string" && data ? data : null;
 }
 
 export async function updateOwnProfile(userId: string, edits: ProfileEdits): Promise<void> {

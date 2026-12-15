@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { showAlert } from "@/utils/alert";
@@ -24,7 +24,7 @@ import { MovieView } from "@/components/movie/MovieView";
 import { MoviePlayer } from "@/components/movie/MoviePlayer";
 import { Timeline } from "@/components/Timeline";
 import { colors, spacing, type } from "@/theme";
-import { fetchProfileByUsername, follow, followState, unfollow } from "@/api/profiles";
+import { fetchProfileById, fetchProfileByUsername, follow, followState, unfollow, usernameNow } from "@/api/profiles";
 import { fetchUserPosts } from "@/api/posts";
 import { fetchTaggedPosts } from "@/api/tags";
 import { openConversation } from "@/api/messages";
@@ -39,6 +39,7 @@ import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEdits } from "@/hooks/useEraEdits";
 import { useTabSwipeEnabled } from "@/utils/tabSwipe";
 import { useNameTitleStyle } from "@/utils/nameFace";
+import { movedTo } from "@/utils/usernameChange";
 import type { PostRow } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
@@ -50,7 +51,8 @@ export default function UserProfile() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { session, profile: me, refreshProfile } = useSession();
-  const { username } = useLocalSearchParams<{ username: string }>();
+  // id: the member a recent search kept with this name (app/(tabs)/search.tsx), if one did.
+  const { username, id: keptId } = useLocalSearchParams<{ username: string; id?: string }>();
   const myId = session?.user?.id ?? "";
   const [view, setView] = useState<ProfileView>("posted");
   const sort = view === "taken" ? "taken" : "posted";
@@ -64,6 +66,26 @@ export default function UserProfile() {
     enabled: Boolean(username),
   });
   const profile = profileQ.data;
+
+  // A name its member has left (0056): nobody has it, and while it is held
+  // for them it still opens their page, under the name they have now
+  // (username_now; for an admin, any name ever left). And a recent search
+  // kept the member's id with their name: if the name is someone else's
+  // now, the member it was kept for, under their name now.
+  const movedQ = useQuery({
+    queryKey: ["username-now", username],
+    queryFn: () => usernameNow(username ?? ""),
+    enabled: Boolean(username) && profileQ.isFetched && profileQ.data === null,
+  });
+  const keptQ = useQuery({
+    queryKey: ["profile-by-id", keptId],
+    queryFn: () => fetchProfileById(keptId ?? ""),
+    enabled: Boolean(keptId) && profile != null && profile.id !== keptId,
+  });
+  const moved = movedTo(username ?? "", profileQ.isFetched ? profileQ.data : undefined, movedQ.data, keptId, keptQ.data);
+  useEffect(() => {
+    if (moved) router.setParams({ username: moved });
+  }, [moved, router]);
 
   const followQ = useQuery({
     queryKey: ["follow-state", myId, profile?.id],
@@ -179,7 +201,7 @@ export default function UserProfile() {
         <Stack.Screen options={{ title: username ?? "", headerTitle: nameHeaderTitle(titleStyle), headerTitleStyle: titleStyle }} />
         {profileQ.isError ? (
           <LoadFailed what="this member" onRetry={() => profileQ.refetch()} />
-        ) : profileQ.isFetched ? (
+        ) : profileQ.isFetched && !movedQ.isLoading && !moved ? (
           <EmptyState title="Member not found" />
         ) : (
           <>

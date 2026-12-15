@@ -19,6 +19,14 @@ export function validateUsername(raw: string): string | null {
   return null;
 }
 
+/**
+ * How long a member waits between two changes of username, and how long
+ * the name they leave is held for them (migration 0056: the server's
+ * private.username_wait(), 14 days; tests/usernames-0056.test.ts holds
+ * the two equal). The app only says it: the server decides.
+ */
+export const USERNAME_WAIT_DAYS = 14;
+
 export function validateEmail(raw: string): string | null {
   const e = raw.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return "That doesn’t look like an email address.";

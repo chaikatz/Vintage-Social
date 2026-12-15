@@ -479,6 +479,105 @@ list them. With 1.2 skipped, two read differently:
 
 ---
 
+## After 1.3 · Changing a username (0056)
+
+Not part of 1.3. `0056_a_new_username_the_old_one_kept.sql` and a build
+that offers Change username (Settings → Username, under Change
+photograph) wait for a later release. Owner's OK required on every step,
+as in "From 1.1 to 1.3". 0055 is not needed, before or after.
+
+What it does (the defaults chosen for the owner's "we need to allow
+users to change their usernames"): an approved member, never a house
+account and never the App Review account, changes their own username
+through one function, by the sign-up rule (3 to 24 lowercase letters,
+numbers, dots or underscores; no dot first or last), at most once every
+14 days. Names that differ only by capitals or spaces round them are one
+name; a name another member has, a name held for another member, a
+reserved word (the invitation links' list, and `app_review`) and a
+house account's name with a dot moved are refused. The name left is
+held for its member for 14 days: nobody can take it (not by changing,
+not at sign-up, not by the Apply or Join forms' check), links and
+@mentions of it still open their profile, and they can go back to it.
+After that anyone can take it. An existing invitation link keeps its
+name.
+
+**A release gate: the Privacy Policy first.** 0056 keeps, with each
+account, the usernames it has left and when, holds a name left for its
+member for 14 days, and lets the admins see a member's former usernames
+(for a removal request that names someone by an old one). The Privacy
+Policy's "Account details." paragraph says "the name and username you
+choose", and nothing of this yet; App Review (Guideline 5.1.1) needs a
+policy that says what the app keeps. So, in this order, and nothing
+before the step above it is done:
+
+1. `OWNER:` the new words for "Account details.", the owner's or
+   counsel's; Claude does not write them. What they have to cover: the
+   usernames an account has left are kept with it, and deleted with it;
+   a username left is held for its member for 14 days, and links to it
+   open their profile meanwhile; the admins can see a member's former
+   usernames.
+2. The words in `src/legal/documents.ts`, `LEGAL_UPDATED` set to the day
+   they go live, `npm run build:legal` (which writes
+   `public/privacy.html`), committed alone, with the words of the card
+   that tells members the policy changed (`NEWS` in
+   `src/components/PolicyNews.tsx`; `tests/policy-news.test.ts` reads
+   both); then `npx vercel --prod` from the release branch, and
+   `/privacy` checked for the new words.
+3. `0056_a_new_username_the_old_one_kept.sql` in the SQL Editor, on
+   staging first, then production. Until it runs, such a build shows no
+   Username row. Then, read-only, each of these reads as written:
+   `select has_function_privilege('anon', 'public.change_username(text)', 'execute');`
+   reads `false`;
+   `select has_function_privilege('anon', 'public.username_available(text)', 'execute');`
+   reads `true` (the Apply and Join forms still ask it);
+   `select count(*) from private.username_changes;` reads 0.
+4. Only then is a build that offers Change username submitted.
+
+`tests/usernames-policy-gate.test.ts` fails if this gate, or 0056's
+Order, is taken out while the policy still says nothing of former
+usernames.
+
+**The App Review account keeps its name.** `app_review` is what
+`private.shared_link_kept` (0054) and scripts 10, 13, 15, 17, 19, 20,
+21 and 23 find it by, so 0056 refuses to change it ("This account’s
+username is kept.") and refuses the name, and `app.review` and
+`appreview`, to everyone else. Settings shows it the row with that line
+and no way in. When such a build is submitted, add to the review notes,
+and take as many characters out elsewhere so they stay within 4,000:
+"Settings → Username changes a username, at most once every 14 days; the
+review account's own is fixed, so try it on the account you make with
+REVIEW-CODE."
+
+**On TestFlight, with such a build** (two accounts, A and B):
+
+1. A: Settings → Username shows A's name and "Change it once every 14
+   days." Type capitals: they come out lowercase. Type `ab`, `.ab`,
+   `a b`: the rule's words under the field, Save dimmed.
+2. A: a new name → Save → "Change your username?" → Change. Back in
+   Settings the row, the Profile tab's title and Home's rows read the new
+   name; the line reads "You can change it again on" a day 14 days on.
+3. B: Search for A's old name: nobody; open a link to it
+   (`vintage://user/<old name>`): A's profile, under the new name. B's
+   Join or Apply check (signed out) says the old name is taken.
+4. B: Settings → Username → A's old name: "That username is taken."
+5. A: Username → "Go back to <old name>" → Go back: A has the old name
+   again, nothing is kept, and the next change still waits for the same
+   day. B can now take the name A left.
+6. The review account: the row says "This account’s username is kept.",
+   with no way in.
+
+**Older builds.** 1.1 to 1.3 call nothing new. Their Apply and Join
+forms say a held name is taken; a link to a name left opens "Member not
+found" on them.
+
+**Way back.** `supabase/tests/0056_rollback.sql`, pasted whole. Names
+already changed stay changed; the holds and the history go, so a name
+left is free to anyone at once and old names open nobody. The same day,
+take the former usernames back out of the Privacy Policy's "Account
+details." paragraph, as step 2 put them in.
+
+---
+
 ## 1. Where things stand
 
 ### The app

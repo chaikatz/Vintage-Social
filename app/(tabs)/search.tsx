@@ -218,10 +218,12 @@ export default function Search() {
   });
 
   // Kept the same from one render to the next, so a row drawn already is not drawn again as each letter is typed.
+  // The member's id goes with their name: Recent keeps a name for good, and a member may change theirs (0056); if
+  // the name has become someone else's, their page finds the member it was kept for (app/user/[username].tsx).
   const openMember = useCallback(
     ({ id, username, full_name, avatar_url }: RecentSearch) => {
       setRecent(rememberRecent({ id, username, full_name, avatar_url }));
-      router.push(`/user/${username}`);
+      router.push({ pathname: "/user/[username]", params: { username, id } });
     },
     [router],
   );

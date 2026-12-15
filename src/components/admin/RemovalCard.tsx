@@ -5,7 +5,7 @@ import { Button } from "@/components/Button";
 import { GRID_GAP, PhotoTile } from "@/components/PhotoGrid";
 import { RemovalDeadline } from "@/components/admin/RemovalDeadline";
 import { removePost, type ReportWithRefs } from "@/api/moderation";
-import { fetchProfileByUsername } from "@/api/profiles";
+import { fetchProfileByUsername, usernameNow } from "@/api/profiles";
 import { fetchUserPosts } from "@/api/posts";
 import { colors, radii, spacing, type } from "@/theme";
 import { showAlert, showPrompt } from "@/utils/alert";
@@ -117,9 +117,16 @@ export function RemovalCard({ report, request, open, gone, onView, onClose }: Pr
       { text: "Remove", style: "destructive", onPress: () => void removeOne(postId) },
     ]);
 
+  // A request can name a member by a username they have since left (0056): an admin is told the name they
+  // have now (username_now, for an admin any name ever left), and their photographs are shown under it.
   const findMember = (typed: string) =>
     work(async () => {
-      const member = await fetchProfileByUsername(typed.trim().replace(/^@/, "").toLowerCase());
+      const asked = typed.trim().replace(/^@/, "").toLowerCase();
+      let member = await fetchProfileByUsername(asked);
+      if (!member) {
+        const now = await usernameNow(asked);
+        if (now) member = await fetchProfileByUsername(now);
+      }
       if (!member) {
         showAlert("Not found", "No member has that username.");
         return;

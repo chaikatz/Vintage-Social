@@ -177,8 +177,9 @@ describe("a member's page", () => {
     expect(page).toMatch(/const \{ session, profile: me, refreshProfile \} = useSession\(\);/);
     expect(page).toMatch(/<ProfileHeader\s+profile=\{profile\}\s+tie=\{profileTie\(me, profile\)\}/);
     expect(page).toMatch(/^import \{ profileTie \} from "@\/utils\/profileTie";$/m);
-    // No read of its own: the page's reads are the ones it had.
-    expect(page.match(/useQuery\(\{/g)).toHaveLength(5);
+    // No read of its own: the page's reads are the ones it had, and the two a name its member has left asks
+    // (0056), each only when the name opens nobody or is someone else's now (tests/change-username.test.ts).
+    expect(page.match(/useQuery\(\{/g)).toHaveLength(7);
   });
 
   it("is the only page that draws it: your own profile has no tie", () => {

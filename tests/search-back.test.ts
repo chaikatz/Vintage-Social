@@ -159,7 +159,8 @@ describe("the page's answer", () => {
 
   it("opens no screen of its own without a way back: a member's page and the gallery keep the header's chevron", () => {
     const stack = code("app/_layout.tsx");
-    expect(search).toMatch(/router\.push\(`\/user\/\$\{username\}`\)/);
+    // A member's page, by name, with the id Recent keeps beside it (0056).
+    expect(search).toMatch(/router\.push\(\{ pathname: "\/user\/\[username\]", params: \{ username, id \} \}\)/);
     expect(search).toMatch(/router\.push\(\{ pathname: "\/gallery"/);
     expect(stack).toMatch(/<Stack\.Screen name="user\/\[username\]" options=\{\{ title: "", fullScreenGestureEnabled: false \}\} \/>/);
     expect(stack).toMatch(/<Stack\.Screen name="gallery" options=\{\{ title: "", fullScreenGestureEnabled: false \}\} \/>/);

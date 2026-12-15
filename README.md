@@ -452,6 +452,27 @@ is taken up there; the server keeps that they did, when, and at which
 door (`age_attestations`, 0048), with the account. It is not enforced for
 older builds, which cannot ask.
 
+**Usernames** (after 1.3, migration 0056). A username is chosen at
+sign-up (3 to 24 lowercase letters, numbers, dots or underscores; a name
+in use is given a suffix). From 0056 an approved member may change their
+own in Settings → Username, at most once every 14 days, by the same rule
+and with no dot first or last; names that differ only by capitals or
+spaces are one name. The name they leave is held for them for 14 days:
+nobody else can take it (not by changing, at sign-up, or by the Apply
+and Join forms' check), links and @mentions of it still open their
+profile (`username_now`), and they can go back to it, which ends the
+hold and does not start the 14 days again. Reserved: the invitation
+links' words (`reserved_invite_slugs`, 0012, with dots and underscores
+read as hyphens) and the App Review account's name, which never changes
+(the owner's scripts find that account by it); a house account's name,
+or one with a dot moved, is taken; house accounts keep theirs. Only
+`change_username` changes a username: members are granted no update of
+the column. Each change is kept privately with the account
+(`private.username_changes`), deleted with it, and an admin can follow
+any former username to the member (`SAFETY_OPERATIONS.md`). An existing
+invitation link keeps its name. Captions and comments keep an @name as
+it was typed: after the 14 days it leads to whoever has the name then.
+
 Statuses: `applied → waitlisted/approved/rejected`, plus `suspended`.
 Everything is enforced server-side: RLS only exposes social data to
 `approved` members, and all privileged transitions run through

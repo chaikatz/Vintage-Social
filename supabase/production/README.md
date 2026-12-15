@@ -201,6 +201,50 @@ members by username and keeps nothing of a name it did not find.
 
 ---
 
+## After 1.3 · usernames (migration 0056)
+
+Not part of 1.3. `0056_a_new_username_the_old_one_kept.sql` lets an
+approved member change their own username, at most once every 14 days,
+through one function (`change_username`); the name they leave is held
+for them for 14 days (nobody else can take it, links to it still open
+their profile, and they can go back to it). The history is kept in
+`private.username_changes`, with the account, and goes with it.
+
+- **Order.** After 0054 (0055 is not needed), and only once the Privacy
+  Policy says what is kept: the release gate in `APP_STORE_LAUNCH.md`,
+  "After 1.3 · Changing a username (0056)". Staging, then production, in
+  the SQL Editor; then the build that offers it.
+- **Checks, read-only, after it runs.**
+  `select has_function_privilege('anon', 'public.change_username(text)', 'execute');`
+  reads `false`;
+  `select has_function_privilege('anon', 'public.username_available(text)', 'execute');`
+  reads `true`; `select count(*) from private.username_changes;` reads 0.
+  Script 12's row 50 (what a member may update on a profile) still reads
+  ok: the username is not among those columns, and never is.
+- **What it restates.** `username_available` (0002) and `handle_new_user`
+  (0001), each with one change: a name held for a member counts as taken,
+  so the Apply and Join forms say so and a sign-up asking for it is given
+  a suffixed name, as for a name in use. Nothing else that names a member
+  changes: an application's `desired_username` is never written to a
+  profile, and an approval or an invitation taken up never changes a
+  username.
+- **The scripts that find an account by its username.** `app_review`, in
+  scripts 10, 13, 15, 17, 19, 20, 21 and 23 and in
+  `private.shared_link_kept` (0054): 0056 refuses to change that account's
+  name, and refuses the name (and `app.review`, `appreview`) to everyone
+  else. `04_bootstrap_founder.sql` and `staging/01_bootstrap_founder.sql`
+  take the founder's username as typed: type the name the account has
+  now. `08_house_accounts.sql` makes each house account by its username:
+  run again after a member had taken one, that account would be given a
+  suffixed name (it is not meant to run again). A house account's name
+  cannot change, and a member's cannot become one, or one with a dot moved.
+- **Finding a member by a former username** (a removal request, a
+  report): `SAFETY_OPERATIONS.md`, "A member by a username they had".
+- **Way back.** `supabase/tests/0056_rollback.sql`, pasted whole: names
+  already changed stay changed; the holds and the history go.
+
+---
+
 ## The RPC surface
 
 `0008` exists because of something the Supabase security advisors caught on
@@ -225,6 +269,9 @@ client calls. Two grants must stay or the app breaks:
   one needs `EXECUTE` — revoke these and every policy using them fails with
   "permission denied for function".
 - `username_available` is called before sign-up, while the caller is anon.
+  From 0056 it also answers false for a name held for a member, and keeps
+  that grant: 0056's three new functions (`change_username`,
+  `my_username`, `username_now`) are for members (`authenticated`) only.
 
 Trigger functions need no grant at all: `EXECUTE` is checked when the
 trigger is created, not each time it fires.
