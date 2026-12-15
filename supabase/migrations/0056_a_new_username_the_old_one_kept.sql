@@ -18,27 +18,35 @@
 --      username, app_review, is what private.shared_link_kept and the
 --      owner's scripts 10, 13, 15, 17, 19, 20, 21 and 23 find it by).
 --      Refused, in the member's words: a name another member has, a name
---      held for another member, a reserved name (the invitation links'
---      list, public.reserved_invite_slugs, read with dots and underscores
---      as hyphens, and app_review, app.review and appreview), and a name
---      that is a house account's once dots and underscores are taken out
---      ("That username is taken."). At most one change every 14 days,
---      counted from the last; a second sooner is refused with the day it
---      can be made ("You can change your username again on 29 December.",
---      the day in UTC; the app shows it in the member's own time from
---      my_username).
+--      held for another member, a reserved name, and a name that is a
+--      house account's or an admin's once dots and underscores are taken
+--      out ("That username is taken."). Reserved: the invitation links'
+--      list (public.reserved_invite_slugs) and app_review, each compared
+--      with every dot, underscore and hyphen taken out, wherever they
+--      stand, so admin_, _admin, vintage__social, a.pp_review and
+--      app_review_ are reserved as admin, vintage-social and app_review
+--      are. A name that only contains a reserved word (vintage.admins,
+--      official.vintage, administrator, moderator) is not: the owner's
+--      choice (APP_STORE_LAUNCH.md, "After 1.3 · Changing a username
+--      (0056)"). At most one change every 14 days, counted from the last;
+--      a second sooner is refused with the day it can be made ("You can
+--      change your username again on 29 December.", the day in UTC, and
+--      the moment itself as the error's detail, from which the app says
+--      the day in the member's own time, as my_username's is said).
 --   3. The hold. For 14 days after a change, the name left is the
 --      member's alone: nobody else may take it, by this function, at
 --      sign-up (handle_new_user gives the newcomer a suffixed name, as
 --      for a name in use) or by the availability check the Apply and Join
 --      forms make (username_available answers false). The member may go
---      back to it at any time while it is held, inside the 14 days too.
---      Going back ends that hold, holds nothing for the name they leave
---      (so no back and forth keeps two names), and does not start the 14
---      days again. Nothing else names a member: an application's
---      desired_username is never written to a profile, and an approval
---      (decide_application) or an invitation taken up (0053, 0054) never
---      changes a username, so they need no change.
+--      back to it at any time while it is held, inside the 14 days too,
+--      whatever else is true of it: even a name with a dot first or last,
+--      which sign-up keeps from an email (dotty.) and the rule for a new
+--      name would refuse. Going back ends that hold, holds nothing for
+--      the name they leave (so no back and forth keeps two names), and
+--      does not start the 14 days again. Nothing else names a member: an
+--      application's desired_username is never written to a profile, and
+--      an approval (decide_application) or an invitation taken up (0053,
+--      0054) never changes a username, so they need no change.
 --   4. public.my_username(): for Settings, the member's username, whether
 --      they may change it, whether it is kept (the App Review account),
 --      when they may next change it, and the name held for them and
@@ -49,8 +57,10 @@
 --      profile. Only for a member, only for a name nobody has now, and
 --      never the name of a member who has blocked the one asking, or of
 --      an account no longer approved. An admin is answered for any name
---      ever left, held or not, for a removal request that names someone
---      by an old name.
+--      ever left, held or not, and whether or not someone has it now:
+--      the name now of the member who left it last, for a removal request
+--      that names someone by an old name (the admins' lookup says so when
+--      the name has another member now).
 --   6. public.username_available and public.handle_new_user, restated
 --      with one change each: a held name counts as taken.
 --
@@ -189,8 +199,12 @@ revoke execute on function private.username_held(text, uuid) from public, anon, 
 
 -- Why p_member may not take p_name (already trimmed and lowercased), or
 -- null when they may: 'format', 'taken' or 'reserved'. A name held for
--- p_member is theirs to go back to, whatever else is true of it. One
--- stable function, so every question is asked of one moment.
+-- p_member is theirs to go back to, whatever else is true of it, so it is
+-- asked first: it came from their own profile, which sign-up may have
+-- given a dot first or last (handle_new_user keeps what an email gives),
+-- and should another member have it all the same, the unique index says
+-- so at the change. One stable function, so every question is asked of
+-- one moment.
 create or replace function private.username_refusal(p_name text, p_member uuid)
 returns text
 language sql
@@ -198,21 +212,26 @@ stable
 set search_path = ''
 as $$
   select case
+    when exists (select 1 from private.username_changes c
+                  where c.member_id = p_member and c.old_username = p_name and c.held_until > now())
+      then null
     when p_name is null or p_name !~ '^[a-z0-9_.]{3,24}$' or left(p_name, 1) = '.' or right(p_name, 1) = '.'
       then 'format'
     when exists (select 1 from public.profiles p where p.username = p_name and p.id is distinct from p_member)
       then 'taken'
-    when exists (select 1 from private.username_changes c
-                  where c.member_id = p_member and c.old_username = p_name and c.held_until > now())
-      then null
     when private.username_held(p_name, p_member)
       then 'taken'
-    when p_name in ('app_review', 'app.review', 'appreview')
-      or translate(p_name, '._', '--') = any (public.reserved_invite_slugs())
+    -- A reserved word, or the App Review account's name, with every dot
+    -- and underscore taken out wherever they stand (_admin, vintage__social,
+    -- a.pp_review), as the words are with their hyphens taken out.
+    when translate(p_name, '._', '') = 'appreview'
+      or translate(p_name, '._', '') in (select translate(s.word, '-', '') from unnest(public.reserved_invite_slugs()) s(word))
       then 'reserved'
-    -- A house account's name with a dot or an underscore moved or added.
+    -- A house account's or an admin's name with a dot or an underscore
+    -- moved, added or taken out; an admin's own is theirs.
     when exists (select 1 from public.profiles h
-                  where h.is_house and translate(h.username, '._', '') = translate(p_name, '._', ''))
+                  where (h.is_house or h.role = 'admin') and h.id is distinct from p_member
+                    and translate(h.username, '._', '') = translate(p_name, '._', ''))
       then 'taken'
     else null
   end
@@ -361,7 +380,9 @@ grant execute on function public.my_username() to authenticated;
 -- ---------------------------------------------------------------------------
 -- For a member, a name nobody has now: the name of the member who last
 -- left it, while it is held for them, if they are approved and have not
--- blocked the one asking. For an admin, any name ever left. Otherwise null.
+-- blocked the one asking. For an admin, any name ever left, whether or
+-- not someone has it now: the name now of the member who left it last
+-- (the admins' removal lookup tells the two apart). Otherwise null.
 create or replace function public.username_now(p_username text)
 returns text
 language sql
@@ -379,7 +400,7 @@ as $$
     join private.username_changes c on c.old_username = a.name
     join public.profiles p on p.id = c.member_id
    where public.is_active_member(a.me)
-     and not exists (select 1 from public.profiles q where q.username = a.name)
+     and (a.admin or not exists (select 1 from public.profiles q where q.username = a.name))
      and (c.held_until > now() or a.admin)
      and (a.admin or (p.status = 'approved'
                       and not exists (select 1 from public.blocks b where b.blocker_id = p.id and b.blocked_id = a.me)))
@@ -410,7 +431,9 @@ $$;
 -- ---------------------------------------------------------------------------
 -- As 0001 made it, but for the one condition: a name held for a member
 -- is suffixed, as a name in use is. Its grants (none: 0018) are kept by
--- create or replace. No reserved list here: sign-up is as it was.
+-- create or replace. No reserved list here: sign-up is as it was, and a
+-- newcomer may still take a reserved word nobody has (older than 0056; a
+-- follow-up for the owner, APP_STORE_LAUNCH.md).
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql security definer set search_path = public

@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounced } from "@/hooks/useDebounced";
@@ -161,9 +161,13 @@ export default function Search() {
   }, [explore]);
 
   const [recent, setRecent] = useState<RecentSearch[]>([]);
-  useEffect(() => {
-    setRecent(loadRecent());
-  }, []);
+  // Read each time Search is in front again: a member's page opened from Recent writes the name they have now
+  // into it (0056: usernames change), and the row says it on the way back.
+  useFocusEffect(
+    useCallback(() => {
+      setRecent(loadRecent());
+    }, []),
+  );
 
   // The people closest to you come first in any search: who you were just
   // looking at, who you follow, who follows you. Asked of the results

@@ -207,7 +207,7 @@ Not part of 1.3. `0056_a_new_username_the_old_one_kept.sql` lets an
 approved member change their own username, at most once every 14 days,
 through one function (`change_username`); the name they leave is held
 for them for 14 days (nobody else can take it, links to it still open
-their profile, and they can go back to it). The history is kept in
+their profile in an up-to-date app, and they can go back to it). The history is kept in
 `private.username_changes`, with the account, and goes with it.
 
 - **Order.** After 0054 (0055 is not needed), and only once the Privacy
@@ -231,13 +231,17 @@ their profile, and they can go back to it). The history is kept in
 - **The scripts that find an account by its username.** `app_review`, in
   scripts 10, 13, 15, 17, 19, 20, 21 and 23 and in
   `private.shared_link_kept` (0054): 0056 refuses to change that account's
-  name, and refuses the name (and `app.review`, `appreview`) to everyone
-  else. `04_bootstrap_founder.sql` and `staging/01_bootstrap_founder.sql`
+  name, and refuses the name to everyone else, with its dots and
+  underscores moved, added or taken out (`app.review`, `appreview`,
+  `app_review_`, `a.pp_review`). Sign-up is not held to that (nor to the
+  reserved words): a newcomer could sign up as `app_review` only were the
+  review account gone, as before 0056. `04_bootstrap_founder.sql` and `staging/01_bootstrap_founder.sql`
   take the founder's username as typed: type the name the account has
   now. `08_house_accounts.sql` makes each house account by its username:
   run again after a member had taken one, that account would be given a
   suffixed name (it is not meant to run again). A house account's name
-  cannot change, and a member's cannot become one, or one with a dot moved.
+  cannot change, and a member's cannot become one, or one with a dot
+  moved; nor an admin's.
 - **Finding a member by a former username** (a removal request, a
   report): `SAFETY_OPERATIONS.md`, "A member by a username they had".
 - **Way back.** `supabase/tests/0056_rollback.sql`, pasted whole: names

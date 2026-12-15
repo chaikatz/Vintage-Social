@@ -836,7 +836,7 @@ export function demoChangeUsername(typed: string): UsernameChanged {
     takenByAnother: (n) => state.profiles.some((p) => p.username === n && p.id !== me.id),
     heldForAnother: (n) => nameHeld(n, (c) => !mine(c), now) != null,
     heldForMe: (n) => nameHeld(n, mine, now) != null,
-    houseNames: state.profiles.filter((p) => p.is_house).map((p) => p.username),
+    lookalikeNames: state.profiles.filter((p) => (p.is_house || p.role === "admin") && p.id !== me.id).map((p) => p.username),
   });
   if (refusal) throw new Error(refusal);
   const back = nameHeld(name, mine, now);
@@ -857,13 +857,17 @@ export function demoChangeUsername(typed: string): UsernameChanged {
   return { username: name, held: held?.old_username ?? null, held_until: iso(held?.held_until), next_change_at: iso(nextUsernameChange(me.id, now)) };
 }
 
-/** The demo mirror of username_now: a held name to its member's name now, for a member; any name ever left, for an admin. */
+/**
+ * The demo mirror of username_now: a held name nobody has to its member's
+ * name now, for a member; any name ever left, whoever has it now, for an
+ * admin.
+ */
 export function demoUsernameNow(asked: string): string | null {
   const viewer = state.profiles.find((p) => p.id === state.currentUserId);
   if (!viewer || viewer.status !== "approved") return null;
   const name = normalizeUsername(asked);
-  if (state.profiles.some((p) => p.username === name)) return null;
   const admin = viewer.role === "admin";
+  if (!admin && state.profiles.some((p) => p.username === name)) return null;
   const now = Date.now();
   const left = usernameChanges
     .filter((c) => c.old_username === name && (admin || (c.held_until != null && c.held_until > now)))

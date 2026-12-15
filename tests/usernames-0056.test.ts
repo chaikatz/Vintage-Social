@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { USERNAME_WAIT_DAYS } from "@/utils/validation";
-import { RESERVED_INVITE_WORDS, USERNAME_REFUSALS } from "@/utils/usernameChange";
+import { RESERVED_INVITE_WORDS, REVIEW_NAME, USERNAME_REFUSALS, bareName } from "@/utils/usernameChange";
 
 /**
  * 0056 (a new username, the old one kept), read as a file: its header
@@ -180,12 +180,36 @@ describe("the app and the server say the same", () => {
     expect(flat(fn(body, "private.username_wait"))).toContain("as $$ select interval '14 days' $$;");
   });
 
-  it("the reserved words: the invitation links' list (0012), read with dots and underscores as hyphens, and the review account's", () => {
+  it("the reserved words: the invitation links' list (0012) and the review account's, every dot and underscore taken out, wherever they stand", () => {
     const list = read("supabase/migrations/0012_invite_links.sql").match(/create or replace function public\.reserved_invite_slugs\(\)[\s\S]*?select array\[([\s\S]*?)\]/)![1];
     expect([...RESERVED_INVITE_WORDS]).toEqual([...list.matchAll(/'([^']+)'/g)].map((m) => m[1]));
-    const refusal = fn(body, "private.username_refusal");
-    expect(refusal).toContain("when p_name in ('app_review', 'app.review', 'appreview')");
-    expect(refusal).toContain("or translate(p_name, '._', '--') = any (public.reserved_invite_slugs())");
+    const refusal = flat(fn(body, "private.username_refusal"));
+    expect(refusal).toContain(
+      "when translate(p_name, '._', '') = 'appreview' or translate(p_name, '._', '') in (select translate(s.word, '-', '') from unnest(public.reserved_invite_slugs()) s(word)) then 'reserved'",
+    );
+    // Not one reading dots and underscores as hyphens, which let _admin and app_review_ through.
+    expect(refusal).not.toMatch(/'--'/);
+    expect(bareName(REVIEW_NAME)).toBe("appreview");
+  });
+
+  it("a house account's or an admin's name with a dot moved is taken; an admin's own is theirs", () => {
+    expect(flat(fn(body, "private.username_refusal"))).toContain(
+      "where (h.is_house or h.role = 'admin') and h.id is distinct from p_member and translate(h.username, '._', '') = translate(p_name, '._', '')) then 'taken'",
+    );
+  });
+
+  it("a name held for the member is asked first, before the rule: sign-up may have given it a dot first or last", () => {
+    const refusal = flat(fn(body, "private.username_refusal"));
+    const own = refusal.indexOf("when exists (select 1 from private.username_changes c where c.member_id = p_member");
+    expect(own).toBeGreaterThan(0);
+    expect(own).toBeLessThan(refusal.indexOf("then 'format'"));
+    expect(refusal.indexOf("select case")).toBeLessThan(own);
+  });
+
+  it("username_now: to an admin, whoever has the name now; to a member, only a name nobody has", () => {
+    expect(flat(fn(body, "public.username_now"))).toContain(
+      "and (a.admin or not exists (select 1 from public.profiles q where q.username = a.name))",
+    );
   });
 
   it("every refusal the server writes is one the app knows, word for word", () => {

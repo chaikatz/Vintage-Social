@@ -460,12 +460,17 @@ and with no dot first or last; names that differ only by capitals or
 spaces are one name. The name they leave is held for them for 14 days:
 nobody else can take it (not by changing, at sign-up, or by the Apply
 and Join forms' check), links and @mentions of it still open their
-profile (`username_now`), and they can go back to it, which ends the
-hold and does not start the 14 days again. Reserved: the invitation
-links' words (`reserved_invite_slugs`, 0012, with dots and underscores
-read as hyphens) and the App Review account's name, which never changes
-(the owner's scripts find that account by it); a house account's name,
-or one with a dot moved, is taken; house accounts keep theirs. Only
+profile in an up-to-date app (`username_now`; 1.1 to 1.3 say "Member
+not found"), and they can go back to it, whatever the rule says of it,
+which ends the hold and does not start the 14 days again. Reserved: the
+invitation links' words (`reserved_invite_slugs`, 0012) and the App
+Review account's name, which never changes (the owner's scripts find
+that account by it), each compared with every dot and underscore taken
+out, wherever they stand (`_admin`, `vintage__social`, `app_review_`);
+a name that only contains one (`vintage.admins`) is not, the owner's
+choice. A house account's or an admin's name, or one with a dot moved,
+is taken; house accounts keep theirs. Sign-up has no reserved list (a
+follow-up, older than 0056). Only
 `change_username` changes a username: members are granted no update of
 the column. Each change is kept privately with the account
 (`private.username_changes`), deleted with it, and an admin can follow

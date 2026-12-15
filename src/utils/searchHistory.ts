@@ -26,6 +26,19 @@ export function dropRecent(list: readonly RecentSearch[], id: string): RecentSea
   return list.filter((r) => r.id !== id);
 }
 
+/**
+ * The list with the member `id` under the username they have now, where
+ * it is kept: a member may change their username (0056), and a recent
+ * search that found them under the old one goes on finding them
+ * (app/user/[username].tsx), so it says the new one too. In its place, not
+ * moved to the front: being followed is not being searched for. Pure;
+ * the same list when nothing changes.
+ */
+export function renameInRecent(list: readonly RecentSearch[], id: string, username: string): readonly RecentSearch[] {
+  if (!list.some((r) => r.id === id && r.username !== username)) return list;
+  return list.map((r) => (r.id === id ? { ...r, username } : r));
+}
+
 /** Only rows that still look like a member — the file is ours, but read it as if it weren't. */
 export function parseRecent(raw: string | null | undefined): RecentSearch[] {
   if (!raw) return [];
@@ -93,6 +106,13 @@ export function rememberRecent(entry: RecentSearch): RecentSearch[] {
   const next = pushRecent(loadRecent(), entry);
   writeRaw(JSON.stringify(next));
   return next;
+}
+
+/** Recent, with a member under the name they have now (renameInRecent); written only when that changes it. */
+export function renameRecent(id: string, username: string): void {
+  const list = loadRecent();
+  const next = renameInRecent(list, id, username);
+  if (next !== list) writeRaw(JSON.stringify(next));
 }
 
 export function forgetRecent(id: string): RecentSearch[] {

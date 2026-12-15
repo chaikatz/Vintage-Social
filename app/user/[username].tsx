@@ -39,7 +39,8 @@ import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEdits } from "@/hooks/useEraEdits";
 import { useTabSwipeEnabled } from "@/utils/tabSwipe";
 import { useNameTitleStyle } from "@/utils/nameFace";
-import { movedTo } from "@/utils/usernameChange";
+import { askedPage, askedPageReads } from "@/utils/usernameChange";
+import { renameRecent } from "@/utils/searchHistory";
 import type { PostRow } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
@@ -65,27 +66,38 @@ export default function UserProfile() {
     queryFn: () => fetchProfileByUsername(username ?? ""),
     enabled: Boolean(username),
   });
-  const profile = profileQ.data;
 
-  // A name its member has left (0056): nobody has it, and while it is held
-  // for them it still opens their page, under the name they have now
-  // (username_now; for an admin, any name ever left). And a recent search
-  // kept the member's id with their name: if the name is someone else's
-  // now, the member it was kept for, under their name now.
+  // A name its member has left (0056). A recent search kept the member's
+  // id with their name: whenever the name is not theirs now (someone
+  // else's, or nobody's), the member it was kept for, under their name
+  // now. And a name nobody has, while it is held for the member who left
+  // it, still opens their page, under the name they have now
+  // (username_now; for an admin, any name ever left). What the page draws
+  // is decided in one place (askedPage, src/utils/usernameChange.ts),
+  // tested there: the member, another name to ask for, a read that
+  // failed, the skeleton, or "Member not found" once every read has
+  // answered.
+  const next = askedPageReads(profileQ, keptId);
   const movedQ = useQuery({
     queryKey: ["username-now", username],
     queryFn: () => usernameNow(username ?? ""),
-    enabled: Boolean(username) && profileQ.isFetched && profileQ.data === null,
+    enabled: Boolean(username) && next.now,
   });
   const keptQ = useQuery({
     queryKey: ["profile-by-id", keptId],
     queryFn: () => fetchProfileById(keptId ?? ""),
-    enabled: Boolean(keptId) && profile != null && profile.id !== keptId,
+    enabled: next.kept,
   });
-  const moved = movedTo(username ?? "", profileQ.isFetched ? profileQ.data : undefined, movedQ.data, keptId, keptQ.data);
+  const page = askedPage(username ?? "", { found: profileQ, now: movedQ, kept: keptQ }, keptId);
+  const moved = page.draw === "go" ? page.to : null;
   useEffect(() => {
     if (moved) router.setParams({ username: moved });
   }, [moved, router]);
+  const profile = page.draw === "member" ? profileQ.data : undefined;
+  // The member a recent search kept, found under a name they have changed to: Recent says it from now on.
+  useEffect(() => {
+    if (keptId && profile && profile.id === keptId) renameRecent(keptId, profile.username);
+  }, [keptId, profile]);
 
   const followQ = useQuery({
     queryKey: ["follow-state", myId, profile?.id],
@@ -196,12 +208,13 @@ export default function UserProfile() {
   });
 
   if (!profile) {
+    const retry = page.draw === "failed" ? { found: profileQ, now: movedQ, kept: keptQ }[page.read] : null;
     return (
       <Screen padded={false}>
         <Stack.Screen options={{ title: username ?? "", headerTitle: nameHeaderTitle(titleStyle), headerTitleStyle: titleStyle }} />
-        {profileQ.isError ? (
-          <LoadFailed what="this member" onRetry={() => profileQ.refetch()} />
-        ) : profileQ.isFetched && !movedQ.isLoading && !moved ? (
+        {retry ? (
+          <LoadFailed what="this member" onRetry={() => retry.refetch()} />
+        ) : page.draw === "not found" ? (
           <EmptyState title="Member not found" />
         ) : (
           <>

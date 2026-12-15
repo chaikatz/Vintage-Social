@@ -11,10 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * server has no such function yet; the demo, which keeps the server's
  * rules in the server's words; the words and the days the screens say;
  * what the phone forgets after a change, so nothing shows the old name;
- * where a page asked for by an old name goes; and, read from the source,
- * the Username row in Settings, the page that changes it, the member's
- * page, Search's Recent, and an admin's removal lookup. The server's own
- * rules are tested against PostgreSQL (supabase/tests/36_usernames_0056.sql).
+ * what a member's page asked for by a name draws (askedPage: the member,
+ * another name, a read that failed, or "Member not found"); who an
+ * admin's removal lookup finds; and, read from the source, the Username
+ * row in Settings, the page that changes it, the member's page, Search's
+ * Recent, and the removal card. The server's own rules are tested against
+ * PostgreSQL (supabase/tests/36_usernames_0056.sql).
  */
 
 const h = vi.hoisted(() => ({
@@ -43,17 +45,24 @@ const { forgetRpcMissing } = await import("@/api/rpcMissing");
 const { errorMessage } = await import("@/utils/errorMessage");
 const { USERNAME_WAIT_DAYS } = await import("@/utils/validation");
 const {
-  REVIEW_NAMES,
+  REVIEW_NAME,
   USERNAME_REFUSALS,
   USERNAME_SCREEN,
   afterUsernameChange,
+  askedPage,
+  askedPageReads,
+  bareName,
   canSendUsername,
+  changeRefusalWords,
   confirmChangeWords,
   isReservedUsername,
   keptUntil,
-  movedTo,
+  removalLookup,
+  shownUsernameProblem,
+  statusAfterChange,
   typedUsernameProblem,
   usernameHint,
+  usernameRefusal,
   waitRefusal,
 } = await import("@/utils/usernameChange");
 const demo = await import("@/demo/store");
@@ -200,10 +209,20 @@ describe("the demo keeps the server's rules", () => {
     expect(await usernameNow("elena.marchetti")).toBe("elena.m");
   });
 
-  it("refuses as the server refuses: taken, held, reserved, a house account's, the rule, her own", async () => {
+  it("refuses as the server refuses: taken, held, reserved, an admin's, the rule, her own", async () => {
     await expect(changeUsername("tomas.lindqvist")).rejects.toThrow(USERNAME_REFUSALS.taken);
     await expect(changeUsername("Support")).rejects.toThrow(USERNAME_REFUSALS.reserved);
     await expect(changeUsername("app.review")).rejects.toThrow(USERNAME_REFUSALS.reserved);
+    // With a dot or an underscore first, last or doubled.
+    for (const name of ["_admin", "admin_", "_vintage_", "vintage__social", "app_review_", "a.pp_review"]) {
+      await expect(changeUsername(name), name).rejects.toThrow(USERNAME_REFUSALS.reserved);
+    }
+    // An admin's name with its dot moved or taken out; not while he is a member.
+    demo.demoUpdateProfile(DEMO_IDS.tomas, { role: "admin" });
+    await expect(changeUsername("tomaslindqvist")).rejects.toThrow(USERNAME_REFUSALS.taken);
+    await expect(changeUsername("tomas_lindqvist_")).rejects.toThrow(USERNAME_REFUSALS.taken);
+    demo.demoUpdateProfile(DEMO_IDS.tomas, { role: "member" });
+    expect((await fetchMyUsername())?.next_change_at).toBeNull();
     await expect(changeUsername(".elena")).rejects.toThrow(USERNAME_REFUSALS.format);
     await expect(changeUsername("el")).rejects.toThrow(USERNAME_REFUSALS.format);
     await expect(changeUsername("Elena.Marchetti")).rejects.toThrow(USERNAME_REFUSALS.same);
@@ -230,6 +249,30 @@ describe("the demo keeps the server's rules", () => {
     expect((await changeUsername("elena.n")).username).toBe("elena.n");
   });
 
+  it("a name with a dot last, as sign-up keeps it from an email: hers to go back to, though the rule would refuse it as new", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00Z"), toFake: ["Date"] });
+    demo.demoUpdateProfile(DEMO_IDS.elena, { username: "elena." });
+    await changeUsername("elena.m");
+    expect(await fetchMyUsername()).toMatchObject({ username: "elena.m", held: "elena." });
+    expect((await changeUsername("elena.")).username).toBe("elena.");
+    // An admin's own name with its dot moved is his to take.
+    demo.demoSignIn("admin@demo.test");
+    demo.demoUpdateProfile(DEMO_IDS.admin, { username: "the.keeper" });
+    expect((await changeUsername("the_keeper")).username).toBe("the_keeper");
+  });
+
+  it("an admin follows a name to the member who left it, even when another has it now; a member does not", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00Z"), toFake: ["Date"] });
+    await changeUsername("elena.m");
+    vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+    // The hold over, another member takes the name: here the admin, the demo's one other account.
+    demo.demoSignIn("admin@demo.test");
+    expect((await changeUsername("elena.marchetti")).username).toBe("elena.marchetti");
+    expect(await usernameNow("elena.marchetti")).toBe("elena.m");
+    demo.demoSignIn("elena@demo.test");
+    expect(await usernameNow("elena.marchetti")).toBeNull();
+  });
+
   it("a member follows a held name to its member, until the 14 days are over; the App Review account's name is kept", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00Z"), toFake: ["Date"] });
     await changeUsername("elena.m");
@@ -254,15 +297,61 @@ describe("the words and the days", () => {
     expect(USERNAME_WAIT_DAYS).toBe(14);
     expect(USERNAME_SCREEN).toEqual({
       rule: "3 to 24 lowercase letters, numbers, dots and underscores, as when you joined.",
-      hold: "You can change your username once every 14 days. For 14 days after a change your old one is kept for you: nobody else can take it, links to it still open your profile, and you can go back to it.",
+      hold: "You can change your username once every 14 days. For 14 days after a change your old one is kept for you: nobody else can take it, links to it still open your profile in an up-to-date app, and you can go back to it.",
       after: "After that anyone can take it, and @mentions of it in captions and comments lead to them.",
-      link: "Your invitation link stays as it is. You can change it in Invitations.",
+      // Invitations are codes since 1.3; an old link is only closed (app/invites.tsx), never changed.
+      link: "The invitations you send are codes, never your name. An old link from before invitations were made one at a time keeps its address, whatever your username becomes; you can close it in Invitations.",
     });
-    expect([...REVIEW_NAMES]).toEqual(["app_review", "app.review", "appreview"]);
-    for (const name of ["admin", "vintage_social", "vintage.social", "app.store", "sign_up", "app_review", "appreview"]) {
+    expect(USERNAME_SCREEN.link).not.toMatch(/change it/i);
+    expect(REVIEW_NAME).toBe("app_review");
+    expect(bareName("_a.pp__review-")).toBe("appreview");
+    // Every dot and underscore taken out, wherever it stands: first, last, doubled, inside a word.
+    for (const name of [
+      "admin", "vintage_social", "vintage.social", "app.store", "sign_up", "sign_in", "app_review", "app.review", "appreview",
+      "admin_", "_admin", "vintage_", "_vintage_", "support_", "staff_", "vintage__social", "app_review_", "_app_review", "app__review", "a.pp_review",
+    ]) {
       expect(isReservedUsername(name), name).toBe(true);
     }
-    for (const name of ["ana", "admin.ana", "vintage2", "app.reviews"]) expect(isReservedUsername(name), name).toBe(false);
+    // A name that only contains a reserved word is not reserved: the owner's choice (APP_STORE_LAUNCH.md).
+    for (const name of ["ana", "admin.ana", "vintage2", "app.reviews", "vintage.admins", "vintage_admin", "official.vintage", "administrator", "moderator", "admins"]) {
+      expect(isReservedUsername(name), name).toBe(false);
+    }
+  });
+
+  it("the refusals in the server's order: her own name held first, whatever the rule says of it; then the rule, taken, held, reserved, a lookalike", () => {
+    const rules = (over: Partial<Parameters<typeof usernameRefusal>[1]> = {}) => ({
+      current: "ana.new",
+      takenByAnother: (n: string) => n === "ben",
+      heldForAnother: (n: string) => n === "cal.old",
+      heldForMe: (n: string) => n === "ana.",
+      lookalikeNames: ["jane.doe", "vintage.house"],
+      ...over,
+    });
+    expect(usernameRefusal("ana.", rules())).toBeNull();
+    expect(usernameRefusal("dee.", rules())).toBe(USERNAME_REFUSALS.format);
+    expect(usernameRefusal("ana.new", rules())).toBe(USERNAME_REFUSALS.same);
+    expect(usernameRefusal("ben", rules())).toBe(USERNAME_REFUSALS.taken);
+    expect(usernameRefusal("cal.old", rules())).toBe(USERNAME_REFUSALS.taken);
+    expect(usernameRefusal("_admin", rules())).toBe(USERNAME_REFUSALS.reserved);
+    expect(usernameRefusal("janedoe", rules())).toBe(USERNAME_REFUSALS.taken);
+    expect(usernameRefusal("jane_doe_", rules())).toBe(USERNAME_REFUSALS.taken);
+    expect(usernameRefusal("vintagehouse", rules())).toBe(USERNAME_REFUSALS.taken);
+    expect(usernameRefusal("jane.does", rules())).toBeNull();
+  });
+
+  it("a change too soon is said with the day in the member's own time, from the moment the server sends as its detail", () => {
+    const at = new Date(2026, 11, 29, 0, 30);
+    const refused = { code: "P0001", message: waitRefusal(at.toISOString()), details: at.toISOString(), hint: null };
+    expect(changeRefusalWords(refused, "fallback")).toBe("You can change your username again on 29 December.");
+    expect(changeRefusalWords(refused, "fallback")).toBe(waitRefusal(at.toISOString(), { local: true }));
+    // Without the moment (the demo, an older server), as written; any other refusal as written; nothing, the fallback.
+    expect(changeRefusalWords({ code: "P0001", message: waitRefusal("2026-12-29T10:00:00Z"), details: null }, "fallback")).toBe(
+      "You can change your username again on 29 December.",
+    );
+    expect(changeRefusalWords({ code: "P0001", message: "That username is taken.", details: "2026-12-29T10:00:00Z" }, "fallback")).toBe(
+      "That username is taken.",
+    );
+    expect(changeRefusalWords({ code: "57014", message: "canceling statement due to statement timeout" }, "fallback")).toBe("fallback");
   });
 
   it("Settings' line: the rule, the day the next change can be made (in the member's own time), or the review account's", () => {
@@ -278,10 +367,17 @@ describe("the words and the days", () => {
     expect(waitRefusal("2026-12-29T23:30:00Z")).toBe("You can change your username again on 29 December.");
   });
 
-  it("the confirming question says what the change does", () => {
-    expect(confirmChangeWords("ana")).toBe(
-      "ana is kept for you for 14 days: nobody else can take it, and links to it still open your profile. After that anyone can take it, and links to it stop reaching you. Your next change can be made in 14 days.",
+  it("the confirming question names the new name and says what the change does", () => {
+    expect(confirmChangeWords("ana", "ana.new")).toBe(
+      "Your username becomes ana.new. ana is kept for you for 14 days: nobody else can take it, and links to it still open your profile in an up-to-date app. After that anyone can take it, and links to it stop reaching you. Your next change can be made in 14 days.",
     );
+  });
+
+  it("the moment a change is made, Settings' row has what the change answered", () => {
+    const changed = { username: "ana.new", held: "ana", held_until: "2026-12-29T10:00:00Z", next_change_at: "2026-12-29T10:00:00Z" };
+    expect(statusAfterChange(status(), changed)).toEqual({ ...status(), ...changed });
+    expect(statusAfterChange(undefined, changed)).toBeUndefined();
+    expect(statusAfterChange(null, changed)).toBeNull();
   });
 
   it("the field: the rule's words as one types, and Save only for a new name by the rule, with no wait on (but a way back)", () => {
@@ -291,6 +387,18 @@ describe("the words and the days", () => {
     expect(typedUsernameProblem("ana!")).toBe("Use lowercase letters, numbers, dots and underscores only.");
     expect(typedUsernameProblem("ana.")).toBe("Usernames can’t start or end with a dot.");
     expect(typedUsernameProblem("ana.new")).toBeNull();
+    // Too short is said once the typing stops (settled is what was typed); the rule's other words at once.
+    expect(shownUsernameProblem("a", "")).toBeNull();
+    expect(shownUsernameProblem("ab", "a")).toBeNull();
+    expect(shownUsernameProblem("ab", "ab")).toBe("Usernames need at least 3 characters.");
+    expect(shownUsernameProblem("an!", "an")).toBe("Use lowercase letters, numbers, dots and underscores only.");
+    expect(shownUsernameProblem("ana.", "ana")).toBe("Usernames can’t start or end with a dot.");
+    // The name held for her, a dot last and all, is hers to go back to: nothing said, and Save may send it.
+    const dotty = status({ username: "dotty2", held: "dotty.", held_until: new Date(now + DAY).toISOString(), next_change_at: new Date(now + DAY).toISOString() });
+    expect(typedUsernameProblem("dotty.", dotty.held)).toBeNull();
+    expect(shownUsernameProblem("dotty.", "dotty.", dotty.held)).toBeNull();
+    expect(canSendUsername("dotty.", dotty, now)).toBe(true);
+    expect(canSendUsername("dotty2.", dotty, now)).toBe(false);
     expect(canSendUsername("ana.new", status(), now)).toBe(true);
     expect(canSendUsername(" ANA ", status(), now)).toBe(false);
     expect(canSendUsername("ana.", status(), now)).toBe(false);
@@ -322,19 +430,73 @@ describe("after a change", () => {
 });
 
 describe("a page asked for by a name", () => {
-  it("goes to the member who left it while it is held, or to the member a recent search kept, and otherwise stays", () => {
-    // Nobody has the name; the server follows it to its member.
-    expect(movedTo("Ana", null, "ana.new")).toBe("ana.new");
-    // Still being read, or nobody to follow it to: stays (Member not found once read).
-    expect(movedTo("ana", undefined, "ana.new")).toBeNull();
-    expect(movedTo("ana", null, null)).toBeNull();
-    expect(movedTo("ana", null, "ana")).toBeNull();
-    // Someone has it: stays, unless a recent search kept another member with it.
-    expect(movedTo("ana", { id: "u9", username: "ana" }, null)).toBeNull();
-    expect(movedTo("ana", { id: "u9", username: "ana" }, null, "u1", { id: "u1", username: "ana.new" })).toBe("ana.new");
-    expect(movedTo("ana", { id: "u1", username: "ana" }, null, "u1", null)).toBeNull();
+  type Member = { id: string; username: string } | null;
+  const read = <T,>(data: T | undefined, { isError = false, isFetched = data !== undefined } = {}) => ({ data, isError, isFetched });
+  const unread = read<never>(undefined);
+  const page = (asked: string, found: ReturnType<typeof read<Member>>, now = unread as ReturnType<typeof read<string | null>>, kept = unread as ReturnType<typeof read<Member>>, keptId?: string) =>
+    askedPage(asked, { found, now, kept }, keptId);
+  const ana = { id: "u1", username: "ana.new" };
+  const other = { id: "u9", username: "ana" };
+
+  it("asks username_now once nobody has the name, and the member a recent search kept once the name is not theirs", () => {
+    expect(askedPageReads(unread)).toEqual({ now: false, kept: false });
+    expect(askedPageReads(read<Member>(null))).toEqual({ now: true, kept: false });
+    expect(askedPageReads(read<Member>(null), "u1")).toEqual({ now: true, kept: true });
+    expect(askedPageReads(read<Member>(other))).toEqual({ now: false, kept: false });
+    expect(askedPageReads(read<Member>(other), "u1")).toEqual({ now: false, kept: true });
+    expect(askedPageReads(read<Member>({ id: "u1", username: "ana" }), "u1")).toEqual({ now: false, kept: false });
+    expect(askedPageReads(unread, "u1")).toEqual({ now: false, kept: false });
+  });
+
+  it("the member who has the name, unless a recent search kept another", () => {
+    expect(page("ana", read<Member>(other))).toEqual({ draw: "member" });
+    expect(page("ana", read<Member>({ id: "u1", username: "ana" }), unread, unread, "u1")).toEqual({ draw: "member" });
+    // Someone else has it now: the member it was kept for, under their name now, once read; never the other first.
+    expect(page("ana", read<Member>(other), unread, unread, "u1")).toEqual({ draw: "waiting" });
+    expect(page("ana", read<Member>(other), unread, read<Member>(ana), "u1")).toEqual({ draw: "go", to: "ana.new" });
     // The member kept cannot be read (a block, an account gone): who has the name now.
-    expect(movedTo("ana", { id: "u9", username: "ana" }, null, "u1", null)).toBeNull();
+    expect(page("ana", read<Member>(other), unread, read<Member>(null), "u1")).toEqual({ draw: "member" });
+  });
+
+  it("nobody has the name: the member a recent search kept, else whoever it is held for, else not found once all have answered", () => {
+    // The server follows it to its member.
+    expect(page("Ana", read<Member>(null), read<string | null>("ana.new"))).toEqual({ draw: "go", to: "ana.new" });
+    expect(page("ana", read<Member>(null))).toEqual({ draw: "waiting" });
+    expect(page("ana", read<Member>(null), read<string | null>(null))).toEqual({ draw: "not found" });
+    expect(page("ana", read<Member>(null), read<string | null>("ana"))).toEqual({ draw: "not found" });
+    // The hold is over and nobody has taken the name, but Search handed over her id: her page all the same.
+    expect(page("ana", read<Member>(null), read<string | null>(null), read<Member>(ana), "u1")).toEqual({ draw: "go", to: "ana.new" });
+    expect(page("ana", read<Member>(null), read<string | null>(null), unread, "u1")).toEqual({ draw: "waiting" });
+    // The member kept comes before whoever left the name since.
+    expect(page("ana", read<Member>(null), read<string | null>("someone.else"), read<Member>(ana), "u1")).toEqual({ draw: "go", to: "ana.new" });
+    // The member kept cannot be read: whoever it is held for, or not found.
+    expect(page("ana", read<Member>(null), read<string | null>("someone.else"), read<Member>(null), "u1")).toEqual({ draw: "go", to: "someone.else" });
+    expect(page("ana", read<Member>(null), read<string | null>(null), read<Member>(null), "u1")).toEqual({ draw: "not found" });
+  });
+
+  it("a read that failed says so, with the one to try again, never \"Member not found\"", () => {
+    const failed = { data: undefined, isError: true, isFetched: true };
+    expect(page("ana", failed)).toEqual({ draw: "failed", read: "found" });
+    expect(page("ana", read<Member>(null), failed)).toEqual({ draw: "failed", read: "now" });
+    expect(page("ana", read<Member>(null), read<string | null>(null), failed, "u1")).toEqual({ draw: "failed", read: "kept" });
+    expect(page("ana", read<Member>(other), unread, failed, "u1")).toEqual({ draw: "failed", read: "kept" });
+    // A read that answered once and fails again keeps its answer.
+    expect(page("ana", { data: other, isError: true, isFetched: true })).toEqual({ draw: "member" });
+  });
+});
+
+describe("an admin's removal lookup by a username", () => {
+  const holder = { id: "u9", username: "ana" };
+  const ana = { id: "u1", username: "ana.new" };
+
+  it("finds who has the name, who left it, or both, and names them", () => {
+    expect(removalLookup("ana", null, null)).toEqual({ found: "nobody" });
+    expect(removalLookup("ana", holder, null)).toEqual({ found: "one", member: holder, formerly: null });
+    expect(removalLookup("ana", null, ana)).toEqual({ found: "one", member: ana, formerly: "ana" });
+    // Someone has it now and another member had it before: both, for the admin to choose.
+    expect(removalLookup("ana", holder, ana)).toEqual({ found: "two", now: holder, before: ana });
+    // The same member (she left it and went back): one.
+    expect(removalLookup("ana", holder, holder)).toEqual({ found: "one", member: holder, formerly: null });
   });
 });
 
@@ -365,39 +527,67 @@ describe("the screens", () => {
       expect(page, prop).toContain(prop);
     }
     expect(page).not.toMatch(/textContentType/);
-    expect(page).toMatch(/error=\{typedUsernameProblem\(typed\) \?\? \(taken \? USERNAME_REFUSALS\.taken : null\)\}/);
+    expect(page).toMatch(
+      /const problem = status \? \(shownUsernameProblem\(typed, settled, status\.held\) \?\? \(taken \? USERNAME_REFUSALS\.taken : null\)\) : null;/,
+    );
+    expect(page).toMatch(/error=\{problem\}/);
+    // Said aloud as it appears.
+    expect(page).toMatch(/useEffect\(\(\) => \{\s*if \(problem\) AccessibilityInfo\.announceForAccessibility\(problem\);\s*\}, \[problem\]\);/);
     // Whether it is free, once the typing stops, and only for a new name by the rule.
     expect(page).toMatch(/const settled = useDebounced\(name, 400\);/);
     expect(page).toMatch(/queryKey: \["username-free", settled\],\s*queryFn: \(\) => usernameFree\(settled\),\s*enabled: askFree,/);
     expect(page).toMatch(/const sendable = status != null && canSendUsername\(typed, status\) && !taken && !busy;/);
     expect(page).toMatch(/accessibilityLabel="New username"/);
     expect(page).toMatch(/<Button title="Save" onPress=\{ask\} disabled=\{!sendable\} loading=\{busy\} \/>/);
-    expect(page).toMatch(/showAlert\("Change your username\?", confirmChangeWords\(status\.username\), \[/);
-    expect(page).toMatch(/showAlert\("Couldn’t change it", errorMessage\(err, "Your username is as it was\. Try again in a moment\."\)\);/);
-    // Changed: the old name's pages forgotten, the session's profile read again, then back to Settings.
-    expect(page).toMatch(/await changeUsername\(next\);[\s\S]*?void afterUsernameChange\(queryClient, old\);\s*await refreshProfile\(\)\.catch\(\(\) => false\);[\s\S]*?router\.back\(\);/);
-    // The way back to a name kept, with until when.
+    expect(page).toMatch(/showAlert\("Change your username\?", confirmChangeWords\(status\.username, name\), \[/);
+    expect(page).toMatch(/showAlert\("Couldn’t change it", changeRefusalWords\(err, "Your username is as it was\. Try again in a moment\."\)\);/);
+    // Changed: Settings' row has the answer at once, the old name's pages forgotten, the session's profile read
+    // afresh (not joined to a read from before the change), then back to Settings only while the page is in front.
+    expect(page).toMatch(
+      /changed = await changeUsername\(next\);[\s\S]*?queryClient\.setQueryData<UsernameStatus \| null>\(\["my-username", userId\], \(prev\) => statusAfterChange\(prev, changed\)\);\s*void afterUsernameChange\(queryClient, old\);\s*await refreshProfile\(\{ fresh: true \}\)\.catch\(\(\) => false\);[\s\S]*?if \(!front\.current\) return;\s*if \(router\.canGoBack\(\)\) router\.back\(\);\s*else router\.replace\("\/settings"\);/,
+    );
+    expect(page).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{\s*front\.current = true;\s*return \(\) => \{\s*front\.current = false;\s*\};\s*\}, \[\]\),\s*\);/);
+    // While the 14 days run, no field and no Save: the line above says the day; the way back stays.
+    expect(page).toMatch(/\{waiting\(status\) \? null : \(\s*<>\s*<TextField/);
+    // The way back to a name kept, with until when, and its state said.
     expect(page).toMatch(/\{status\.held && status\.held_until \? \(/);
+    expect(page).toMatch(/accessibilityRole="button"\s*accessibilityState=\{\{ disabled: busy \}\}/);
+    // While the username is read: the page's shape.
+    expect(page).toMatch(/<Bone style=\{styles\.boneNow\} \/>/);
     expect(page).toMatch(/<Text style=\{styles\.hint\}>\{keptUntil\(status\.held_until\)\}<\/Text>/);
     for (const words of ["USERNAME_SCREEN.hold", "USERNAME_SCREEN.after", "USERNAME_SCREEN.link"]) expect(page).toContain(`{${words}}`);
     // The server not ready: said, and nothing to fill in.
     expect(page).toMatch(/<Text style=\{styles\.body\}>\{USERNAME_NOT_READY\}<\/Text>/);
   });
 
-  it("a member's page: follows a name left to its member, and a recent search's name to the member it kept", () => {
+  it("a member's page: draws what askedPage decides, follows a name left to its member, and a recent search's name to the member it kept", () => {
     const page = code("app/user/[username].tsx");
     expect(page).toMatch(/const \{ username, id: keptId \} = useLocalSearchParams<\{ username: string; id\?: string \}>\(\);/);
-    expect(page).toMatch(/queryKey: \["username-now", username\],\s*queryFn: \(\) => usernameNow\(username \?\? ""\),\s*enabled: Boolean\(username\) && profileQ\.isFetched && profileQ\.data === null,/);
-    expect(page).toMatch(/queryKey: \["profile-by-id", keptId\],\s*queryFn: \(\) => fetchProfileById\(keptId \?\? ""\),\s*enabled: Boolean\(keptId\) && profile != null && profile\.id !== keptId,/);
+    expect(page).toMatch(/const next = askedPageReads\(profileQ, keptId\);/);
+    expect(page).toMatch(/queryKey: \["username-now", username\],\s*queryFn: \(\) => usernameNow\(username \?\? ""\),\s*enabled: Boolean\(username\) && next\.now,/);
+    expect(page).toMatch(/queryKey: \["profile-by-id", keptId\],\s*queryFn: \(\) => fetchProfileById\(keptId \?\? ""\),\s*enabled: next\.kept,/);
+    expect(page).toMatch(/const page = askedPage\(username \?\? "", \{ found: profileQ, now: movedQ, kept: keptQ \}, keptId\);/);
     expect(page).toMatch(/if \(moved\) router\.setParams\(\{ username: moved \}\);/);
-    // "Member not found" waits for the server's answer.
-    expect(page).toMatch(/profileQ\.isFetched && !movedQ\.isLoading && !moved \? \(\s*<EmptyState title="Member not found" \/>/);
+    // Nothing of the member is read or drawn until askedPage says it is theirs.
+    expect(page).toMatch(/const profile = page\.draw === "member" \? profileQ\.data : undefined;/);
+    // A failed read says so, with that read tried again; "Member not found" only once askedPage says so.
+    expect(page).toMatch(/const retry = page\.draw === "failed" \? \{ found: profileQ, now: movedQ, kept: keptQ \}\[page\.read\] : null;/);
+    expect(page).toMatch(/\{retry \? \(\s*<LoadFailed what="this member" onRetry=\{\(\) => retry\.refetch\(\)\} \/>\s*\) : page\.draw === "not found" \? \(\s*<EmptyState title="Member not found" \/>/);
+    // Recent says the name the member it kept has now.
+    expect(page).toMatch(/if \(keptId && profile && profile\.id === keptId\) renameRecent\(keptId, profile\.username\);/);
   });
 
   it("Search opens a member with their id beside their name; an admin finds a member by a name they left", () => {
     expect(code("app/(tabs)/search.tsx")).toMatch(/router\.push\(\{ pathname: "\/user\/\[username\]", params: \{ username, id \} \}\);/);
     const card = code("src/components/admin/RemovalCard.tsx");
-    expect(card).toMatch(/let member = await fetchProfileByUsername\(asked\);\s*if \(!member\) \{\s*const now = await usernameNow\(asked\);\s*if \(now\) member = await fetchProfileByUsername\(now\);\s*\}/);
+    expect(card).toMatch(/const \[holder, before\] = await Promise\.all\(\[fetchProfileByUsername\(asked\), usernameNow\(asked\)\]\);/);
+    expect(card).toMatch(/const found = removalLookup\(asked, holder, leaver\);/);
+    expect(card).toMatch(/showAlert\("Not found", "No member has or had that username\."\);/);
+    expect(card).toMatch(/showAlert\(\s*"Two members",/);
+    // The sheet names the member whose photographs it shows, and the name typed when it is one they have left.
+    expect(card).toMatch(
+      /<Text style=\{styles\.sheetWho\}>\s*<NamedWords words=\{\(name\) => `\$\{name\}’s photographs\.`\} name=\{sheet\.member\} size=\{15\} \/>\s*\{sheet\.formerly \? " " : null\}\s*\{sheet\.formerly \? <NamedWords words=\{\(name\) => `They had the username \$\{name\}\.`\} name=\{sheet\.formerly\} size=\{15\} \/> : null\}\s*<\/Text>/,
+    );
   });
 
   it("the push function and the website are left as they are: they read the name a member has now", () => {

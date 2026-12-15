@@ -113,10 +113,16 @@ receipt (the Terms promise action on reports and removal requests within
   card fills in the first @name, or `/user/` page link, the request
   gives), tap the photograph in
   their grid, and confirm "Remove this photograph?". From 0056 a member
-  may change their username: a name they had before is followed to the
-  name they have now, for an admin at any time, so the grid shown is
-  theirs. If "No member has that username." all the same, see "A member
-  by a username they had", below.
+  may change their username, and the name they leave is anyone's after
+  14 days, so the name a request gives may be someone else's now. The
+  lookup asks for both: who has the name now, and who left it last (for
+  an admin, any name ever left). The sheet names the member whose
+  photographs it shows ("elena.m’s photographs. They had the username
+  elena.marchetti."). When someone has the name now and another member
+  had it before, it asks which ("Two members"): take the one who had it
+  when the photograph was posted. For anyone who had it before them, or
+  "No member has or had that username.", see "A member by a username
+  they had", below.
 - **A member by a username they had** (0056: a member may change their
   username once every 14 days, and the name they leave is anyone's after
   14 days). Every change is kept with the account, until it is deleted.

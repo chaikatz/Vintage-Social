@@ -408,11 +408,16 @@ under its two words), and `useWindowDimensions`, `fontScale` and
 `styles.nameTitle` go.
 
 Changing a username (after 1.3, migration 0056) came after the experiment,
-so two of its files are not on `claude/product-polish` as they are here.
+so three of its files are not on `claude/product-polish` as they are here.
 `app/username.tsx` is new: no checkout line takes it back, and it draws
 its two sentences with `NamedWords`, which goes. Write them as the words
 they always say instead, ``{`Your username is ${status.username}.`}`` and
 ``{`Go back to ${status.held}`}``, and take out the import of `NamedWords`.
+`src/components/admin/RemovalCard.tsx` is the same: its sheet's line,
+whose photographs it shows and the name they had, is two `NamedWords`;
+write them as ``{`${sheet.member}’s photographs.`}`` and
+``{`They had the username ${sheet.formerly}.`}``, and take out the
+import of `NamedWords`.
 `app/settings.tsx` is in the checkout line for the Feed layout and Paper
 choices, and checking it out would take the Username row with them: on a
 branch that has 0056, take the experiment's hunks out of it by hand

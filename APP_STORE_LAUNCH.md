@@ -493,13 +493,54 @@ through one function, by the sign-up rule (3 to 24 lowercase letters,
 numbers, dots or underscores; no dot first or last), at most once every
 14 days. Names that differ only by capitals or spaces round them are one
 name; a name another member has, a name held for another member, a
-reserved word (the invitation links' list, and `app_review`) and a
-house account's name with a dot moved are refused. The name left is
-held for its member for 14 days: nobody can take it (not by changing,
-not at sign-up, not by the Apply or Join forms' check), links and
-@mentions of it still open their profile, and they can go back to it.
-After that anyone can take it. An existing invitation link keeps its
-name.
+reserved word (the invitation links' list, and `app_review`, each
+compared with every dot and underscore taken out, wherever they stand:
+`_admin`, `admin_`, `vintage__social`, `app_review_` and `a.pp_review`
+are reserved too) and a house account's or an admin's name with a dot
+moved, added or taken out are refused. The name left is held for its
+member for 14 days: nobody can take it (not by changing, not at
+sign-up, not by the Apply or Join forms' check), links and @mentions
+of it still open their profile in an up-to-date app, and they can go
+back to it, whatever the rule says of it (a sign-up name with a dot
+last, `dotty.`, included). After that anyone can take it. An existing
+invitation link keeps its name.
+
+**`OWNER:` two decisions, made knowingly.** Neither blocks this release;
+each is the owner's to change.
+
+- **Names that look official.** Only the reserved words themselves are
+  refused (bare, as above), not a name that contains one. These are all
+  accepted today: `vintage.admins` (the name
+  `supabase/tests/18_writes_0039.sql` tries as its impersonation),
+  `vintage_admin`, `vintage.official`, `official.vintage`,
+  `administrator`, `moderator`, `admins`, `vintage.team`. To refuse any
+  of them, they join the reserved list (`public.reserved_invite_slugs`,
+  0012, which invitation links share, and `RESERVED_INVITE_WORDS` in
+  `src/utils/usernameChange.ts`, held equal by
+  `tests/usernames-0056.test.ts`), or a rule for "contains" is added to
+  `private.username_refusal`; say which.
+- **Sign-up has no reserved list.** Only a change of username is held to
+  it. `handle_new_user` and `username_available` are as 0001 and 0002
+  made them, but for the hold, so a newcomer can still sign up as
+  `vintage`, `admin`, `app.review` or `app_review_` where nobody has the
+  name yet (`app_review` itself, were the review account gone), and one
+  who joins by invitation is approved at once. That is older than 0056,
+  not made by it; closing it is a follow-up (the same list, in both, with
+  the Apply and Join forms told why).
+
+**Known limits, accepted.**
+
+- A link to a name left is followed only by a build that asks
+  `username_now` (the first that offers Change username, and later). On
+  1.1 to 1.3 it opens "Member not found", the 14 days or not; the page
+  and the confirming question say "in an up-to-date app" for that
+  reason.
+- An @mention keeps the name as it was typed: after the 14 days it leads
+  to whoever has the name then.
+- The admins' removal lookup (Choose a photograph) names the member who
+  has a name now and the member who left it last, and asks which when
+  they differ ("Two members"); anyone who had it before them is found by
+  the SQL in `SAFETY_OPERATIONS.md`, "A member by a username they had".
 
 **A release gate: the Privacy Policy first.** 0056 keeps, with each
 account, the usernames it has left and when, holds a name left for its
@@ -540,8 +581,9 @@ usernames.
 **The App Review account keeps its name.** `app_review` is what
 `private.shared_link_kept` (0054) and scripts 10, 13, 15, 17, 19, 20,
 21 and 23 find it by, so 0056 refuses to change it ("This account’s
-username is kept.") and refuses the name, and `app.review` and
-`appreview`, to everyone else. Settings shows it the row with that line
+username is kept.") and refuses the name to everyone else, with its
+dots and underscores moved, added or taken out (`app.review`,
+`appreview`, `app_review_`, `_app_review`, `a.pp_review`). Settings shows it the row with that line
 and no way in. When such a build is submitted, add to the review notes,
 and take as many characters out elsewhere so they stay within 4,000:
 "Settings → Username changes a username, at most once every 14 days; the
@@ -551,11 +593,16 @@ REVIEW-CODE."
 **On TestFlight, with such a build** (two accounts, A and B):
 
 1. A: Settings → Username shows A's name and "Change it once every 14
-   days." Type capitals: they come out lowercase. Type `ab`, `.ab`,
-   `a b`: the rule's words under the field, Save dimmed.
-2. A: a new name → Save → "Change your username?" → Change. Back in
-   Settings the row, the Profile tab's title and Home's rows read the new
-   name; the line reads "You can change it again on" a day 14 days on.
+   days." Type capitals: they come out lowercase. Type `ab` and stop:
+   "Usernames need at least 3 characters." (not while typing); `.ab`,
+   `a b`: the rule's words under the field at once, Save dimmed. With
+   VoiceOver on, each is said as it appears. `_admin` → Save: "That
+   username is reserved."
+2. A: a new name → Save → "Change your username?", which names the new
+   name → Change. Back in Settings the row, the Profile tab's title and
+   Home's rows read the new name; the line reads "You can change it
+   again on" a day 14 days on. Username again: no field and no Save
+   until that day, only the line, and "Go back to <old name>".
 3. B: Search for A's old name: nobody; open a link to it
    (`vintage://user/<old name>`): A's profile, under the new name. B's
    Join or Apply check (signed out) says the old name is taken.
@@ -568,7 +615,7 @@ REVIEW-CODE."
 
 **Older builds.** 1.1 to 1.3 call nothing new. Their Apply and Join
 forms say a held name is taken; a link to a name left opens "Member not
-found" on them.
+found" on them (Known limits, above).
 
 **Way back.** `supabase/tests/0056_rollback.sql`, pasted whole. Names
 already changed stay changed; the holds and the history go, so a name

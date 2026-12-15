@@ -997,6 +997,9 @@ describe("a username written into a sentence", () => {
       "app/username.tsx: 15",
       "app/username.tsx: 15",
       "src/components/EmptyState.tsx: 13",
+      // An admin's removal lookup (0056): whose photographs the sheet shows, and the name they had.
+      "src/components/admin/RemovalCard.tsx: 15",
+      "src/components/admin/RemovalCard.tsx: 15",
     ]);
     // EmptyState hands it a body written around a name, once the name is known; a body of words, as it was.
     const state = (body: string | ((name: string) => string) | undefined, name?: string) => EmptyState({ title: "No eras yet", body, name }) as ReactElement;
@@ -1057,7 +1060,11 @@ describe("a username written into a sentence", () => {
       "src/utils/nameActions.ts": [/^`View \$\{username\}’s profile`$/],
       // Before a change of username (0056): the confirming question, which the system draws.
       "src/utils/usernameChange.ts": [
-        /^`\$\{username\} is kept for you for \$\{USERNAME_WAIT_DAYS\} days: nobody else can take it, and links to it still open your profile\. After that anyone can take it, and links to it stop reaching you\. Your next change can be made in \$\{USERNAME_WAIT_DAYS\} days\.`$/,
+        /^`Your username becomes \$\{next\}\. \$\{username\} is kept for you for \$\{USERNAME_WAIT_DAYS\} days: nobody else can take it, and links to it still open your profile in an up-to-date app\. After that anyone can take it, and links to it stop reaching you\. Your next change can be made in \$\{USERNAME_WAIT_DAYS\} days\.`$/,
+      ],
+      // An admin's removal lookup (0056): two members for one name, a question the system draws.
+      "src/components/admin/RemovalCard.tsx": [
+        /^`\$\{found\.now\.username\} has this username now\. \$\{found\.before\.username\} had it before\. Whose photograph is it\?`$/,
       ],
       // The public web page, written on the server: the preference is kept on the phone.
       "src/share/publicPage.ts": [/^`A photograph from \$\{p\.username\}’s archive · VINTAGE`$/],
@@ -1112,6 +1119,8 @@ describe("a username written into a sentence", () => {
       ],
       // Changing your username (0056): the name you have, and the way back to the one kept for you.
       "app/username.tsx": ["`Your username is ${name}.`", "`Go back to ${name}`"],
+      // An admin's removal lookup (0056): whose photographs the sheet shows, and the name they had.
+      "src/components/admin/RemovalCard.tsx": ["`${name}’s photographs.`", "`They had the username ${name}.`"],
       // erasEmpty's own sentences (above), written around the name.
       "src/components/EraList.tsx": ["erasEmpty(summary, name)!.body"],
     });

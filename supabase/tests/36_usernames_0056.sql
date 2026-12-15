@@ -10,13 +10,19 @@
 -- theirs too; the Apply and Join forms' check says it is taken, except
 -- to Ana. Ana goes back to it inside the 14 days: the hold ends, the name
 -- she leaves is held for nobody (Ben takes it at once), and her next
--- change still waits for the first day she was given. The rule (format),
--- the reserved names, a house account's name with a dot moved, and who
--- may change at all (not a house account, not the App Review account,
--- not an applicant, not a suspended account, not a signed-out visitor).
--- An old name followed to its member while held: for a member, not for an
--- applicant, not across a block, not for an account suspended; for an
--- admin, at any time. Fifteen days later, the old name is anyone's and
+-- change still waits for the first day she was given. A member whose
+-- sign-up name ends in a dot (dotty.) changes it and goes back to it.
+-- The rule (format), the reserved names (with a dot or an underscore
+-- first, last, doubled or anywhere: admin_, _vintage_, vintage__social,
+-- a.pp_review), a house account's or an admin's name with a dot moved
+-- (an admin's own is theirs), the names that only contain a reserved word
+-- (allowed: the owner's choice), and who may change at all (not a house
+-- account, not the App Review account, not an applicant, not a suspended
+-- account, not a signed-out visitor). An old name followed to its member
+-- while held: for a member, not for an applicant, not across a block, not
+-- for an account suspended; for an admin, at any time, and to the member
+-- who left it even when another has it now. Fifteen days later, the old
+-- name is anyone's and
 -- the member may change again. An account deleted takes its history with
 -- it and frees the name held for it. Two members asking for one name at
 -- one moment, from two sessions: the unique index decides and the one who
@@ -237,6 +243,8 @@ $fn$;
 \set rev   '0a560000-0000-4000-8000-0000000000a6'
 \set appl  '0a560000-0000-4000-8000-0000000000a7'
 \set susp  '0a560000-0000-4000-8000-0000000000a8'
+\set dot   '0a560000-0000-4000-8000-0000000000a9'
+\set jane  '0a560000-0000-4000-8000-0000000000aa'
 \set new1  '0a560000-0000-4000-8000-0000000000b1'
 \set new2  '0b560000-0000-4000-8000-0000000000b2'
 
@@ -248,10 +256,13 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (:'house', 'house@names56.test', '{"username":"d56.house"}'),
   (:'rev',   'rev@names56.test',   '{"username":"app_review","full_name":"App Review"}'),
   (:'appl',  'appl@names56.test',  '{"username":"d56.applicant"}'),
-  (:'susp',  'susp@names56.test',  '{"username":"d56.suspended"}');
+  (:'susp',  'susp@names56.test',  '{"username":"d56.suspended"}'),
+  (:'dot',   'd56dotty.@names56.test', '{}'),
+  (:'jane',  'jane@names56.test',  '{"username":"d56.jane.doe"}');
 update public.profiles set status = 'approved', approved_at = now() - interval '30 days'
- where id in (:'ana', :'ben', :'cal', :'dee', :'house', :'rev');
+ where id in (:'ana', :'ben', :'cal', :'dee', :'house', :'rev', :'dot', :'jane');
 update public.profiles set is_house = true where id = :'house';
+update public.profiles set role = 'admin' where id = :'jane';
 update public.profiles set invite_quota = 5 where id = :'ben';
 update public.profiles set status = 'suspended' where id = :'susp';
 
@@ -374,6 +385,8 @@ insert into tests.results (name, expected, actual) values
    (select old_username || '>' || new_username || ':' || returned || ':' || coalesce(held_until::text, '-')
       from private.username_changes where member_id = :'ana' and returned)),
   ('so the name she left is Ben''s at once', 'OK:d56.anna', pg_temp.d56_change(:'ben', 'd56.anna')),
+  ('a name another has now: nothing to a member; to an admin, the member who left it last, under her name now',
+   'OK:-|OK:d56.ana', pg_temp.d56_now(:'cal', 'd56.anna') || '|' || pg_temp.d56_now(:'admin', 'd56.anna')),
   ('and her next change still waits for the first day she was given',
    pg_temp.d56_wait_words(now() + interval '14 days'), pg_temp.d56_change(:'ana', 'd56.ana2')),
   ('Settings: her name, nothing held, the same wait',
@@ -381,8 +394,26 @@ insert into tests.results (name, expected, actual) values
    pg_temp.d56_mine(:'ana')),
   ('the name Ben left is held for him, and Ana cannot take it', 'ERROR:That username is taken.', pg_temp.d56_change(:'ana', 'd56.ben'));
 
+-- A name with a dot last, as sign-up keeps it from an email: hers to
+-- leave, and hers to go back to while it is held, though the rule for a
+-- new name would refuse it; to anyone else, the rule.
+insert into tests.results (name, expected, actual) values
+  ('sign-up kept her email''s name, dot and all', 'd56dotty.', (select username from public.profiles where id = :'dot')),
+  ('she changes it', 'OK:d56dotty2', pg_temp.d56_change(:'dot', 'd56dotty2'));
+insert into tests.results (name, expected, actual) values
+  ('Settings offers her the way back to it', 'OK:can_change=true,held=d56dotty.,held_until=' || (to_jsonb(now() + interval '14 days') #>> '{}')
+     || ',kept=false,next_change_at=' || (to_jsonb(now() + interval '14 days') #>> '{}') || ',username=d56dotty2',
+   pg_temp.d56_mine(:'dot')),
+  ('to anyone else it is the rule''s', 'ERROR:A username is 3 to 24 lowercase letters, numbers, dots or underscores, and cannot begin or end with a dot.',
+   pg_temp.d56_change(:'cal', 'd56dotty.')),
+  ('and she goes back to it', 'OK:d56dotty.', pg_temp.d56_change(:'dot', 'd56dotty.'));
+insert into tests.results (name, expected, actual) values
+  ('her name again, nothing held', 'd56dotty.|0',
+   (select username from public.profiles where id = :'dot') || '|' ||
+   (select count(*)::text from private.username_changes where member_id = :'dot' and held_until > now()));
+
 -- ---------------------------------------------------------------------------
--- 5. the rule, the reserved names, the house accounts
+-- 5. the rule, the reserved names, the house accounts and the admins
 -- ---------------------------------------------------------------------------
 insert into tests.results (name, expected, actual) values
   ('too short, too long, a dot first or last, a space, a mark, nothing: the rule, in words',
@@ -392,19 +423,31 @@ insert into tests.results (name, expected, actual) values
       from unnest(array['ab', 'abcdefghijklmnopqrstuvwxy', '.cal', 'cal.', 'cal smith', 'Cal!', 'cal-smith', '', '   ']) n)),
   ('no name at all: the rule', 'ERROR:A username is 3 to 24 lowercase letters, numbers, dots or underscores, and cannot begin or end with a dot.',
    tests.d56_val(:'cal', 'select public.change_username(null)->>''username''')),
-  ('the invitation links'' reserved words, with dots and underscores read as hyphens, and the review account''s: reserved',
-   'true',
-   (select bool_and(pg_temp.d56_change(:'cal', n) = 'ERROR:That username is reserved.')::text
-      from unnest(array['admin', 'vintage_social', 'vintage.social', 'app.store', 'sign_up', 'Support', 'app.review', 'appreview']) n)),
+  ('the invitation links'' reserved words and the review account''s, with every dot and underscore taken out, wherever they stand: reserved',
+   '-',
+   coalesce((select string_agg(n || '=' || pg_temp.d56_change(:'cal', n), ', ')
+      from unnest(array['admin', 'vintage_social', 'vintage.social', 'app.store', 'sign_up', 'sign_in', 'Support', 'app.review', 'appreview',
+                        'admin_', '_admin', 'vintage_', '_vintage_', 'support_', 'staff_', 'vintage__social', 'v.i.n.t.a.g.e',
+                        'app_review_', '_app_review', 'app__review', 'a.pp_review']) n
+     where pg_temp.d56_change(:'cal', n) <> 'ERROR:That username is reserved.'), '-')),
+  ('names that only contain a reserved word are not reserved (the owner''s choice, APP_STORE_LAUNCH.md)', '-',
+   coalesce((select string_agg(n || '=' || coalesce(private.username_refusal(n, :'cal'), 'free'), ', ')
+      from unnest(array['vintage.admins', 'vintage_admin', 'vintage.official', 'official.vintage', 'administrator', 'moderator', 'admins']) n
+     where private.username_refusal(n, :'cal') is not null), '-')),
   ('the review account''s own name: taken (it has it)', 'ERROR:That username is taken.', pg_temp.d56_change(:'cal', 'app_review')),
   ('a house account''s name, or it with a dot moved or taken out: taken', 'true',
    (select bool_and(pg_temp.d56_change(:'cal', n) = 'ERROR:That username is taken.')::text
       from unnest(array['d56.house', 'd56_house', 'd56house', 'd.56house']) n)),
+  ('an admin''s name, or it with a dot moved, added or taken out: taken', '-',
+   coalesce((select string_agg(n || '=' || pg_temp.d56_change(:'cal', n), ', ')
+      from unnest(array['d56.jane.doe', 'd56janedoe', 'd56_jane_doe', 'd56.janedoe_', '_d56jane.doe']) n
+     where pg_temp.d56_change(:'cal', n) <> 'ERROR:That username is taken.'), '-')),
   ('none of those changed anything', 'd56.cal|0',
    (select username from public.profiles where id = :'cal') || '|' ||
    (select count(*)::text from private.username_changes where member_id = :'cal')),
   ('24 characters, dots and underscores inside, typed in capitals: allowed, lowercase', 'OK:c.a_l.0123456789_abcdefg',
-   pg_temp.d56_change(:'cal', 'C.A_L.0123456789_ABCDEFG'));
+   pg_temp.d56_change(:'cal', 'C.A_L.0123456789_ABCDEFG')),
+  ('an admin''s own name, with its dots moved: hers to take', 'OK:d56_jane_doe', pg_temp.d56_change(:'jane', 'd56_jane_doe'));
 
 -- ---------------------------------------------------------------------------
 -- 6. who may change at all
