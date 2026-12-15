@@ -67,6 +67,9 @@ vi.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: async () => ({ granted: true }),
 }));
 
+// The picker's files: a refused clip's copy is deleted only from the app's caches.
+vi.mock("expo-file-system", () => ({ File: class {}, Paths: { cache: { uri: "file:///caches/" } } }));
+
 vi.mock("@/api/media", () => ({
   prepareForDarkroom: async (uri: string) => ({ uri: `${uri}.prepared.jpg`, width: 2048, height: 1536 }),
 }));

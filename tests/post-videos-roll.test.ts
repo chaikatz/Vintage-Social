@@ -53,6 +53,12 @@ const phone = vi.hoisted(() => ({
   /** Photos' answers to the roll's and the room's questions held until let go, to see how many are outstanding. */
   holdAssets: false,
   heldAssets: [] as (() => void)[],
+  /** How long a clip's file itself plays, as the video module reads it; null where there is no module to read it. */
+  fileSeconds: null as number | null,
+  inspected: [] as string[],
+  /** What happens while an alert is up, before it is answered, and while the picker is open: the app sent to the background, say. */
+  whileAlert: null as null | (() => void),
+  whilePicking: null as null | (() => void),
 }));
 
 const CACHES = "file:///var/mobile/Containers/Data/Application/APP/Library/Caches/";
@@ -138,6 +144,7 @@ vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: async (options: Record<string, unknown>) => {
     const picked = phone.pickerOptions.length > 0 && phone.nextPicks.length > 0 ? phone.nextPicks.shift()! : phone.picked;
     phone.pickerOptions.push(options);
+    phone.whilePicking?.();
     return picked ? { canceled: false, assets: [picked] } : { canceled: true, assets: [] };
   },
   launchCameraAsync: async () => ({ canceled: true, assets: [] }),
@@ -159,10 +166,19 @@ vi.mock("@/darkroom/develop", () => ({
   discardDeveloped: () => undefined,
 }));
 vi.mock("@/utils/captureDate", () => ({ captureDateForAsset: async () => null }));
+// The video module, reading a file: how long the file itself plays, which a slow-motion clip's does not share with Photos.
+vi.mock("@/filters/bakeVideo", () => ({
+  inspectVideo: async (uri: string) => {
+    phone.inspected.push(uri);
+    if (phone.fileSeconds == null) return null;
+    return { width: 1080, height: 1920, duration: phone.fileSeconds, frameRate: 30, bitrate: 10_000_000, codec: "avc1", hdr: false, bytes: 1 };
+  },
+}));
 vi.mock("@/utils/alert", () => ({
   showAlert: (title: string, message?: string, buttons?: { text: string; style?: string; onPress?: () => void }[]) => {
     phone.alerts.push({ title, message });
     phone.alertButtons.push((buttons ?? []).map((b) => b.text));
+    phone.whileAlert?.();
     // iOS closes an alert only by one of its buttons: the one tapped, or the cancel one.
     const tapped = buttons?.find((b) => b.text === phone.alertTap) ?? buttons?.find((b) => b.style === "cancel");
     tapped?.onPress?.();
@@ -267,6 +283,10 @@ beforeEach(() => {
   phone.access = "full";
   phone.holdAssets = false;
   phone.heldAssets.length = 0;
+  phone.fileSeconds = null;
+  phone.inspected.length = 0;
+  phone.whileAlert = null;
+  phone.whilePicking = null;
   forgetPostedClips();
 });
 afterEach(() => {
@@ -584,6 +604,77 @@ describe("a clip of the roll, opened", () => {
     expect(phone.infoAsked).toEqual([]);
   });
 
+  it("opens the trimmer from TRIM though the app went to the background while \"Too long\" was up, and says first it is a picker", async () => {
+    // The member reads "Too long", goes to Photos and back: the tab's stop has fired by the time TRIM is tapped.
+    const stop = new AbortController();
+    const told: string[] = [];
+    phone.alertTap = "Trim";
+    phone.whileAlert = () => stop.abort();
+    phone.whilePicking = () => told.push("the trimmer opens");
+    phone.picked = { uri: "file:///picked/trimmed.mov", type: "video", width: 1080, height: 1920, duration: 59_800 };
+    const params = await openPrint(clipPrint(95), stop.signal, () => told.push("a picker from here"));
+    expect(params).toMatchObject({ uri: "file:///picked/trimmed.mov", mediaType: "video", duration: "60" });
+    // The tab is told before the trimmer opens, so its stop no longer reaches what the trimmer hands back.
+    expect(told).toEqual(["a picker from here", "the trimmer opens"]);
+    expect(phone.pickerOptions).toEqual([{ mediaTypes: ["videos"], allowsEditing: true, quality: 1, videoMaxDuration: 60, exif: false }]);
+  });
+
+  it("hands on the trimmer's clip though the app went to the background while the trimmer was open", async () => {
+    const stop = new AbortController();
+    phone.alertTap = "Trim";
+    phone.whilePicking = () => stop.abort();
+    phone.picked = { uri: "file:///picked/trimmed.mov", type: "video", width: 1080, height: 1920, duration: 42_000 };
+    const params = await openPrint(clipPrint(95), stop.signal, () => undefined);
+    expect(params).toMatchObject({ uri: "file:///picked/trimmed.mov", mediaType: "video", duration: "42" });
+  });
+
+  it("still opens nothing, and asks nothing, once the tab has stopped it before \"Too long\" is said", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    expect(await openPrint(clipPrint(95), stop.signal, () => undefined)).toBeNull();
+    expect(phone.alerts).toEqual([]);
+    expect(phone.pickerOptions).toEqual([]);
+  });
+
+  it("refuses a slow-motion clip whose file plays past the minute, though Photos says fifteen seconds, and deletes the file", async () => {
+    // Photos' length is the clip's as it was filmed; the library writes it out, into the app's caches, at the length it plays, slowed.
+    const written = `${CACHES}MediaLibrary/slowMoVideo-12.mov`.replace("file://", "");
+    phone.info = { localUri: written };
+    phone.fileSeconds = 75;
+    expect(await openPrint(clipPrint(15))).toBeNull();
+    // The file the post would carry was the one read.
+    expect(phone.inspected).toEqual([`file://${written}`]);
+    expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+    expect(phone.alertButtons).toEqual([["Cancel", "Trim"]]);
+    expect(phone.deleted).toEqual([`file://${written}`]);
+  });
+
+  it("deletes its own copy of a clip whose file is too long, never the library's, and opens the trimmer from TRIM", async () => {
+    phone.info = { localUri: LIBRARY_FILE };
+    phone.fileSeconds = 75;
+    phone.alertTap = "Trim";
+    phone.picked = { uri: "file:///picked/trimmed.mov", type: "video", width: 1080, height: 1920, duration: 59_800 };
+    const params = await openPrint(clipPrint(15));
+    expect(params).toMatchObject({ uri: "file:///picked/trimmed.mov", duration: "60" });
+    expect(phone.copies).toHaveLength(1);
+    expect(phone.deleted).toEqual([phone.copies[0].to]);
+    expect(phone.deleted).not.toContain(LIBRARY_FILE);
+  });
+
+  it("gives the post the length its file plays, not the length Photos said", async () => {
+    phone.info = { localUri: LIBRARY_FILE };
+    phone.fileSeconds = 15;
+    expect(await openPrint(clipPrint(15))).toMatchObject({ mediaType: "video", duration: "15" });
+    // A slow-motion clip of fifteen seconds that plays for forty, slowed: forty, inside the minute.
+    phone.fileSeconds = 40;
+    expect(await openPrint(clipPrint(15))).toMatchObject({ mediaType: "video", duration: "40" });
+    expect(phone.alerts).toEqual([]);
+    expect(phone.inspected).toEqual(phone.copies.map((c) => c.to));
+    // Where the file cannot be read for its length, Photos' is taken.
+    phone.fileSeconds = null;
+    expect(await openPrint(clipPrint(12.4))).toMatchObject({ duration: "12" });
+  });
+
   it("says, after the fact, that one could not be opened: iCloud only when no file came", async () => {
     phone.info = { localUri: null };
     expect(await openPrint(clipPrint(12))).toBeNull();
@@ -674,6 +765,37 @@ describe("LIBRARY's picker", () => {
     const params = await pickFromLibrary("any");
     expect(phone.pickerOptions[0]).toMatchObject({ mediaTypes: ["images", "videos"], allowsEditing: false });
     expect(params).toMatchObject({ uri: "file:///picked/clip.mov", mediaType: "video", duration: "12" });
+  });
+
+  it("deletes the picker's copy of a clip it refuses as too long, from the app's caches only", async () => {
+    // The picker hands a clip over as a whole copy in the app's caches, an iCloud download perhaps.
+    const copy = `${CACHES}ImagePicker/6F1C2A.mov`;
+    phone.picked = { uri: copy, type: "video", width: 1080, height: 1920, duration: 95_000 };
+    expect(await pickFromLibrary("any")).toBeNull();
+    expect(phone.alerts.map((a) => a.title)).toEqual(["Too long"]);
+    expect(phone.deleted).toEqual([copy]);
+    // A file anywhere else is not the app's to delete.
+    phone.deleted.length = 0;
+    phone.picked = { uri: "file:///picked/long.mov", type: "video", width: 1080, height: 1920, duration: 95_000 };
+    expect(await pickFromLibrary("any")).toBeNull();
+    expect(phone.deleted).toEqual([]);
+  });
+
+  it("deletes the refused clip's copy and keeps the trimmer's, when TRIM is chosen", async () => {
+    const long = `${CACHES}ImagePicker/LONG.mov`;
+    const trimmed = `${CACHES}ImagePicker/TRIMMED.mov`;
+    phone.alertTap = "Trim";
+    phone.picked = { uri: long, type: "video", width: 1080, height: 1920, duration: 95_000 };
+    phone.nextPicks.push({ uri: trimmed, type: "video", width: 1080, height: 1920, duration: 59_800 });
+    expect(await pickFromLibrary("any")).toMatchObject({ uri: trimmed, duration: "60" });
+    expect(phone.deleted).toEqual([long]);
+  });
+
+  it("keeps a picked clip within the minute where the picker wrote it, for the editor", async () => {
+    const copy = `${CACHES}ImagePicker/SHORT.mov`;
+    phone.picked = { uri: copy, type: "video", width: 1080, height: 1920, duration: 12_000 };
+    expect(await pickFromLibrary("any")).toMatchObject({ uri: copy });
+    expect(phone.deleted).toEqual([]);
   });
 
   it("hands a picked photograph on as a photograph, prepared for the editor", async () => {

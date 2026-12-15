@@ -141,6 +141,7 @@ vi.mock("@/darkroom/nativeLibrary", () => ({
   onDevelopProgress: () => () => undefined,
 }));
 vi.mock("expo-file-system", () => ({ File: class {} }));
+vi.mock("@/filters/bakeVideo", () => ({ inspectVideo: async () => null }));
 vi.mock("@/utils/captureDate", () => ({ captureDateForAsset: async () => null }));
 vi.mock("@/utils/alert", () => ({ showAlert: () => undefined }));
 

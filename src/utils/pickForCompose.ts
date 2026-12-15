@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { File, Paths } from "expo-file-system";
 import { showAlert } from "@/utils/alert";
 import { prepareImage } from "@/media/nativeMedia";
 import { captureDateForAsset } from "@/utils/captureDate";
@@ -238,11 +239,32 @@ export function sayClipTooLong(offerTrim = true): Promise<boolean> {
 }
 
 /**
+ * A file the picker wrote into the app's caches and nobody will read,
+ * deleted now, quietly. The picker hands a clip over as a whole copy of it
+ * in the caches (its ImagePicker folder): a long film, brought down from
+ * iCloud perhaps, and gigabytes of it, which iOS would only clear in its
+ * own time. Only a file in the app's own caches is ever deleted; one that
+ * cannot go now is left there.
+ */
+function letGoOfPicked(uri: string | null | undefined): void {
+  if (Platform.OS === "web" || typeof uri !== "string" || !uri.startsWith("file:")) return;
+  try {
+    const caches = Paths.cache.uri.replace(/\/+$/, "");
+    if (!uri.startsWith(`${caches}/`)) return;
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Left in the caches.
+  }
+}
+
+/**
  * The system picker. Null when cancelled or refused.
  *
  * A clip over the minute is refused here, before any of it is developed or
- * uploaded; on the iPhone the refusal offers TRIM, and the trimmer's clip
- * is the answer instead.
+ * uploaded, and the picker's copy of it is deleted (`letGoOfPicked`); on
+ * the iPhone the refusal offers TRIM, and the trimmer's clip is the answer
+ * instead.
  */
 export async function pickFromLibrary(kind: PickKind): Promise<PickedParams | null> {
   const result = await ImagePicker.launchImageLibraryAsync(pickerOptions(kind));
@@ -257,6 +279,7 @@ export async function pickFromLibrary(kind: PickKind): Promise<PickedParams | nu
   const point = !isVideo && Platform.OS === "ios" ? pointFromExif(picked.exif) : null;
   const asset = withDatesOnly(picked);
   if (isVideo && clipTooLong(asset.duration)) {
+    letGoOfPicked(picked.uri);
     return (await sayClipTooLong(kind !== "trim")) ? pickFromLibrary("trim") : null;
   }
   const params = await paramsForPicked(asset, isVideo ? "video" : "photo");
