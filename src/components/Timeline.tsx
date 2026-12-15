@@ -28,6 +28,7 @@ import { holdTabSwipe, shouldHoldTabSwipe } from "@/utils/tabSwipe";
 import { useIsFocused } from "@react-navigation/native";
 import { PhotoInspector } from "./PhotoInspector";
 import { useImageRetry } from "@/media/imageRetry";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 import { TIMELINE_FIRST_WINDOW, rowTops, timelineWindow, type RowWindow } from "@/media/cardWindow";
 import type { PostRow } from "@/types/db";
 
@@ -312,6 +313,18 @@ export function Timeline({ posts, onOpenPost, header, empty, onRefresh, refreshi
     // Back at actual size the view takes in other rows: they draw, and the far ones let go.
     reveal();
   };
+
+  // Profile tapped again while the timeline is showing: the page back to its top, as Home's feed goes
+  // (src/navigation/tabAgain.ts), and a magnified line that was pulled up past its own top brought down
+  // to it, so the top of the line is what is seen. It stays at the size it was, where it was sideways.
+  useTopOnAgain(scroll, {
+    also: () => {
+      if (live.lift === 0) return;
+      live.lift = 0;
+      Animated.timing(lift, { toValue: 0, duration: 220, useNativeDriver: false }).start();
+      reveal();
+    },
+  });
 
   // The scaled block keeps the page the right length: its wrapper is as
   // tall as the rows are at this scale, and the rows are drawn from its

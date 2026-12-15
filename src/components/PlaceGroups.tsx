@@ -14,6 +14,7 @@ import {
   type PlaceLine,
 } from "@/utils/placeGroups";
 import { GRID_GAP, GRID_SCREENS, PhotoTile, type GridPost } from "./PhotoGrid";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 
 /** How long the photographs wait for their towns' names before showing anyway. */
 const SETTLE_AFTER_MS = 4000;
@@ -138,6 +139,10 @@ export function PlaceGroups({ posts, onOpenPost, header, empty, onRefresh, refre
   latestOpen.current = onOpenPost;
   const openPost = useCallback((post: GridPost) => latestOpen.current(post), []);
 
+  // Profile tapped again while Places is showing: back to the top of the page (src/navigation/tabAgain.ts).
+  const list = useRef<FlatList<PlaceLine<GridPost>>>(null);
+  useTopOnAgain(list);
+
   const renderLine = useCallback(
     ({ item }: { item: PlaceLine<GridPost> }) =>
       item.kind === "head" ? (
@@ -150,6 +155,7 @@ export function PlaceGroups({ posts, onOpenPost, header, empty, onRefresh, refre
 
   return (
     <FlatList
+      ref={list}
       style={styles.root}
       contentContainerStyle={styles.content}
       data={posts.length === 0 || !settled ? NO_LINES : lines}

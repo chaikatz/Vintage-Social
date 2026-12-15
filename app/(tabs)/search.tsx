@@ -1,6 +1,7 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
+import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounced } from "@/hooks/useDebounced";
 import { rankSearch } from "@/utils/searchRank";
@@ -34,6 +35,8 @@ import {
 } from "@/utils/searchHistory";
 import { useSession } from "@/providers/SessionProvider";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
+import { AgainTabContext, useTopOnAgain } from "@/navigation/tabAgain";
+import { onSearchBack, searchBackStep, tabs } from "@/navigation/searchBack";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
 export { RecoverPage as ErrorBoundary } from "@/navigation/Recover";
@@ -62,6 +65,11 @@ const SEARCH_STALE_MS = 30_000;
  *
  * The search field remembers who you looked for, on this phone only, and
  * offers them back when the field is empty and focused.
+ *
+ * The arrow at the top left (drawn in the tabs' header) is back: from a
+ * search under way to Search's start, and from the start to the tab the
+ * member came from (src/navigation/searchBack.ts). Tapping Search again
+ * takes whichever list is showing to its top (src/navigation/tabAgain.ts).
  */
 export default function Search() {
   const router = useRouter();
@@ -69,6 +77,37 @@ export default function Search() {
   const userId = session?.user?.id ?? "";
   const [q, setQ] = useState("");
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInput>(null);
+
+  // Back, from the arrow in the tabs' header: a search under way is put
+  // away, the field emptied and the keyboard down, and Search is as it
+  // opened; at its start already, back is the tab the member came from,
+  // in this pager (Home where that is not known). Read as it stands when
+  // the arrow is tapped, not as it stood when this was set up.
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const where = useRef({ query: q, focused });
+  where.current = { query: q, focused };
+  useEffect(
+    () =>
+      onSearchBack(() => {
+        if (searchBackStep(where.current) === "start") {
+          setQ("");
+          input.current?.blur();
+          Keyboard.dismiss();
+          return;
+        }
+        navigation.navigate(tabs.cameFrom("search"));
+      }),
+    [navigation],
+  );
+
+  // Search tapped while on Search: whichever list is showing to its top,
+  // as Home's feed goes. Explore's grid listens for itself (PhotoGrid),
+  // told which tab it is on below.
+  const resultsList = useRef<FlatList<ProfileRow>>(null);
+  const recentList = useRef<FlatList<RecentSearch>>(null);
+  useTopOnAgain(resultsList, { tab: "search" });
+  useTopOnAgain(recentList, { tab: "search" });
   // From the first letter (src/utils/memberSearch.ts).
   const typed = searchNeedle(q);
   const searching = typed.length >= SEARCH_MIN_LENGTH;
@@ -195,6 +234,7 @@ export default function Search() {
     <View style={styles.searchWrap}>
       <Feather name="search" size={15} color={colors.inkFaint} style={styles.searchIcon} />
       <TextInput
+        ref={input}
         inputAccessoryViewID={KEYBOARD_DONE}
         value={q}
         onChangeText={setQ}
@@ -220,6 +260,7 @@ export default function Search() {
       <Screen padded={false}>
         {field}
         <FlatList
+          ref={resultsList}
           // Only members who match what is typed: the answer to it, or,
           // until that comes, the last answer narrowed to it.
           data={failed ? NO_ROWS : ranked}
@@ -246,6 +287,7 @@ export default function Search() {
       <Screen padded={false}>
         {field}
         <FlatList
+          ref={recentList}
           data={recent}
           keyExtractor={(r) => r.id}
           keyboardShouldPersistTaps="handled"
@@ -283,26 +325,29 @@ export default function Search() {
   return (
     <Screen padded={false}>
       {field}
-      <PhotoGrid
-        posts={dealt}
-        onOpenPost={(p) =>
-          router.push({ pathname: "/gallery", params: { authorId: p.author_id, postId: p.id } })
-        }
-        refreshing={explore.isRefetching}
-        onRefresh={reshuffle}
-        header={<Text style={styles.sectionLabel}>Recently on VINTAGE</Text>}
-        empty={
-          // A read that failed is no answer: "Nothing to explore yet" would not be true.
-          explore.isError ? (
-            <LoadFailed what="the latest photographs" onRetry={() => explore.refetch()} />
-          ) : explore.isFetched ? (
-            <EmptyState
-              title="Nothing to explore yet"
-              body="As members post, their photographs collect here."
-            />
-          ) : null
-        }
-      />
+      {/* Told it is on Search, so Search tapped again takes Explore's grid to its top. */}
+      <AgainTabContext.Provider value="search">
+        <PhotoGrid
+          posts={dealt}
+          onOpenPost={(p) =>
+            router.push({ pathname: "/gallery", params: { authorId: p.author_id, postId: p.id } })
+          }
+          refreshing={explore.isRefetching}
+          onRefresh={reshuffle}
+          header={<Text style={styles.sectionLabel}>Recently on VINTAGE</Text>}
+          empty={
+            // A read that failed is no answer: "Nothing to explore yet" would not be true.
+            explore.isError ? (
+              <LoadFailed what="the latest photographs" onRetry={() => explore.refetch()} />
+            ) : explore.isFetched ? (
+              <EmptyState
+                title="Nothing to explore yet"
+                body="As members post, their photographs collect here."
+              />
+            ) : null
+          }
+        />
+      </AgainTabContext.Provider>
     </Screen>
   );
 }

@@ -34,6 +34,7 @@ import { yearInFilm, yearInFilmYear } from "@/utils/yearInFilm";
 import { useSession } from "@/providers/SessionProvider";
 import { usePlaceWarmup } from "@/hooks/usePlaceWarmup";
 import { useEraEditor, useEraEdits } from "@/hooks/useEraEdits";
+import { AgainTabContext } from "@/navigation/tabAgain";
 import type { PostRow } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
@@ -171,131 +172,136 @@ export default function OwnProfile() {
   };
 
   return (
-    <Screen padded={false}>
-      {view === "map" ? (
-        <PostMap posts={rows} onOpenPost={openPost} header={header} />
-      ) : view === "places" ? (
-        <PlaceGroups posts={rows} onOpenPost={openPost} header={header} refreshing={posts.isRefetching} onRefresh={() => posts.refetch()} />
-      ) : view === "timeline" ? (
-        <Timeline posts={rows} onOpenPost={openPost} header={header} refreshing={posts.isRefetching} onRefresh={() => posts.refetch()} />
-      ) : view === "eras" && eraRead === "failed" ? (
-        // Your photographs or your arrangement could not be read: said, with the
-        // header kept to leave the view by, not eras drawn without your
-        // arrangement nor a skeleton for good.
-        <PhotoGrid
-          posts={[]}
-          onOpenPost={openPost}
-          header={header}
-          empty={
-            <LoadFailed
-              what="your eras"
-              onRetry={() => {
-                posts.refetch();
-                eraEdits.refetch();
-              }}
-            />
-          }
-        />
-      ) : view === "eras" ? (
-        // Your own photographs only, as On this day gathers them: not the ones you were tagged in.
-        // Arranged as you left them, and yours to arrange: this page alone passes an editor.
-        <EraList
-          posts={posts.data ?? []}
-          edits={eraEdits.data?.edits}
-          editor={eraEditor}
-          onOpenPost={openEra}
-          header={header}
-          loading={eraRead === "waiting"}
-          refreshing={posts.isRefetching}
-          onRefresh={() => {
-            posts.refetch();
-            eraEdits.refetch();
-          }}
-        />
-      ) : view === "movie" && eraRead === "failed" ? (
-        <PhotoGrid
-          posts={[]}
-          onOpenPost={openPost}
-          header={header}
-          empty={
-            <LoadFailed
-              what="your movie"
-              onRetry={() => {
-                posts.refetch();
-                eraEdits.refetch();
-              }}
-            />
-          }
-        />
-      ) : view === "movie" ? (
-        // Your own photographs only, as Eras gathers them: never the ones you were tagged in.
-        <MovieView
-          reel={reel}
-          name={posterName(profile)}
-          own
-          header={header}
-          loading={eraRead === "waiting"}
-          year={year}
-          onOpenYear={() => setYearOpen(true)}
-          onPlay={(from) => setPlaying({ from })}
-          refreshing={posts.isRefetching}
-          onRefresh={() => {
-            posts.refetch();
-            eraEdits.refetch();
-          }}
-        />
-      ) : gridRead === "empty" && firstThree ? (
-        // Nothing posted yet, and the card is due: it stands where "No photographs yet" would.
-        <PhotoGrid
-          posts={rows}
-          onOpenPost={openPost}
-          refreshing={posts.isRefetching}
-          onRefresh={() => {
-            posts.refetch();
-            tagged.refetch();
-            refreshProfile().catch(() => undefined);
-          }}
-          empty={<FirstThree userId={userId} done={firstThree.done} />}
-          header={header}
-        />
-      ) : (
-        <PhotoGrid
-          posts={rows}
-          onOpenPost={openPost}
-          refreshing={posts.isRefetching}
-          onRefresh={() => {
-            posts.refetch();
-            tagged.refetch();
-            refreshProfile().catch(() => undefined);
-          }}
-          // A read that failed says so: it is not "No photographs yet" (src/components/readState.ts).
-          empty={
-            gridRead === "failed" ? (
+    // Says this is the Profile tab, so whichever view is showing (the grid, the timeline, the eras, the
+    // places, the map's sheet, the movie) goes back to its top when Profile is tapped again, as Home's
+    // feed does (src/navigation/tabAgain.ts). A member's page draws the same views, and says no such thing.
+    <AgainTabContext.Provider value="profile">
+      <Screen padded={false}>
+        {view === "map" ? (
+          <PostMap posts={rows} onOpenPost={openPost} header={header} />
+        ) : view === "places" ? (
+          <PlaceGroups posts={rows} onOpenPost={openPost} header={header} refreshing={posts.isRefetching} onRefresh={() => posts.refetch()} />
+        ) : view === "timeline" ? (
+          <Timeline posts={rows} onOpenPost={openPost} header={header} refreshing={posts.isRefetching} onRefresh={() => posts.refetch()} />
+        ) : view === "eras" && eraRead === "failed" ? (
+          // Your photographs or your arrangement could not be read: said, with the
+          // header kept to leave the view by, not eras drawn without your
+          // arrangement nor a skeleton for good.
+          <PhotoGrid
+            posts={[]}
+            onOpenPost={openPost}
+            header={header}
+            empty={
               <LoadFailed
-                what="your photographs"
+                what="your eras"
                 onRetry={() => {
                   posts.refetch();
-                  tagged.refetch();
+                  eraEdits.refetch();
                 }}
               />
-            ) : gridRead === "empty" ? (
-              <EmptyState title="No photographs yet" body="Your grid starts with your first post." />
-            ) : (
-              <GridSkeleton />
-            )
-          }
-          header={header}
+            }
+          />
+        ) : view === "eras" ? (
+          // Your own photographs only, as On this day gathers them: not the ones you were tagged in.
+          // Arranged as you left them, and yours to arrange: this page alone passes an editor.
+          <EraList
+            posts={posts.data ?? []}
+            edits={eraEdits.data?.edits}
+            editor={eraEditor}
+            onOpenPost={openEra}
+            header={header}
+            loading={eraRead === "waiting"}
+            refreshing={posts.isRefetching}
+            onRefresh={() => {
+              posts.refetch();
+              eraEdits.refetch();
+            }}
+          />
+        ) : view === "movie" && eraRead === "failed" ? (
+          <PhotoGrid
+            posts={[]}
+            onOpenPost={openPost}
+            header={header}
+            empty={
+              <LoadFailed
+                what="your movie"
+                onRetry={() => {
+                  posts.refetch();
+                  eraEdits.refetch();
+                }}
+              />
+            }
+          />
+        ) : view === "movie" ? (
+          // Your own photographs only, as Eras gathers them: never the ones you were tagged in.
+          <MovieView
+            reel={reel}
+            name={posterName(profile)}
+            own
+            header={header}
+            loading={eraRead === "waiting"}
+            year={year}
+            onOpenYear={() => setYearOpen(true)}
+            onPlay={(from) => setPlaying({ from })}
+            refreshing={posts.isRefetching}
+            onRefresh={() => {
+              posts.refetch();
+              eraEdits.refetch();
+            }}
+          />
+        ) : gridRead === "empty" && firstThree ? (
+          // Nothing posted yet, and the card is due: it stands where "No photographs yet" would.
+          <PhotoGrid
+            posts={rows}
+            onOpenPost={openPost}
+            refreshing={posts.isRefetching}
+            onRefresh={() => {
+              posts.refetch();
+              tagged.refetch();
+              refreshProfile().catch(() => undefined);
+            }}
+            empty={<FirstThree userId={userId} done={firstThree.done} />}
+            header={header}
+          />
+        ) : (
+          <PhotoGrid
+            posts={rows}
+            onOpenPost={openPost}
+            refreshing={posts.isRefetching}
+            onRefresh={() => {
+              posts.refetch();
+              tagged.refetch();
+              refreshProfile().catch(() => undefined);
+            }}
+            // A read that failed says so: it is not "No photographs yet" (src/components/readState.ts).
+            empty={
+              gridRead === "failed" ? (
+                <LoadFailed
+                  what="your photographs"
+                  onRetry={() => {
+                    posts.refetch();
+                    tagged.refetch();
+                  }}
+                />
+              ) : gridRead === "empty" ? (
+                <EmptyState title="No photographs yet" body="Your grid starts with your first post." />
+              ) : (
+                <GridSkeleton />
+              )
+            }
+            header={header}
+          />
+        )}
+        <MoviePlayer
+          reel={reel}
+          visible={playing != null && view === "movie" && reel.items.length > 0}
+          from={playing?.from ?? null}
+          name={posterName(profile)}
+          own
+          onClose={() => setPlaying(null)}
         />
-      )}
-      <MoviePlayer
-        reel={reel}
-        visible={playing != null && view === "movie" && reel.items.length > 0}
-        from={playing?.from ?? null}
-        name={posterName(profile)}
-        own
-        onClose={() => setPlaying(null)}
-      />
-      <YearInFilm data={year} visible={yearOpen && year != null} onClose={() => setYearOpen(false)} />
-    </Screen>
+        <YearInFilm data={year} visible={yearOpen && year != null} onClose={() => setYearOpen(false)} />
+      </Screen>
+    </AgainTabContext.Provider>
   );
 }
