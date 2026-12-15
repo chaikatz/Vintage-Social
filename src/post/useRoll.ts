@@ -10,7 +10,7 @@ import {
 } from "@/darkroom/access";
 import { gated } from "@/darkroom/discovery";
 import { developedAt } from "@/darkroom/history";
-import { darkroomAvailable, darkroomSource } from "@/darkroom/source";
+import { darkroomAvailable, rollSource } from "@/darkroom/source";
 import type { LibrarySource, Print } from "@/darkroom/types";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { watchLibrary } from "@/utils/library";
@@ -37,7 +37,11 @@ import { afterTabSettles } from "./settle";
 
 /**
  * The Post tab's roll: the member's own photographs, newest first, read
- * on this phone a bounded page at a time, and the one selected.
+ * on this phone a bounded page at a time, and the one selected. Their
+ * clips stand among them, in the order they were taken, as the iPhone's
+ * own camera roll shows them (`rollSource`): each is a `Print` with its
+ * length, selected, shown and posted as a photograph is, and opened as a
+ * clip (`openPrint`). The Memory Room's own reads are photographs only.
  *
  * Nothing happens until the tab is in front. The pager mounts it beside
  * Search and Activity before the member has gone near it, so until it is
@@ -117,7 +121,7 @@ const allowedAccess = (a: LibraryAccess | null) => a === "full" || a === "limite
 export function useRoll(focused: boolean): Roll {
   const available = darkroomAvailable();
   const source = useMemo<LibrarySource | null>(() => {
-    const s = available ? darkroomSource() : null;
+    const s = available ? rollSource() : null;
     return s ? gated(s) : null;
   }, [available]);
 

@@ -22,6 +22,15 @@ export interface Print {
   subtypes: readonly string[];
   /** The file's name, when the library says it — read only for its extension and its shape, never stored. */
   filename?: string;
+  /**
+   * "video" for a clip. Only the Post tab's roll reads clips, beside the
+   * photographs, as the iPhone's own camera roll shows them
+   * (`nativeRollSource`); the Memory Room asks for photographs alone, and
+   * nothing it reads ever carries this. Absent for a photograph.
+   */
+  mediaType?: "video";
+  /** A clip's length in seconds, as Photos reports it. Absent for a photograph. */
+  duration?: number;
 }
 
 /** A stretch of time, `from` inclusive, `to` exclusive, in milliseconds. */

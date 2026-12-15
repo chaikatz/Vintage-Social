@@ -38,7 +38,14 @@ vi.mock("@/darkroom/access", () => ({
 }));
 vi.mock("@/darkroom/discovery", () => ({ gated: (s: LibrarySource) => s }));
 vi.mock("@/darkroom/history", () => ({ developedAt: (id: string) => h.posted.get(id) ?? null }));
-vi.mock("@/darkroom/source", () => ({ darkroomAvailable: () => true, darkroomSource: () => h.source }));
+// The roll reads its own source (photographs and clips); the Memory Room's, photographs only, is never asked here.
+vi.mock("@/darkroom/source", () => ({
+  darkroomAvailable: () => true,
+  rollSource: () => h.source,
+  darkroomSource: () => {
+    throw new Error("the roll asked the Memory Room's source");
+  },
+}));
 vi.mock("@/utils/appReturn", () => ({ onReturnFromBackground: () => () => undefined }));
 vi.mock("@/utils/library", () => ({ watchLibrary: () => () => undefined }));
 // The tab's slide is not waited for here; the wait itself is held by tests/post-settle.test.ts.

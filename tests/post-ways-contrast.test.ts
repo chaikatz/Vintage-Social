@@ -64,7 +64,7 @@ const PAIRS: [string, Token, Token, number][] = [
   ["the current page's name", token(style(header, "ink"), "color"), "paper", 4.5],
   // Twenty points of the serif is under WCAG's large text (24), so it is held to 4.5:1 as well as 3:1.
   ["the other page's name", token(style(header, "other"), "color"), "paper", 4.5],
-  ["LIBRARY and VIDEO", token(style(ways, "wayWord"), "color"), "paper", 4.5],
+  ["LIBRARY", token(style(ways, "wayWord"), "color"), "paper", 4.5],
   ["POST", token(style(ways, "postWord"), "color"), "paper", 4.5],
   ["POST's arrow", token(style(ways, "stroke"), "backgroundColor"), "paper", 4.5],
   ["the camera's mark", token(cells.match(/<Feather name="camera"[^>]*>/)?.[0] ?? "", "color"), token(style(cells, "tile"), "backgroundColor"), 4.5],
@@ -94,7 +94,7 @@ describe("the Post tab, on paper and on black", () => {
     expect(byName).toMatchObject({
       "the current page's name": "ink on paper",
       "the other page's name": "inkOther on paper",
-      "LIBRARY and VIDEO": "inkSoft on paper",
+      LIBRARY: "inkSoft on paper",
       POST: "ink on paper",
       "the camera's mark": "ink on paper",
       "the selected cell's border": "accent on paperSunken",

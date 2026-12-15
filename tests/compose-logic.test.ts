@@ -595,34 +595,50 @@ describe("the picker hands the editor only what the renderer can read", () => {
     expect(phone.alerts).toHaveLength(1);
   });
 
-  it("takes a clip of the full minute and stores it as 60 seconds", async () => {
+  it("takes a clip of the full minute from LIBRARY and stores it as 60 seconds", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
-    phone.picked = { uri: "file:///picked/clip.mov", width: 1080, height: 1920, duration: 60_400 };
-    const params = await pickFromLibrary("video");
+    phone.picked = { uri: "file:///picked/clip.mov", type: "video", width: 1080, height: 1920, duration: 60_400 };
+    const params = await pickFromLibrary("any");
     expect(params).toMatchObject({ uri: "file:///picked/clip.mov", mediaType: "video", duration: "60" });
     // A clip is not decoded here: the outbox develops it.
     expect(phone.prepareCalls).toEqual([]);
     expect(phone.alerts).toEqual([]);
   });
 
-  it("refuses a clip over the minute before any of it is developed", async () => {
+  it("refuses a clip over the minute before any of it is developed, in VIDEO's own words", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
-    phone.picked = { uri: "file:///picked/long.mov", width: 1080, height: 1920, duration: 61_000 };
-    expect(await pickFromLibrary("video")).toBeNull();
-    expect(phone.alerts.map((a) => a.title)).toEqual(["Too long"]);
+    phone.picked = { uri: "file:///picked/long.mov", type: "video", width: 1080, height: 1920, duration: 61_000 };
+    expect(await pickFromLibrary("any")).toBeNull();
+    expect(phone.alerts).toEqual([{ title: "Too long", message: "Videos on VINTAGE are at most 60 seconds. Trim this one and try again." }]);
+    expect(phone.prepareCalls).toEqual([]);
   });
 
-  it("leaves the clip's picker options as they were", async () => {
+  it("takes a photograph from the same LIBRARY as a photograph, prepared for the renderer", async () => {
     const { pickFromLibrary } = await import("@/utils/pickForCompose");
-    phone.picked = { uri: "file:///picked/clip.mov", width: 1080, height: 1920, duration: 5_000 };
-    await pickFromLibrary("video");
-    expect(phone.pickerOptions[0]).toEqual({
-      mediaTypes: ["videos"],
-      allowsEditing: true,
-      quality: 1,
-      videoMaxDuration: 60,
-      exif: false,
-    });
+    phone.picked = { uri: "file:///picked/IMG_0009.heic", type: "image", width: 4032, height: 3024 };
+    const params = await pickFromLibrary("any");
+    expect(params).toMatchObject({ uri: "file:///picked/IMG_0009.heic.prepared.jpg", mediaType: "photo", duration: "0" });
+    expect(phone.prepareCalls).toHaveLength(1);
+  });
+
+  it("asks one picker for photographs and videos together, and never the system editor", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    phone.picked = { uri: "file:///picked/clip.mov", type: "video", width: 1080, height: 1920, duration: 5_000 };
+    await pickFromLibrary("any");
+    expect(phone.pickerOptions[0]).toEqual({ mediaTypes: ["images", "videos"], allowsEditing: false, quality: 1, exif: true });
+    // The Memory Room's own "Choose from your library" stays a picker of photographs.
+    phone.picked = { uri: "file:///picked/IMG_0010.heic", type: "image", width: 4032, height: 3024 };
+    await pickFromLibrary("photo");
+    expect(phone.pickerOptions[1]).toEqual({ mediaTypes: ["images"], allowsEditing: false, quality: 1, exif: true });
+  });
+
+  it("takes nothing the photograph picker hands over as a clip", async () => {
+    const { pickFromLibrary } = await import("@/utils/pickForCompose");
+    // Only LIBRARY offers clips: what the photograph picker hands over is prepared as a photograph, whatever it says.
+    phone.picked = { uri: "file:///picked/IMG_0011.heic", type: "video", width: 4032, height: 3024, duration: 90_000 };
+    const params = await pickFromLibrary("photo");
+    expect(params?.mediaType).toBe("photo");
+    expect(phone.alerts).toEqual([]);
   });
 });
 

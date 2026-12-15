@@ -5,7 +5,7 @@ import { DateStamp } from "@/components/DateStamp";
 import { DISSOLVE, PLATE_STALL_MS } from "@/components/darkroom/plateImage";
 import { printSource } from "@/darkroom/printSource";
 import type { Print } from "@/darkroom/types";
-import { ageWords, frameRatio, photoRect, type Box } from "@/post/roll";
+import { ageWords, CLIP_MARK, clipLength, clipWords, frameRatio, isClip, photoRect, type Box } from "@/post/roll";
 import { stampDate } from "@/post/stamp";
 import { colors, type } from "@/theme";
 import { signatureDate } from "@/utils/time";
@@ -38,8 +38,15 @@ import { signatureDate } from "@/utils/time";
  * not come after twelve seconds says IN ICLOUD in its corner, over its
  * proof.
  *
- * A tap on the photograph opens it in the editor, as POST does. VoiceOver
- * hears it as the selected photograph by its date and how long ago.
+ * A clip selected stands in the frame as its first frame, at its shape,
+ * stamped as its post will be, with its length in the top-right corner in
+ * the cell's figures a size up (the stamp has the corner the cell's are
+ * in): nothing plays here, and the editor is where it is played.
+ *
+ * A tap on the photograph opens it in the editor, as POST does; a clip
+ * opens as a video. VoiceOver hears it as the selected photograph by its
+ * date and how long ago, and a clip as the selected video, by its length
+ * first.
  */
 
 const BAR_TYPE_CAP = 1.8;
@@ -90,6 +97,8 @@ export const RollHero = React.memo(function RollHero({
   const inCloud = stalledId === print.id && !loaded && !online;
   const date = signatureDate(new Date(print.takenAt).toISOString());
   const age = inCloud ? "In iCloud" : ageWords(print.takenAt, Date.now());
+  const clip = isClip(print);
+  const label = clip ? `Selected video, ${clipWords(print.duration)}: ${date}. ${age}.` : `Selected: ${date}. ${age}.`;
 
   return (
     <View testID="post-hero" style={[styles.frame, { marginLeft: frame.left, width: frame.width, height: frame.height }]}>
@@ -99,7 +108,7 @@ export const RollHero = React.memo(function RollHero({
         disabled={held}
         style={[styles.photo, rect]}
         accessibilityRole="imagebutton"
-        accessibilityLabel={`Selected: ${date}. ${age}.`}
+        accessibilityLabel={label}
         accessibilityHint="Opens it in the editor."
         accessibilityState={{ disabled: held }}
       >
@@ -120,6 +129,17 @@ export const RollHero = React.memo(function RollHero({
           />
         )}
         {stamp ? <DateStamp iso={stamp} /> : null}
+        {clip && !released ? (
+          <Text
+            testID="post-hero-length"
+            style={styles.length}
+            maxFontSizeMultiplier={BAR_TYPE_CAP}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            {clipLength(print.duration)}
+          </Text>
+        ) : null}
         {inCloud ? (
           <View style={styles.cloud} pointerEvents="none">
             <Text testID="post-hero-cloud" style={styles.cloudWord} maxFontSizeMultiplier={BAR_TYPE_CAP}>
@@ -167,5 +187,17 @@ const styles = StyleSheet.create({
   proofSlot: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   fill: { ...StyleSheet.absoluteFillObject },
   cloud: { position: "absolute", left: 12, bottom: 12, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: SCRIM },
+  // The clip's length, as the cell sets it, in the corner the stamp leaves free.
+  length: {
+    position: "absolute",
+    right: CLIP_MARK.hero.inset,
+    top: CLIP_MARK.hero.inset,
+    fontFamily: type.mono,
+    fontSize: CLIP_MARK.hero.size,
+    color: colors.onPhotoWord,
+    textShadowColor: colors.onPhotoWordShadow,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: CLIP_MARK.shadow,
+  },
   cloudWord: { fontFamily: type.mono, fontSize: 10, letterSpacing: 1.8, textTransform: "uppercase", color: colors.onPhoto },
 });

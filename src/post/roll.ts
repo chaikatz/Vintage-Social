@@ -15,7 +15,8 @@ import type { Print, TimeRange } from "@/darkroom/types";
  * 27 points in from either edge, with VINTAGE's date stamp on it as its
  * post will carry it; LIBRARY at the left and POST → at the right under
  * it; then the member's own photographs, newest first, four to a row,
- * edge to edge, the camera first.
+ * edge to edge, the camera first. Their clips stand among them, each with
+ * its length in the corner, as the iPhone's camera roll shows them.
  */
 
 const DAY_MS = 86_400_000;
@@ -78,8 +79,20 @@ export const LINE_TYPE = {
   library: { size: 10, tracking: 4.5 },
   post: { size: 11, tracking: 5.1 },
   arrow: { length: 12, head: 4.5, stroke: 1.25, gap: 9 },
-  /** LIBRARY and the clip's way beside it. */
+  /** LIBRARY and the camera's word beside it, where there is no roll to carry the camera. */
   between: 22,
+} as const;
+/**
+ * A clip's length on its cell, as the iPhone's camera roll sets it: small
+ * figures in the bottom-right corner, 5 points in, white on the picture,
+ * lifted off a light one by a soft shadow under them and never by a band
+ * laid over it. On the frame's photograph the stamp has that corner, so
+ * there the length stands in the top-right one, 12 points in, a size up.
+ */
+export const CLIP_MARK = {
+  cell: { size: 11, inset: 5 },
+  hero: { size: 12, inset: 12 },
+  shadow: 3,
 } as const;
 /** The roll: four square columns, 2 points between (96 at 390). */
 export const COLUMNS = 4;
@@ -397,10 +410,55 @@ export function ageWords(takenAt: number, now: number): string {
   return ago(Math.min(4, Math.floor(days / 7)), "week", "weeks");
 }
 
-/** What VoiceOver says for a cell: "Photograph, October 14, 2019, 6:42 PM". */
-export function cellLabel(print: Pick<Print, "takenAt">): string {
+/**
+ * What VoiceOver says for a cell: "Photograph, October 14, 2019, 6:42 PM",
+ * or for a clip, its length first, as Photos says it: "Video, 12 seconds,
+ * October 14, 2019, 6:42 PM".
+ */
+export function cellLabel(print: Pick<Print, "takenAt" | "mediaType" | "duration">): string {
   const d = new Date(print.takenAt);
   const hours = d.getHours();
   const time = `${hours % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
-  return `Photograph, ${fullDate(print.takenAt)}, ${time}`;
+  const what = isClip(print) ? `Video, ${clipWords(print.duration)}` : "Photograph";
+  return `${what}, ${fullDate(print.takenAt)}, ${time}`;
+}
+
+// ---------------------------------------------------------------------------
+// Clips
+// ---------------------------------------------------------------------------
+
+/** A clip of the roll, which opens in the editor as a video; everything else in it is a photograph. */
+export function isClip(print: Pick<Print, "mediaType">): boolean {
+  return print.mediaType === "video";
+}
+
+/** Whole seconds, as the length is shown: to the nearest, as Photos rounds it; nothing unknown or below zero. */
+function wholeSeconds(seconds: number | null | undefined): number {
+  return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0;
+}
+
+/**
+ * A clip's length as the iPhone's camera roll writes it on the clip,
+ * minutes and seconds: "0:12", "1:05", "12:40"; past the hour, hours
+ * too: "1:02:03". Rounded to the nearest second, as Photos does, so a
+ * clip that shows "1:00" is one the editor takes (`clipTooLong` allows
+ * the trimmer's last half second) and one that shows "1:01" is not.
+ */
+export function clipLength(seconds: number | null | undefined): string {
+  const total = wholeSeconds(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** A clip's length in words, for VoiceOver: "12 seconds", "1 minute", "1 minute 5 seconds". */
+export function clipWords(seconds: number | null | undefined): string {
+  const total = wholeSeconds(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const parts = [h > 0 ? unit(h, "hour") : "", m > 0 ? unit(m, "minute") : "", s > 0 || total === 0 ? unit(s, "second") : ""];
+  return parts.filter(Boolean).join(" ");
 }
