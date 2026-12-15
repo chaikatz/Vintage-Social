@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { Dimensions, FlatList, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Image } from "expo-image";
 import Feather from "@expo/vector-icons/Feather";
@@ -8,6 +8,7 @@ import { getFilter } from "@/filters";
 import { cssFilterFor } from "@/filters/cssFilter";
 import { needsDisplayFilter } from "@/utils/displayFilter";
 import { useImageRetry } from "@/media/imageRetry";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 import type { PostRow } from "@/types/db";
 
 /** A grid row: the post, and whether it is here because its author tagged you. */
@@ -34,11 +35,18 @@ export const GRID_SCREENS = 7;
  */
 export const GRID_FIRST_SCREEN = 12;
 
-/** The classic three-column square grid. */
+/**
+ * The classic three-column square grid. On a tab (the profile's grid,
+ * Explore's), tapping that tab again takes it back to its top
+ * (src/navigation/tabAgain.ts); on a member's page it is left where it is.
+ */
 export function PhotoGrid({ posts, onOpenPost, header, empty, onRefresh, refreshing }: Props) {
   const size = (Dimensions.get("window").width - GRID_GAP * 2) / 3;
+  const list = useRef<FlatList<GridPost>>(null);
+  useTopOnAgain(list);
   return (
     <FlatList
+      ref={list}
       data={posts}
       keyExtractor={(p) => p.id}
       numColumns={3}

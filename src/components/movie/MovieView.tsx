@@ -8,6 +8,7 @@ import { EmptyState } from "../EmptyState";
 import { GridSkeleton } from "../Skeleton";
 import { ChapterStrip } from "./ChapterStrip";
 import { Poster } from "./Poster";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 import type { PostRow } from "@/types/db";
 
 interface Props {
@@ -56,8 +57,14 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
   const fresh = shown && reel.newest ? updatedLine(reel.newest.created_at, now) : null;
   const banner = own && shown && year && year.cards.length > 0 ? yearBannerWords(year.year, year.cards.length) : null;
 
+  // Profile tapped again while Movie is showing: back to the top of the page, the profile over the poster
+  // (src/navigation/tabAgain.ts). The strips of film keep where each was slid to: they run sideways, not down.
+  const list = useRef<FlatList<ReelChapter<PostRow>>>(null);
+  useTopOnAgain(list);
+
   return (
     <FlatList
+      ref={list}
       data={shown ? reel.chapters : []}
       keyExtractor={(c: ReelChapter<PostRow>) => c.key}
       renderItem={({ item }) => <ChapterStrip chapter={item} now={now} onPlay={playFrom} />}

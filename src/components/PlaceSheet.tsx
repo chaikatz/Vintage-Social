@@ -5,6 +5,7 @@ import { colors, spacing } from "@/theme";
 import type { PlaceSheetView } from "@/utils/mapPlace";
 import { GRID_GAP, GRID_SCREENS, PhotoTile, type GridPost } from "./PhotoGrid";
 import { PlaceHead } from "./PlaceGroups";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 
 /** Squares to a row, as on the grid. */
 const ACROSS = 3;
@@ -51,6 +52,10 @@ export const PlaceSheet = memo(function PlaceSheet({ sheet, onOpenPost, onClose 
   latestOpen.current = onOpenPost;
   const open = useCallback((post: GridPost) => latestOpen.current(post), []);
   const renderTile = useCallback(({ item }: { item: GridPost }) => <SheetTile post={item} size={size} onOpen={open} />, [size, open]);
+  // The map is the page and goes nowhere; a place's sheet open over it is its own list, and Profile
+  // tapped again takes it back up to the place's name (src/navigation/tabAgain.ts).
+  const list = useRef<FlatList<GridPost>>(null);
+  useTopOnAgain(list);
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -74,6 +79,7 @@ export const PlaceSheet = memo(function PlaceSheet({ sheet, onOpenPost, onClose 
           </Pressable>
         </View>
         <FlatList
+          ref={list}
           data={sheet.posts}
           keyExtractor={tileKey}
           numColumns={ACROSS}

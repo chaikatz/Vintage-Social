@@ -22,6 +22,7 @@ import { colors, spacing, type } from "@/theme";
 import { NO_EDITS, cleanEraTitle, editedEraSummary, type EditedEra, type EraEdits } from "@/utils/eraEdits";
 import { reducedMotion, useReducedMotion } from "@/utils/useReducedMotion";
 import { holdTabSwipe } from "@/utils/tabSwipe";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 import type { EraEditor } from "@/hooks/useEraEdits";
 import { EmptyState } from "./EmptyState";
 import { PhotoTile } from "./PhotoGrid";
@@ -284,6 +285,8 @@ export function EraList({ posts, edits, editor, onOpenPost, header, member, load
   // React Native answers at once. Either way the bar's is in hand by the
   // next.
   const scroller = useRef<ScrollView>(null);
+  // Profile tapped again while Eras is showing: back to the top of the page, arranging or not (src/navigation/tabAgain.ts).
+  useTopOnAgain(scroller);
   const pages = useRef(new Map<string, View>());
   const bar = useRef<View>(null);
   const anchor = useRef<ChapterPlace | null>(null);

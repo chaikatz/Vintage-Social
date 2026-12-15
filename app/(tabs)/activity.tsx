@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
@@ -23,6 +23,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { NameEdge, NameLink } from "@/components/MemberText";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { isNamedInvitation } from "@/utils/invitationRow";
+import { useTopOnAgain } from "@/navigation/tabAgain";
 import type { ActivityWithRefs } from "@/types/db";
 
 // A row that breaks this screen breaks only this screen (src/navigation/Recover.tsx).
@@ -110,9 +111,14 @@ export default function Activity() {
   // an offer counts from the moment it is drawn, and a preloaded tab is drawn unseen.
   const hearable = (activity.data ?? []).some((a) => a.type === "like" || a.type === "comment" || a.type === "follow");
 
+  // Activity tapped while on Activity: the list back to the top, as Home's feed goes (src/navigation/tabAgain.ts).
+  const list = useRef<FlatList<ActivityWithRefs>>(null);
+  useTopOnAgain(list, { tab: "activity" });
+
   return (
     <Screen padded={false}>
       <FlatList
+        ref={list}
         data={activity.data ?? []}
         keyExtractor={(a) => a.id}
         refreshing={activity.isRefetching}

@@ -14,6 +14,8 @@ import { colors, spacing, type } from "@/theme";
 import { useSession } from "@/providers/SessionProvider";
 import { emitHomeAgain } from "@/utils/homeRefresh";
 import { emitPostAgain } from "@/post/again";
+import { emitTabAgain } from "@/navigation/tabAgain";
+import { emitSearchBack, tabs } from "@/navigation/searchBack";
 import { usePushRegistration } from "@/utils/push";
 import { usePresence } from "@/utils/presence";
 import { useDayNotices } from "@/memories/dayNotices";
@@ -86,6 +88,12 @@ export default function TabsLayout() {
           tabBarStyle: [styles.bar, { paddingBottom: insets.bottom }],
           sceneStyle: { backgroundColor: colors.paper },
         }}
+        // Which tab is in front, and which was before it, for Search's back
+        // arrow (src/navigation/searchBack.ts): told each time a tab comes
+        // into focus, by a tap, a swipe or a link alike.
+        screenListeners={({ route }) => ({
+          focus: () => tabs.shown(route.name),
+        })}
       >
         <SwipeTabs.Screen
           name="index"
@@ -109,6 +117,15 @@ export default function TabsLayout() {
             title: "Search",
             tabBarIcon: ({ color }) => <Feather name="search" size={23} color={color} />,
           }}
+          // Tapping Search, Activity or Profile while already on it is
+          // "again" too, and goes back to the top of the page, as Home's
+          // does (src/navigation/tabAgain.ts). From any other tab it is
+          // plain navigation, untouched.
+          listeners={({ navigation }) => ({
+            tabPress: () => {
+              if (navigation.isFocused()) emitTabAgain("search");
+            },
+          })}
         />
         <SwipeTabs.Screen
           name="create"
@@ -130,6 +147,11 @@ export default function TabsLayout() {
             title: "Activity",
             tabBarIcon: ({ color }) => <Feather name="heart" size={23} color={color} />,
           }}
+          listeners={({ navigation }) => ({
+            tabPress: () => {
+              if (navigation.isFocused()) emitTabAgain("activity");
+            },
+          })}
         />
         <SwipeTabs.Screen
           name="profile"
@@ -137,6 +159,13 @@ export default function TabsLayout() {
             title: "Profile",
             tabBarIcon: ({ color }) => <Feather name="user" size={23} color={color} />,
           }}
+          // Whichever of the profile's views is showing: the grid, the
+          // timeline, the eras, the places, the map's sheet or the movie.
+          listeners={({ navigation }) => ({
+            tabPress: () => {
+              if (navigation.isFocused()) emitTabAgain("profile");
+            },
+          })}
         />
       </SwipeTabs>
     </View>
@@ -207,6 +236,23 @@ function TabHeader({ username, userId }: { username?: string; userId: string }) 
         </Text>
       )}
       {pages ? <PostHeader /> : null}
+      {tab === "search" ? (
+        // Search's way back, where every pushed screen has its chevron: drawn as the door's
+        // (src/components/gate/GateLayout.tsx), and set on the title's line, under the status bar,
+        // above the search field. The page decides what back means (src/navigation/searchBack.ts):
+        // a search under way is put away; at Search's start, back is the tab the member came from.
+        <Pressable
+          style={[styles.headerBack, { top: insets.top + spacing.sm }]}
+          hitSlop={14}
+          onPress={() => {
+            if (!emitSearchBack()) router.navigate("/(tabs)");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Feather name="chevron-left" size={22} color={colors.ink as unknown as string} />
+        </Pressable>
+      ) : null}
       {tab === "index" ? (
         <Pressable
           style={styles.headerAction}
@@ -234,6 +280,8 @@ const styles = StyleSheet.create({
   },
   wordmark: { ...type.wordmark, fontSize: 20, letterSpacing: 4 },
   headerAction: { position: "absolute", right: spacing.lg, bottom: spacing.sm },
+  // From the title's top to its foot, the chevron centred on its line at any size of text.
+  headerBack: { position: "absolute", left: spacing.md, bottom: spacing.sm, justifyContent: "center" },
   badge: {
     position: "absolute",
     top: -1,
