@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  FlatList,
   StyleSheet,
   View,
+  type FlatList,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -13,6 +13,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { Screen } from "@/components/Screen";
 import { PostCard } from "@/components/PostCard";
+import { FeedFlatList } from "@/components/FeedScroll";
 import { EditorialPostCard } from "@/components/feed/EditorialPostCard";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
@@ -351,7 +352,8 @@ export default function Gallery() {
     <Screen padded={false} style={paper}>
       {/* An era's gallery is titled with the era; every card still names its author. */}
       <Stack.Screen options={{ title: shown.era ?? authorQ.data?.username ?? "", headerStyle: paper as { backgroundColor: string }, headerTitle: nameHeaderTitle(titleStyle), headerTitleStyle: titleStyle }} />
-      <FlatList
+      {/* Stands still while a photograph in it is pinched (src/components/FeedScroll.tsx). */}
+      <FeedFlatList
         ref={list}
         data={posts}
         keyExtractor={(p) => p.id}

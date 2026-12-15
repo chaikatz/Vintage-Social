@@ -3,6 +3,7 @@ import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, View, 
 import { useEvent } from "expo";
 import { File } from "expo-file-system";
 import { gestureHold } from "@/utils/tabSwipe";
+import { feedGestureHold } from "@/utils/feedHold";
 import { Image } from "expo-image";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import Feather from "@expo/vector-icons/Feather";
@@ -108,6 +109,12 @@ export function aspectRatio(width: number | null, height: number | null): number
  * The photograph itself — full-bleed within the card, optional amber date
  * stamp, and the heart that blooms when you double-tap it.
  *
+ * The stamp is part of the print: on a photograph it is drawn on the
+ * picture, inside the view the pinch grows and moves, with the film over
+ * it, so a pinch takes all three closer together as if the date had been
+ * printed on the photograph. The heart is a reaction to the picture, not
+ * part of it, and stays where it is.
+ *
  * On video a single tap is the sound: the same gesture as every other feed,
  * and a target the size of the picture rather than a 28-point button. The
  * tap is held for a beat so a double-tap only likes and never flickers
@@ -185,7 +192,7 @@ export function PostMedia({
 
   // Every filter can carry the stamp; the post alone decides. It reads the
   // capture date, falling back to the posting time for files that carried
-  // no EXIF.
+  // no EXIF. Bottom-right of the picture, wherever the picture is.
   const stamp = post.show_date_stamp ? (
     <DateStamp iso={post.taken_at ?? post.created_at} />
   ) : null;
@@ -221,17 +228,28 @@ export function PostMedia({
 
   // Pinch a photograph to look closer. It grows about the point between
   // the fingers and springs back when they lift — a look, not a mode. Two
-  // fingers are claimed before the list can scroll with them, and the tab
-  // pager is held still so the pinch never shifts the screen sideways.
+  // fingers are claimed before the list can scroll with them, the tab
+  // pager is held still so the pinch never shifts the screen sideways, and
+  // the list around the photograph is held still so it never moves the
+  // page up or down (src/utils/feedHold.ts; the lists read it through
+  // src/components/FeedScroll.tsx).
   const zoom = React.useRef(new Animated.Value(1)).current;
   const focus = React.useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   // Where the fingers have moved since the pinch began: the picture follows them.
   const drift = React.useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const pinchRef = React.useRef({ distance: 0, x0: 0, y0: 0 });
+  // `count` numbers the pinches: a spring back that ends after the next
+  // pinch has begun leaves that pinch, and its hold, alone.
+  const pinchRef = React.useRef({ distance: 0, x0: 0, y0: 0, count: 0 });
   // The pinch's hold on the tab pager. A card that leaves the screen
   // mid-pinch lets go of it as it goes, so the tabs swipe again.
   const [swipeHold] = React.useState(gestureHold);
   React.useEffect(() => () => swipeHold.release(), [swipeHold]);
+  // The pinch's hold on the list it is in: taken with the pager's, as the
+  // second finger lands, and let go only once the picture is back in its
+  // frame, so neither the finger left down after the other lifts nor the
+  // spring back moves the page. Let go as the card leaves the screen too.
+  const [scrollHold] = React.useState(feedGestureHold);
+  React.useEffect(() => () => scrollHold.release(), [scrollHold]);
   const box = React.useRef({ w: 1, h: 1 });
   const frameRef = React.useRef<View>(null);
   const [pinching, setPinching] = React.useState(false);
@@ -243,6 +261,20 @@ export function PostMedia({
       const [a, b] = e.nativeEvent.touches;
       return { d: Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY), x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 };
     };
+    // Back into the frame once the fingers lift, and only then is the list
+    // let go and the picture clipped again — unless another pinch has
+    // begun meanwhile, which stops this spring and goes on holding.
+    const springBack = () => {
+      const pinch = pinchRef.current.count;
+      Animated.parallel([
+        Animated.spring(zoom, { toValue: 1, useNativeDriver: true, damping: 18, stiffness: 220 }),
+        Animated.spring(drift, { toValue: { x: 0, y: 0 }, useNativeDriver: true, damping: 18, stiffness: 220 }),
+      ]).start(() => {
+        if (pinchRef.current.count !== pinch) return;
+        scrollHold.release();
+        setPinching(false);
+      });
+    };
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: two,
       onMoveShouldSetPanResponderCapture: two,
@@ -250,9 +282,12 @@ export function PostMedia({
       onPanResponderGrant: (e) => {
         if (!two(e)) return;
         const t = read(e);
+        pinchRef.current.count += 1;
         pinchRef.current.distance = t.d;
         pinchRef.current.x0 = t.x;
         pinchRef.current.y0 = t.y;
+        // The list first: the sooner it hears, the less it can have moved.
+        scrollHold.take();
         swipeHold.take();
         drift.setValue({ x: 0, y: 0 });
         setPinching(true);
@@ -270,20 +305,14 @@ export function PostMedia({
       },
       onPanResponderRelease: () => {
         swipeHold.release();
-        Animated.parallel([
-          Animated.spring(zoom, { toValue: 1, useNativeDriver: true, damping: 18, stiffness: 220 }),
-          Animated.spring(drift, { toValue: { x: 0, y: 0 }, useNativeDriver: true, damping: 18, stiffness: 220 }),
-        ]).start(() => setPinching(false));
+        springBack();
       },
       onPanResponderTerminate: () => {
         swipeHold.release();
-        Animated.parallel([
-          Animated.spring(zoom, { toValue: 1, useNativeDriver: true, damping: 18, stiffness: 220 }),
-          Animated.spring(drift, { toValue: { x: 0, y: 0 }, useNativeDriver: true, damping: 18, stiffness: 220 }),
-        ]).start(() => setPinching(false));
+        springBack();
       },
     });
-  }, [zoom, focus, drift, swipeHold]);
+  }, [zoom, focus, drift, swipeHold, scrollHold]);
   const zoomStyle = {
     transform: [
       { translateX: Animated.add(focus.x, drift.x) },
@@ -335,6 +364,12 @@ export function PostMedia({
   // The pinch's handlers sit on a plain View around the Pressable: a
   // Pressable spreads its own responder handlers last and would override
   // them, leaving a pinch to be read as a press.
+  //
+  // The print is everything the pinch grows and moves: the picture, the
+  // film over it and the date stamp in its corner. At rest the view fills
+  // the frame exactly, as the Pressable does, so the stamp sits where it
+  // always has; under the fingers it is carried with the picture, never
+  // left behind in the corner of the frame.
   return (
     <View
       ref={frameRef}
@@ -345,8 +380,8 @@ export function PostMedia({
       {...pinchResponder.panHandlers}
     >
     <Pressable onPress={handlePress} style={StyleSheet.absoluteFill}>
-      {inFrame ? (
-        <Animated.View style={[StyleSheet.absoluteFill, zoomStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, zoomStyle]}>
+        {inFrame ? (
           <Image
             source={inFrame}
             // The grid's small square is almost always already on disk
@@ -369,10 +404,10 @@ export function PostMedia({
             key={photoRetry.attempt}
             onError={photoRetry.onError}
           />
-        </Animated.View>
-      ) : null}
-      {live ? <FilterOverlay filter={filter} /> : null}
-      {stamp}
+        ) : null}
+        {live ? <FilterOverlay filter={filter} /> : null}
+        {stamp}
+      </Animated.View>
       {heartOverlay}
     </Pressable>
     </View>
