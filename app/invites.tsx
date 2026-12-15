@@ -27,6 +27,7 @@ import { postAge } from "@/utils/time";
 import { inviteShareContent, inviteUrl, inviteUrlLabel } from "@/utils/inviteLink";
 import { invitationDay } from "@/utils/inviteShare";
 import { ruleWidth } from "@/components/gate/rule";
+import { waitOnInviteSheet } from "@/utils/inviteSheet";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
 // page as well as in its header: a screen opened from a link has no back button
@@ -48,9 +49,10 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * (default_invite_quota, 0016), and is never shown here as a number (the
  * owner's decision A): only, when none is left, that none is.
  *
- * A share sheet put away without sending (iOS says so) cancels the
- * invitation it was given, quietly, so a member who changes their mind
- * is not left holding a place for nobody. Should that cancel fail, the
+ * A share sheet put away untouched (iOS says so) cancels the invitation
+ * it was given, quietly, so a member who changes their mind is not left
+ * holding a place for nobody. An app chosen and backed out of says
+ * nothing, nor does Android's sheet, and should the cancel fail, the
  * invitation waits under "Not used yet", where it can be cancelled by hand.
  *
  * The card is what the recipient sees on the way in — the V on cream — so
@@ -137,11 +139,16 @@ export default function Invitations() {
         showAlert("Couldn’t make an invitation", errorMessage(err, "No invitation was made. Try again in a moment."));
         return;
       }
+      const id = made.id;
       try {
-        const r = await Share.share(inviteShareContent(inviteUrl(made.code), Platform.OS));
-        if (r && r.action === Share.sharedAction) setSent(true);
-        // Put away without sending: the invitation goes with it. A failure here leaves it under Not used yet.
-        else if (r && r.action === Share.dismissedAction) await cancelInvitation(made.id).catch(() => undefined);
+        // Waited on until the sheet is up at the latest (src/utils/inviteSheet.ts): iOS never answers
+        // an app chosen and backed out of. What the sheet does say is acted on when it says it: one
+        // that went out offers the notice; one put away untouched takes the invitation with it (a
+        // failure here leaves it under Not used yet).
+        await waitOnInviteSheet(Share.share(inviteShareContent(inviteUrl(made.code), Platform.OS)), {
+          shared: () => setSent(true),
+          dismissed: () => cancelInvitation(id).catch(() => undefined).then(refresh),
+        });
       } catch {
         showAlert("Couldn’t open sharing", "Your invitation is made. Copy it under Not used yet and send it yourself.");
       }

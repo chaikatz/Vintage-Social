@@ -156,7 +156,7 @@ describe("the notice offer on Invitations", () => {
   it("makes an invitation for one person, then hands its link alone to the sheet, and says so if the sheet will not open", () => {
     const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
     expect(send).toMatch(/made = await makeInvitation\(\);/);
-    expect(send).toMatch(/const r = await Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\);/);
+    expect(send).toMatch(/await waitOnInviteSheet\(Share\.share\(inviteShareContent\(inviteUrl\(made\.code\), Platform\.OS\)\), \{/);
     expect(send.indexOf("makeInvitation()")).toBeLessThan(send.indexOf("Share.share("));
     expect(send).toMatch(
       /\} catch \{\s*showAlert\("Couldn’t open sharing", "Your invitation is made\. Copy it under Not used yet and send it yourself\."\);\s*\}/,
@@ -168,10 +168,9 @@ describe("the notice offer on Invitations", () => {
 
   it("is due only once the share sheet says the invitation went somewhere; a sheet put away cancels it", () => {
     const send = invites.slice(invites.indexOf("const sendOne = async () =>"), invites.indexOf("const copy = async"));
-    expect(send).toMatch(/if \(r && r\.action === Share\.sharedAction\) setSent\(true\);/);
-    expect(send).toMatch(
-      /else if \(r && r\.action === Share\.dismissedAction\) await cancelInvitation\(made\.id\)\.catch\(\(\) => undefined\);/,
-    );
+    // On the sheet's own answer, however late it comes (src/utils/inviteSheet.ts; tests/invite-sheet-wait.test.ts).
+    expect(send).toMatch(/shared: \(\) => setSent\(true\),/);
+    expect(send).toMatch(/dismissed: \(\) => cancelInvitation\(id\)\.catch\(\(\) => undefined\)\.then\(refresh\),/);
     // The one place it is set, and only ever to true.
     expect(invites.match(/setSent\(/g)).toEqual(["setSent("]);
     expect(invites).not.toMatch(/setSent\(false\)/);

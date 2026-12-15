@@ -10,6 +10,7 @@ import { showAlert } from "@/utils/alert";
 import { errorMessage, messageOf } from "@/utils/errorMessage";
 import { inviteUrl } from "@/utils/inviteLink";
 import { tagInviteContent } from "@/utils/inviteShare";
+import { waitOnInviteSheet } from "@/utils/inviteSheet";
 import { Avatar } from "./Avatar";
 import { memberLabel } from "./memberLabel";
 import { LoadFailed } from "./LoadFailed";
@@ -78,8 +79,10 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
 
   const chosen = new Set(selected.map((p) => p.id));
   // Somebody not in the club yet: an invitation made for them, for one person, with a line that says
-  // why it came (src/utils/inviteShare.ts). A sheet put away without sending cancels it, quietly. One
-  // sheet per tap: a second tap while the first is on its way does nothing.
+  // why it came (src/utils/inviteShare.ts). A sheet put away untouched cancels it, quietly, whenever it
+  // says so. One sheet per tap: a second tap while the first is on its way does nothing, and the tap is
+  // let go once the sheet is up at the latest (src/utils/inviteSheet.ts), as iOS never answers an app
+  // chosen and backed out of.
   const inviting = useRef(false);
   const invite = async () => {
     if (inviting.current) return;
@@ -96,9 +99,11 @@ export function TagPicker({ visible, myId, selected, onChange, onClose }: Props)
         }
         return;
       }
+      const id = made.id;
       try {
-        const r = await Share.share(tagInviteContent(inviteUrl(made.code), Platform.OS));
-        if (r && r.action === Share.dismissedAction) await cancelInvitation(made.id).catch(() => undefined);
+        await waitOnInviteSheet(Share.share(tagInviteContent(inviteUrl(made.code), Platform.OS)), {
+          dismissed: () => cancelInvitation(id).catch(() => undefined),
+        });
       } catch {
         showAlert("Couldn’t open sharing", "Your invitation is made. Copy it from Invitations, under Not used yet, and send it yourself.");
       }

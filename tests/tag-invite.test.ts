@@ -65,15 +65,14 @@ describe("Who was there", () => {
     expect(picker.match(/makeInvitation\(/g)).toEqual(["makeInvitation("]);
     expect(picker).toMatch(/^import \{ cancelInvitation, makeInvitation \} from "@\/api\/invitations";$/m);
     expect(picker).not.toMatch(/fetchInviteLink|ensure_invite_link|invitationsSpent/);
-    expect(invite).toMatch(/const r = await Share\.share\(tagInviteContent\(inviteUrl\(made\.code\), Platform\.OS\)\);/);
+    expect(invite).toMatch(/await waitOnInviteSheet\(Share\.share\(tagInviteContent\(inviteUrl\(made\.code\), Platform\.OS\)\), \{/);
     // Made before the sheet opens: the sheet is handed a link that lets that one person in.
     expect(invite.indexOf("makeInvitation()")).toBeLessThan(invite.indexOf("Share.share("));
   });
 
-  it("cancels it, quietly, when the sheet is put away without sending", () => {
-    expect(invite).toMatch(
-      /if \(r && r\.action === Share\.dismissedAction\) await cancelInvitation\(made\.id\)\.catch\(\(\) => undefined\);/,
-    );
+  it("cancels it, quietly, when the sheet is put away untouched, whenever the sheet says so", () => {
+    expect(invite).toMatch(/const id = made\.id;/);
+    expect(invite).toMatch(/dismissed: \(\) => cancelInvitation\(id\)\.catch\(\(\) => undefined\),/);
   });
 
   it("with every invitation spoken for, says so and sends nothing", () => {
