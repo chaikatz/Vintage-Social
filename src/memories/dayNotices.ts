@@ -41,7 +41,10 @@ export { parseTallies, type DayPlace, type DayTally } from "./dayCounts";
  * each day a notice is wanted, after the day is counted, and kept with
  * the day's counts. A phone whose binary cannot read a photograph's point
  * reads no photograph at all, and names only the places of the member's
- * own posts.
+ * own posts. Their posts are the ones the app holds, or, on a cold launch
+ * before their profile is opened, read once from VINTAGE when a day's
+ * place is first looked for: without them a day that names nothing is
+ * not settled, and is looked for again on the next run.
  *
  * This file never asks for anything. Every condition is read as it
  * stands: the switch on, notifications allowed, the whole library shared
@@ -322,20 +325,32 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
     }
     return memories;
   };
-  // Where the member was, for each day a notice is wanted: their posts as
-  // they stand by then (at hand, or read above for the server's memory),
-  // never read for this alone; the library's photographs only where this
-  // binary can read their points.
+  // Where the member was, for each day a notice is wanted: their posts at
+  // hand (or read above for the server's memory), else read once here (a
+  // member who does not hear memories has not had them read above); the
+  // library's photographs only where this binary can read their points.
   const points = canReadPhotoPoints();
+  let unread = false;
+  const placePosts = async (): Promise<readonly OwnPost[] | null> => {
+    if (own || unread) return own;
+    try {
+      return await ownPosts();
+    } catch {
+      // Not read on this run: not asked again until the next.
+      unread = true;
+      return null;
+    }
+  };
   let home: ((code: string) => Promise<boolean>) | null = null;
-  const where = async (day: Date, tally: DayTally): Promise<DayPlace | null> => {
-    const posts: readonly OwnPost[] = own ?? [];
+  const where = async (day: Date, tally: DayTally): Promise<DayPlace | null | undefined> => {
+    const read = await placePosts();
+    const posts: readonly OwnPost[] = read ?? [];
     home ??= homeTeller({
       region: phoneRegion(),
       posts,
       sample: points ? () => libraryHome(source, now, photoPointFor) : null,
     });
-    return chooseDayPlace({
+    const place = await chooseDayPlace({
       day,
       tally,
       posts,
@@ -343,6 +358,8 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
       isHome: home,
       readYear: points ? (year) => dayPoints(source, year, day, photoPointFor) : null,
     });
+    // A place the library gave stands; "none", without their posts to say otherwise, is looked for again.
+    return place ?? (read ? null : undefined);
   };
   const { wanted, tallies } = await wantedDayNotices({
     source,

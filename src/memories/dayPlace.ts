@@ -18,8 +18,10 @@ import { PLACE_LENGTH, type DayPlace, type DayTally } from "./dayCounts";
  *
  *   The member's own posts taken on that day, with the place they chose
  *   for them, in their own words ("Lisbon"): as the server's own memory
- *   names a place. Only the posts already on the phone (the query cache,
- *   or those this run read for the server's memory), never read for this.
+ *   names a place. Their posts as the app holds them, or, when it holds
+ *   none (a cold launch), read once from VINTAGE, as their profile reads
+ *   them (src/memories/dayNotices.ts): the member's own posts, coming to
+ *   the phone, with nothing about the library going anywhere.
  *
  *   Where a few of the library's photographs of that day were taken: the
  *   point Photos keeps for each (`photoPoint`, read with no image, no
@@ -33,7 +35,7 @@ import { PLACE_LENGTH, type DayPlace, type DayTally } from "./dayCounts";
  * (./dayCounts.ts), deleted with them.
  *
  * Where the member usually is, so that it is never named: the country
- * this iPhone's region is set to; the country most of their own posts'
+ * this iPhone's region is set to; the country most of their newest posts'
  * places are in; and, only when a day's country is neither of those, the
  * country or countries most of a few photographs from across the last
  * four years of the library were taken in (`libraryHome`), read once a
@@ -46,6 +48,8 @@ import { PLACE_LENGTH, type DayPlace, type DayTally } from "./dayCounts";
 /** One of the member's own posts, as far as its day and its place go. */
 export interface OwnPost {
   taken_at: string | null;
+  /** When it was posted: the newest are the ones that say where the member is now. */
+  created_at?: string | null;
   location?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -64,6 +68,14 @@ const DAY_ENDS = 12;
 export const HOME_SLICES = 24;
 const HOME_YEARS = 4;
 const HOME_FROM_EACH = 2;
+/**
+ * Where the member usually is, from their posts: the newest this many
+ * with a point on the map, and no more. Each is looked up in the map on
+ * the JavaScript thread as the app opens (a fraction of a millisecond
+ * each, and the map read into memory the first time), so a member with
+ * years of posts would otherwise hold it up.
+ */
+export const HOME_POSTS = 50;
 /** No home from the library with fewer photographs than this whose country is sure. */
 const HOME_FEWEST = 6;
 /** A country is home when at least this share of those is in it. */
@@ -118,11 +130,17 @@ export function usualWords(posts: readonly OwnPost[]): string | null {
   return best && most >= 3 && most * 3 >= placed ? best : null;
 }
 
-/** The country most of the member's posts' places are in, when at least two are. */
+/**
+ * The country most of the member's newest posts' places are in, when at
+ * least two are: the newest fifty with a point, by when they were posted
+ * (when they were taken, for a post that does not say).
+ */
 export function postsHome(posts: readonly OwnPost[]): string | null {
+  const placed = posts.filter((p): p is OwnPost & { lat: number; lng: number } => p.lat != null && p.lng != null);
+  const when = (p: OwnPost) => Date.parse(p.created_at ?? p.taken_at ?? "") || 0;
+  const newest = placed.length > HOME_POSTS ? [...placed].sort((a, b) => when(b) - when(a)).slice(0, HOME_POSTS) : placed;
   const counts = new Map<string, number>();
-  for (const post of posts) {
-    if (post.lat == null || post.lng == null) continue;
+  for (const post of newest) {
     const country = countryAt({ lat: post.lat, lng: post.lng });
     if (country) counts.set(country.code, (counts.get(country.code) ?? 0) + 1);
   }
@@ -247,7 +265,8 @@ export async function libraryHome(source: LibrarySource, now: Date, pointOf: Poi
 
 /**
  * Whether a country is where the member usually is: the phone's region,
- * then their posts, then (asked once, and only when it comes to it) the
+ * then their posts (looked up once, and only when the region does not
+ * settle it), then (asked once, and only when it comes to it) the
  * library's few. With none of the three to go on, every country is.
  */
 export function homeTeller({
@@ -259,10 +278,12 @@ export function homeTeller({
   posts: readonly OwnPost[];
   sample: (() => Promise<Set<string> | null>) | null;
 }): (code: string) => Promise<boolean> {
-  const fromPosts = postsHome(posts);
+  let fromPosts: string | null | undefined;
   let library: Promise<Set<string> | null> | null = null;
   return async (code) => {
-    if (code === region || code === fromPosts) return true;
+    if (code === region) return true;
+    if (fromPosts === undefined) fromPosts = postsHome(posts);
+    if (code === fromPosts) return true;
     if (sample) {
       library ??= sample().catch(() => null);
       const codes = await library;

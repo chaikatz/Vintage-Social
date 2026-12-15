@@ -2392,11 +2392,13 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     10:00 saying how many and from which years, with no photograph; a tap
     opens the Memory Room on On this day. (From 1.4, when that day's
     photographs record a country other than the one the phone's region is
-    set to, or one of your own posts of that day has a place, it says
-    where instead: "7 years ago today, you were in Japan. 14 photographs
-    from this day.") (A day one of your posted
+    set to, it says where instead: "7 years ago today, you were in Japan.
+    14 photographs from this day.") (A day one of your posted
     photographs was taken on is left to the server's own memory, at 15:00
-    UTC, while Settings' On this day notifications are on.) With limited
+    UTC, while Settings' On this day notifications are on. To see a
+    reminder name the place you chose for one of your own posts, in your
+    words, turn those notifications off first: then that day is this
+    phone's, and the post's place is named before any country.) With limited
     access the switch stays on and says "Needs full access to your photo
     library." On a phone VINTAGE has never asked for the library (a fresh
     install that has not opened the Memory Room or the Post tab), it says

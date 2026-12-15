@@ -657,19 +657,25 @@ released:
   its years: "7 years ago today, you were in Japan. 14 photographs from
   this day." (`src/memories/dayPlace.ts`). Year by year, the most
   photographs first: the place the member chose for their own posts of
-  that day (only posts already on the phone), then the country the
+  that day (the posts the app holds, or, on a cold launch, read once
+  from VINTAGE as their profile reads them), then the country the
   library's photographs of it were taken in, from the point Photos keeps
   for at most six of them in each of at most three years (`photoPoint` in
   `modules/vintage-places`; a binary without it reads no photograph) and
   a map of the world's countries that comes with the app
   (`src/memories/countryShapes.ts`, Natural Earth's 1:50m countries,
-  public domain, written by `scripts/build-countries.mjs`). It names
-  nothing near a border or in a disputed place, and never where the
-  member usually is: the phone's region, the country most of their posts'
-  places are in, and, when those do not settle it, a few photographs from
-  across the last four years of the library. No service is asked; the
-  place is kept with the day's counts and deleted with them. The Privacy
-  Policy's words for it are a draft for the owner to approve.
+  public domain, written by `scripts/build-countries.mjs`, every outline
+  within a kilometre and a half of Natural Earth's). It names nothing
+  within three kilometres of a border or in a disputed place (all of
+  Western Sahara included; the Golan Heights, which Natural Earth draws
+  inside Israel, are left for the owner to decide), and never where the
+  member usually is: the phone's region, the country most of their
+  newest fifty posts' places are in, and, when those do not settle it, a
+  few photographs from across the last four years of the library. No
+  service is asked about the library; the place is kept with the day's
+  counts and deleted with them. The Privacy Policy's words for it, and
+  the PRIVACY POLICY card's sentence, are a draft for the owner to
+  approve.
 - **Presence.** The first time each UTC day the app is opened, the date
   (not the time) is noted against the account (`member_days`, 0049). It
   is used only for the admins' Growth totals, and any total under five is

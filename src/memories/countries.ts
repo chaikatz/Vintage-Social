@@ -18,11 +18,15 @@ import { COUNTRY_CODES, COUNTRY_FINE_SCALE, COUNTRY_NAMES, COUNTRY_SCALE, COUNTR
  *   anything else (a border, a strait between two countries, the open
  *     sea, a place the map names nothing): no answer.
  *
- * The three kilometres are what the map's simplified outlines may be out
- * by, with room to spare. A few places are on the map with no name
- * (Palestine, Western Sahara, the Siachen Glacier, Kosovo, Northern
- * Cyprus, Somaliland, Crimea), so a photograph taken there names nothing
- * rather than a neighbour or a side in a dispute.
+ * The three kilometres are twice what each simplified outline may be out
+ * by (a kilometre and a half, at every latitude: TOLERANCE in the
+ * script), so that a border both outlines miss by the most is still
+ * three kilometres off. A few places are on the map with no name
+ * (Palestine, all of Western Sahara, the Siachen Glacier, Kosovo,
+ * Northern Cyprus, Somaliland, Crimea, Gibraltar), so a photograph taken
+ * there names nothing rather than a neighbour or a side in a dispute. The
+ * Golan Heights are left as Natural Earth draws them, inside Israel's
+ * outline, for the owner to decide (scripts/build-countries.mjs).
  */
 
 export interface Country {
@@ -37,7 +41,7 @@ export interface Point {
   lng: number;
 }
 
-/** No nearer than this to another country, in degrees on the ground: about three kilometres. */
+/** No nearer than this to another country, in degrees on the ground: about three kilometres, twice the script's TOLERANCE. */
 export const BORDER_DEGREES = 0.03;
 /** How far off a coast a point is still that country's, in degrees on the ground: about 25 kilometres. */
 export const OFFSHORE_DEGREES = 0.22;
@@ -191,10 +195,4 @@ export function countryAt(point: Point | null | undefined): Country | null {
   const name = COUNTRY_NAMES[found] ?? "";
   const code = COUNTRY_CODES[found] ?? "";
   return name && code ? { code, name } : null;
-}
-
-/** The name a sentence carries for a country's two letters ("US" → "the United States"), or null. */
-export function countryNamed(code: string): string | null {
-  const i = COUNTRY_CODES.indexOf(code);
-  return i >= 0 && COUNTRY_NAMES[i] ? COUNTRY_NAMES[i] : null;
 }

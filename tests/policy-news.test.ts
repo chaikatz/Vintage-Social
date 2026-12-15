@@ -153,11 +153,23 @@ describe("the card", () => {
 describe("the card for 1.4", () => {
   const card = code("src/components/PolicyNews.tsx");
   const NEWS_1_4 =
-    "In December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted.";
+    "In December and January, you can share your Year in Film outside VINTAGE: a few pictures made on your phone from your own photographs, each as a print, with your places left out unless you add them. Nothing about it is noted. An On this day reminder may now say where you were that day, from the place on one of your own posts or where your library records the photographs were taken: it works that out on the phone and sends us nothing about your library.";
 
   it("says Share your year, in these words", () => {
     expect(card).toContain(`const NEWS =\n  "${NEWS_1_4}";`);
     expect(NEWS_1_4).not.toMatch(/!|Wrapped|exclusive|invitation only/i);
+  });
+
+  it("says, as a draft for the owner, that an On this day reminder may say where you were, and no more than the policy does", () => {
+    expect(NEWS_1_4).toContain("An On this day reminder may now say where you were that day");
+    expect(PRIVACY_POLICY).toContain("a reminder may instead say where you were on that day in one of those years");
+    expect(PRIVACY_POLICY).toContain("The place is the one you chose for one of your own posts from that day, or the country your library records the day’s photographs were taken in.");
+    expect(PRIVACY_POLICY).toContain("Nothing about your library, and no place or point, is sent to us or to anyone else to make it.");
+    // Marked as a draft where the words are kept, and where the policy's draft is.
+    // The comments as one line each.
+    const raw = (file: string) => readFileSync(path.join(root, file), "utf8").replace(/\n\s*\*\s?/g, " ");
+    expect(raw("src/components/PolicyNews.tsx")).toContain("That second sentence is a DRAFT, waiting on the owner's approval");
+    expect(raw("src/legal/documents.ts")).toContain("the last sentence of the PRIVACY POLICY card's 1.4 news (NEWS in src/components/PolicyNews.tsx)");
   });
 
   it("names no version, as nothing the app says of Share your year does: it first ships in 1.3.1, and reads true in any version", () => {

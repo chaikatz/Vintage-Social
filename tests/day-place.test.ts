@@ -96,6 +96,105 @@ describe("the map of the world's countries", () => {
     expect(BORDER_DEGREES).toBeGreaterThanOrEqual(script.TOLERANCE * 2);
   });
 
+  it("keeps to the border rule in the far north too: never the neighbour, near the borders of Norway, Sweden, Finland and Russia", () => {
+    // Riksgränsen, Sweden, a kilometre from Norway; Treriksröset, where Sweden, Finland and Norway meet.
+    expect(countryAt({ lat: 68.4285, lng: 18.1245 })).toBeNull();
+    expect(countryAt({ lat: 69.06, lng: 20.55 })).toBeNull();
+    // Storlien, Sweden, three and a half kilometres from Norway: Sweden; a kilometre nearer the border, nothing.
+    expect(countryAt({ lat: 63.316, lng: 12.102 })?.name).toBe("Sweden");
+    expect(countryAt({ lat: 63.316, lng: 12.08 })).toBeNull();
+    // Points Natural Earth puts in one country, within two and a half kilometres of another: that country, or nothing.
+    const near: [number, number, string][] = [
+      [67.8629, 23.524, "FI"],
+      [66.1491, 23.901, "SE"],
+      [62.5753, 12.1332, "SE"],
+      [67.559, 16.4442, "NO"],
+      [68.5283, 18.1669, "SE"],
+      [66.3767, 23.6804, "FI"],
+      [61.5744, 29.729, "FI"],
+      [69.097, 29.2098, "NO"],
+      [69.0708, 20.8617, "FI"],
+    ];
+    for (const [lat, lng, code] of near) expect([code, null], `${lat}, ${lng}`).toContain(countryAt({ lat, lng })?.code ?? null);
+    // Well inside, still named.
+    expect(countryAt({ lat: 69.65, lng: 18.96 })?.name).toBe("Norway"); // Tromsø
+    expect(countryAt({ lat: 67.85, lng: 20.23 })?.name).toBe("Sweden"); // Kiruna
+    expect(countryAt({ lat: 66.5, lng: 25.73 })?.name).toBe("Finland"); // Rovaniemi
+  });
+
+  it("never lets an outline stray past the script's tolerance, at any latitude", () => {
+    // A border running north at 68°, with a bend twice the tolerance deep: kept, as it would be at 40°.
+    const bend = (lat: number) => [
+      [18, lat],
+      [18 + 2 * script.TOLERANCE / Math.cos((lat * Math.PI) / 180), lat + 0.5],
+      [18, lat + 1],
+      [17, lat + 1],
+      [17, lat],
+      [18, lat],
+    ];
+    for (const lat of [40, 68]) expect(script.simplify(bend(lat), script.TOLERANCE), String(lat)).toHaveLength(5);
+    // A bend within the tolerance goes, north or south.
+    const slight = [
+      [18, 68],
+      [18 + script.TOLERANCE / 2, 68.5],
+      [18, 69],
+      [17, 69],
+      [17, 68],
+      [18, 68],
+    ];
+    expect(script.simplify(slight, script.TOLERANCE)).toHaveLength(4);
+  });
+
+  it("names nothing anywhere in Western Sahara, though Natural Earth draws most of it inside Morocco", () => {
+    expect(countryAt({ lat: 27.15, lng: -13.2 })).toBeNull(); // Laayoune
+    expect(countryAt({ lat: 26.74, lng: -11.67 })).toBeNull(); // Smara
+    expect(countryAt({ lat: 26.13, lng: -14.48 })).toBeNull(); // Boujdour
+    expect(countryAt({ lat: 23.71, lng: -15.94 })).toBeNull(); // Dakhla
+    expect(countryAt({ lat: 23.6, lng: -16.3 })).toBeNull(); // off Dakhla, at sea
+    // Morocco, north of the line, and Western Sahara's neighbours, still named.
+    expect(countryAt({ lat: 27.94, lng: -12.92 })?.name).toBe("Morocco"); // Tarfaya
+    expect(countryAt({ lat: 30.42, lng: -9.6 })?.name).toBe("Morocco"); // Agadir
+    expect(countryAt({ lat: 18.09, lng: -15.98 })?.name).toBe("Mauritania"); // Nouakchott
+    expect(countryAt({ lat: 27.67, lng: -8.15 })?.name).toBe("Algeria"); // Tindouf
+  });
+
+  it("cuts an outline along a line of latitude, each side closed along it", () => {
+    const square = [
+      [0, 0],
+      [4, 0],
+      [4, 4],
+      [0, 4],
+      [0, 0],
+    ];
+    expect(script.cutRing(square, 1, true)).toEqual([
+      [0, 1],
+      [4, 1],
+      [4, 4],
+      [0, 4],
+      [0, 1],
+    ]);
+    expect(script.cutRing(square, 1, false)).toEqual([
+      [0, 1],
+      [0, 0],
+      [4, 0],
+      [4, 1],
+      [0, 1],
+    ]);
+    expect(script.cutRing(square, 5, false)).toEqual(square);
+    expect(script.cutRing(square, 5, true)).toEqual([]);
+    expect(script.WESTERN_SAHARA_NORTH).toBeGreaterThan(27.6564);
+    expect(script.WESTERN_SAHARA_NORTH).toBeLessThan(27.67);
+  });
+
+  it("says each place as a sentence carries it", () => {
+    const named = (lat: number, lng: number) => countryAt({ lat, lng })?.name ?? null;
+    expect(named(-12.16, 96.87)).toBe("the Cocos (Keeling) Islands");
+    expect(named(-10.49, 105.62)).toBe("Christmas Island");
+    expect(named(-11.7, 43.26)).toBe("the Comoros"); // Moroni
+    expect(named(-4.62, 55.45)).toBe("the Seychelles"); // Victoria
+    expect(named(54.15, -4.48)).toBe("the Isle of Man"); // Douglas
+  });
+
   it("names nothing in a place in dispute, nor in one too small for the map", () => {
     expect(countryAt({ lat: 44.95, lng: 34.1 })).toBeNull(); // Simferopol, Crimea
     expect(countryAt({ lat: 31.777, lng: 35.234 })).toBeNull(); // Jerusalem's Old City
@@ -171,6 +270,39 @@ describe("where the member usually is", () => {
         { taken_at: null, lat: TOKYO.lat, lng: TOKYO.lng },
       ]),
     ).toBe("US");
+  });
+
+  it("looks up only their newest fifty posts with a place, and only when the phone's region does not settle it", async () => {
+    // Years of posts from New York, then a move to Paris: the newest fifty say France.
+    const posted = (i: number, p: { lat: number; lng: number }) => ({
+      taken_at: null,
+      created_at: new Date(Date.UTC(2020, 0, 1) + i * 86_400_000).toISOString(),
+      lat: p.lat,
+      lng: p.lng,
+    });
+    const posts = [...Array.from({ length: 200 }, (_, i) => posted(i, NEW_YORK)), ...Array.from({ length: place.HOME_POSTS }, (_, i) => posted(300 + i, PARIS))];
+    expect(place.HOME_POSTS).toBe(50);
+    // As the server sends them, the newest first, or in any order.
+    expect(place.postsHome([...posts].reverse())).toBe("FR");
+    expect(place.postsHome(posts)).toBe("FR");
+    // Each post whose point is read, counted.
+    let read = 0;
+    const counted = posts.map((p) => ({
+      taken_at: p.taken_at,
+      created_at: p.created_at,
+      lng: p.lng,
+      get lat() {
+        read += 1;
+        return p.lat;
+      },
+    }));
+    const isHome = place.homeTeller({ region: "US", posts: counted, sample: null });
+    expect(await isHome("US")).toBe(true);
+    expect(read).toBe(0);
+    expect(await isHome("FR")).toBe(true);
+    const once = read;
+    expect(await isHome("JP")).toBe(false);
+    expect(read).toBe(once);
   });
 
   it("asks the library only when the phone and the posts do not settle it, once, and with nothing to go on calls every country home", async () => {

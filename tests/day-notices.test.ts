@@ -319,10 +319,16 @@ describe("the notices wanted", () => {
     expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-08"]);
     expect(h.postsRead).toBe(1);
     expect(h.prefsRead).toBe(1);
-    // A member who does not hear memories costs no read of their posts.
-    await days.refreshDayNotices("u1", true, queries([[["notification-prefs", "u1"], { memories: false }]]), { force: true, now: MORNING });
+    // A member who does not hear memories: their posts are never read for
+    // the server's memory, only for the place of a day not yet looked for
+    // (5 March, the server's until now), once.
+    const memoriesOff = () => queries([[["notification-prefs", "u1"], { memories: false }]]);
+    await days.refreshDayNotices("u1", true, memoriesOff(), { force: true, now: MORNING });
     expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
-    expect(h.postsRead).toBe(1);
+    expect(h.postsRead).toBe(2);
+    // With every day's place looked for, no read at all.
+    await days.refreshDayNotices("u1", true, memoriesOff(), { force: true, now: MORNING });
+    expect(h.postsRead).toBe(2);
   });
 
   it("schedules nothing when their posts cannot be read, and tries again on the next return the same day", async () => {
@@ -475,6 +481,39 @@ describe("naming where the member was", () => {
     expect(body("vintage.day.2027-03-01")).toBe("9 years ago today, you were in Kyoto. 10 photographs from this day.");
     // Found in their own words: no photograph's point was read for it.
     expect(h.pointsRead).toEqual([]);
+  });
+
+  it("reads their own posts for it on a cold launch, when they do not hear memories, once a run", async () => {
+    marchFirst();
+    h.posts = [{ id: "p1", taken_at: new Date(2018, 2, 1, 15).toISOString(), location: "Kyoto", lat: KYOTO.lat, lng: KYOTO.lng }];
+    await days.refreshDayNotices("u1", true, queries([[["notification-prefs", "u1"], { memories: false }]]), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("9 years ago today, you were in Kyoto. 10 photographs from this day.");
+    expect(h.postsRead).toBe(1);
+    expect(h.pointsRead).toEqual([]);
+  });
+
+  it("names the library's country when their posts cannot be read, but keeps no 'none' made without them", async () => {
+    const none = many(5, at(2018, 3, 1));
+    const japan = placed(many(3, at(2019, 3, 1)), TOKYO);
+    // Five from 8 March last year, with no place recorded.
+    h.source = library([...none, ...japan, ...many(5, at(2026, 3, 8))]);
+    h.canPoint = true;
+    h.postsFail = true;
+    const memoriesOff = () => queries([[["notification-prefs", "u1"], { memories: false }]]);
+    await days.refreshDayNotices("u1", true, memoriesOff(), { force: true, now: MORNING });
+    expect(body("vintage.day.2027-03-01")).toBe("8 years ago today, you were in Japan. 8 photographs from this day.");
+    expect(kept("2027-03-01").place).toEqual({ year: 2019, name: "Japan" });
+    expect(body("vintage.day.2027-03-08")).toBe("5 photographs from this day in 2026.");
+    expect("place" in kept("2027-03-08")).toBe(false);
+    // Asked once on the run, not once for each day.
+    expect(h.postsRead).toBe(1);
+    // The next run reads them: the place they chose for 8 March last year.
+    h.postsFail = false;
+    h.posts = [{ id: "p1", taken_at: new Date(2026, 2, 8, 15).toISOString(), location: "Lisbon", lat: 38.72, lng: -9.14 }];
+    await days.refreshDayNotices("u1", true, memoriesOff(), { force: true, now: at(2027, 3, 1, 9) });
+    expect(body("vintage.day.2027-03-08")).toBe("1 year ago today, you were in Lisbon. 5 photographs from this day.");
+    expect(kept("2027-03-08").place).toEqual({ year: 2026, name: "Lisbon" });
+    expect(h.postsRead).toBe(2);
   });
 
   it("reads no photograph on a phone whose binary cannot read a photograph's point", async () => {

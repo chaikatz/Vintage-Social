@@ -59,7 +59,9 @@ export const HOUSE_RULES = [
  * the place you choose, and the place an On this day reminder names
  * (below)." If they are not approved, the feature goes with them: the
  * reminders then say only how many photographs and from which years, as
- * the paragraph's earlier sentences do.
+ * the paragraph's earlier sentences do; and so does the last sentence of
+ * the PRIVACY POLICY card's 1.4 news (NEWS in
+ * src/components/PolicyNews.tsx), which says the same in short.
  */
 export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for photographs. This policy says what we collect, why, and what you can do about it.
 

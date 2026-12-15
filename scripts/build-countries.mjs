@@ -21,16 +21,31 @@
  * outline's own size, so the smallest countries keep their shape), its
  * points rounded to a two-hundredth of a degree (a thousandth, for an
  * outline smaller than half a degree), and written as differences from
- * the point before, five bits to a letter (`ALPHABET`): about 160
- * kilobytes for the world. The reader allows for that: a photograph within three
- * kilometres of another country is not named (src/memories/countries.ts).
+ * the point before, five bits to a letter (`ALPHABET`): about 180
+ * kilobytes for the world. The same kilometre and a half everywhere, the
+ * far north included: Norway, Sweden, Finland and Russia meet in the
+ * mountains and the forest there, and an outline let stray further named a
+ * Swedish village Norway. The reader allows for that: a photograph within
+ * three kilometres of another country is not named
+ * (src/memories/countries.ts), which is twice what each of the two
+ * outlines may be out by.
  *
  * A few places are kept on the map with no name, so that a photograph
  * taken there names nothing, rather than a neighbour or a side in a
  * dispute: Palestine, Western Sahara, the Siachen Glacier, Kosovo,
  * Northern Cyprus, Somaliland, and Crimea (which Natural Earth draws as
- * part of Russia). Gibraltar, too small for this scale, is added the same
- * way, so a photograph taken there is not said to be from Spain.
+ * part of Russia). Natural Earth draws most of Western Sahara, everything
+ * west of the berm, inside Morocco's outline, and only the strip east of
+ * it as Western Sahara: Morocco's outline is cut along the line between
+ * the two, and the part south of it is named nothing too, so Laayoune and
+ * Dakhla are not said to be in Morocco. Gibraltar, too small for this
+ * scale, is added the same way, so a photograph taken there is not said
+ * to be from Spain.
+ *
+ * Left as Natural Earth draws it, for the owner to decide: the Golan
+ * Heights, which it draws inside Israel's outline (Katzrin and Majdal
+ * Shams are named Israel). To name nothing there, cut it out as Western
+ * Sahara is.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -52,6 +67,19 @@ export const TOLERANCE = 0.015;
 const QUIET = new Set(["PSX", "SAH", "KAS", "KOS", "CYN", "SOL"]);
 /** A point inside Crimea: the part of Russia's outline holding it is drawn with no name. */
 const CRIMEA = { lat: 44.95, lng: 34.1 };
+/**
+ * The line Natural Earth draws between Morocco and Western Sahara, at
+ * about 27°39′ north (its outlines put the border's points at 27.6557 and
+ * 27.6564): Morocco's outline south of it, Western Sahara west of the
+ * berm, is drawn with no name.
+ */
+export const WESTERN_SAHARA_NORTH = 27.657;
+/**
+ * Natural Earth's "Indian Ocean Territories" are two places, 900
+ * kilometres apart: Christmas Island, and the Cocos (Keeling) Islands
+ * west of this longitude.
+ */
+const COCOS_EAST = 100;
 /** Gibraltar, which the 1:50 million map leaves to Spain: a box around the Rock, named nothing. */
 const GIBRALTAR = [
   [-5.375, 36.105],
@@ -111,9 +139,13 @@ const NAMES = {
   WF: "Wallis and Futuna",
   ST: "São Tomé and Príncipe",
   VA: "Vatican City",
+  KM: "the Comoros",
+  SC: "the Seychelles",
+  IM: "the Isle of Man",
 };
-/** Australia's outlying islands, which share its two-letter code. */
+/** Australia's outlying islands, which share its two-letter code (the Cocos Islands' outlines are named in encodeCountries). */
 const NAMES_BY_A3 = { ATC: "the Ashmore and Cartier Islands", IOA: "Christmas Island" };
+const COCOS = "the Cocos (Keeling) Islands";
 
 const toZigzag = (n) => (n < 0 ? -2 * n - 1 : 2 * n);
 /**
@@ -137,10 +169,9 @@ export function writeNumber(n) {
 /**
  * Douglas–Peucker on one closed ring of [lng, lat], keeping its first
  * point. Distances are on the ground, near enough: a degree of longitude
- * counted as the cosine of the latitude of a degree of latitude. North and
- * south of 60°, where few photographs are taken and no two countries sit
- * close across the water but at the Bering Strait, an outline may stray
- * four times as far.
+ * counted as the cosine of the latitude of a degree of latitude. No point
+ * strays further than `tolerance` from the outline, at any latitude: the
+ * reader's three kilometres from a border count on it.
  */
 export function simplify(ring, tolerance) {
   const pts = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring.slice();
@@ -175,7 +206,7 @@ export function simplify(ring, tolerance) {
         best = i;
       }
     }
-    if (best > 0 && bestD > (Math.abs(pts[best][1]) > 60 ? 4 * tolerance : tolerance)) {
+    if (best > 0 && bestD > tolerance) {
       keep[best] = 1;
       stack.push([a, best], [best, b]);
     }
@@ -192,6 +223,27 @@ function segmentDistance(p, a, b) {
   const len = dx * dx + dy * dy;
   const t = len === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len));
   return Math.hypot(px - t * dx, py - t * dy);
+}
+
+/**
+ * One closed ring of [lng, lat] cut along a line of latitude: the part
+ * north of it (`north` true) or south of it, closed along the line. An
+ * outline that crosses the line more than twice gives a ring whose pieces
+ * are joined along the line, which a point-in-outline count reads the
+ * same as the pieces apart.
+ */
+export function cutRing(ring, lat, north) {
+  const pts = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring;
+  const keep = (p) => (north ? p[1] >= lat : p[1] < lat);
+  const across = (a, b) => [a[0] + ((b[0] - a[0]) * (lat - a[1])) / (b[1] - a[1]), lat];
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[(i + pts.length - 1) % pts.length];
+    const cur = pts[i];
+    if (keep(cur) !== keep(prev)) out.push(across(prev, cur));
+    if (keep(cur)) out.push(cur);
+  }
+  return out.length >= 3 ? [...out, out[0]] : [];
 }
 
 function inside(lng, lat, ring) {
@@ -245,11 +297,20 @@ export function encodeCountries(geojson, { scale = SCALE, fineScale = FINE_SCALE
   ];
   for (const f of features) {
     const g = f.geometry;
-    const polygons = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+    const a3 = f.properties.ADM0_A3;
     const own = add(nameOf(f.properties), codeOf(f.properties));
-    for (const polygon of polygons) {
-      const crimea = f.properties.ADM0_A3 === "RUS" && inside(CRIMEA.lng, CRIMEA.lat, polygon[0]);
-      const index = crimea ? add("", "") : own;
+    // Each part of the country's outline, and the name it is drawn with.
+    const parts = [];
+    for (const polygon of g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) {
+      if (a3 === "RUS" && inside(CRIMEA.lng, CRIMEA.lat, polygon[0])) parts.push({ polygon, index: add("", "") });
+      else if (a3 === "MAR") {
+        // Western Sahara west of the berm, which Natural Earth draws as Morocco's: named nothing.
+        parts.push({ polygon: polygon.map((r) => cutRing(r, WESTERN_SAHARA_NORTH, true)).filter((r) => r.length), index: own });
+        parts.push({ polygon: polygon.map((r) => cutRing(r, WESTERN_SAHARA_NORTH, false)).filter((r) => r.length), index: add("", "") });
+      } else if (a3 === "IOA" && polygon[0][0][0] < COCOS_EAST) parts.push({ polygon, index: add(COCOS, codeOf(f.properties)) });
+      else parts.push({ polygon, index: own });
+    }
+    for (const { polygon, index } of parts) {
       for (const ring of polygon) {
         // Never simplified past a fifth of the outline's own size: Vatican City keeps its shape.
         const lngs = ring.map((p) => p[0]);
