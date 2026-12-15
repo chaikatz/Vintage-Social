@@ -54,7 +54,7 @@ export const PRIVACY_POLICY = `VINTAGE is a small, invitation-only club for phot
 
 ## What we collect
 
-Account details. Your email address and a password (stored as a hash by our authentication provider), the name and username you choose, and an optional portrait, bio and city.
+Account details. Your email address and a password (stored as a hash by our authentication provider), the name and username you choose, and an optional portrait, bio and city. If you change your username, we keep your former usernames, and when you changed them, with your account. Your old username is held for you for 14 days, and during that time links to it still open your profile. Only admins can see your former usernames, for example to act on a removal request that names you by one. They are deleted with your account.
 
 Your application. If you apply for membership, the answers you give — who you are, where your photographs live online, what you photograph, and who sent you or, from version 1.3, who you know inside — are read by a person who decides on your membership. From version 1.3, where you name members by their usernames, that person also sees which of the names are members’ usernames; the app does not tell those members that you named them. Your application is kept with your account as the record of that decision, whatever it was, and is deleted with your account.
 
