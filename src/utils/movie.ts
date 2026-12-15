@@ -13,9 +13,8 @@ import type { PostRow } from "@/types/db";
  * The chapters are the very eras the Eras view draws (editEras), under
  * the names the author gave them and with the photographs they moved.
  * The photographs the eras leave out (undated, or alone in their place or
- * season and year) are not dropped: they play in a chapter of their own,
- * one per year, under the year alone (an interlude, in the code), placed
- * in time among the chapters.
+ * season and year) are not dropped: they play in an Interlude, one per
+ * year, placed in time among the chapters.
  *
  * Pure: the player and the view draw what this decides.
  */
@@ -32,6 +31,10 @@ export const READ_MS_PER_CHAR = 35;
 export const SCENE_MAX_MS = 6500;
 export const FILM_SCENE_MIN_MS = 3000;
 export const FILM_SCENE_MAX_MS = 6000;
+/** Story bars at most; more chapters share a bar. */
+export const MAX_BARS = 24;
+/** A frame posted this recently is edged in amber. */
+export const NEW_SCENE_DAYS = 7;
 /**
  * An interlude's key prefix. It can never equal an automatic title (which
  * ends in a space and a year) or an era the member made (MADE_ERA: "~" and
@@ -39,6 +42,7 @@ export const FILM_SCENE_MAX_MS = 6000;
  */
 export const INTERLUDE = "~interlude:";
 
+const DAY_MS = 86_400_000;
 
 export type ReelPost = Pick<PostRow, "id" | "taken_at" | "created_at" | "location" | "media_type" | "duration_seconds" | "caption">;
 
@@ -215,28 +219,32 @@ export interface Bars {
 }
 
 /**
- * The film's progress over the player: one thin line across the top, not
- * a mark a chapter or a scene. It fills by time on the screen, from the
- * first chapter's card to the last scene, so it runs on at one even pace
- * however many photographs a chapter holds: the item playing takes it
- * from where its time starts to where it ends. Empty through the leader
- * and the title, full at the end; no line at all for an empty film.
+ * The story bars over the player: one per chapter, or, past MAX_BARS
+ * chapters, chapters sharing a bar. A bar fills item by item as its
+ * chapter cards and scenes play.
  */
 export function reelBars(reel: Reel<unknown>, index: number): Bars {
+  const total = reel.chapters.length;
+  const count = Math.min(total, MAX_BARS);
   const item = reel.items[index];
-  if (reel.chapters.length === 0 || !item) return { count: 0, fills: [], current: null };
-  if (item.kind === "leader" || item.kind === "title") return { count: 1, fills: [0], current: null };
-  if (item.kind === "end") return { count: 1, fills: [1], current: null };
-  let total = 0;
-  let before = 0;
-  reel.items.forEach((it, i) => {
-    if (it.kind !== "chapter" && it.kind !== "scene") return;
-    total += it.ms;
-    if (i < index) before += it.ms;
+  if (!item || count === 0 || item.kind === "leader" || item.kind === "title") {
+    return { count, fills: new Array(count).fill(0), current: null };
+  }
+  if (item.kind === "end") return { count, fills: new Array(count).fill(1), current: null };
+  const segmentOf = (c: number) => Math.floor((c * count) / total);
+  const segment = segmentOf(item.chapter);
+  let size = 0;
+  let passed = 0;
+  reel.chapters.forEach((ch, c) => {
+    if (segmentOf(c) !== segment) return;
+    const items = 1 + ch.posts.length;
+    size += items;
+    if (c < item.chapter) passed += items;
   });
-  const from = total > 0 ? before / total : 0;
-  const to = total > 0 ? (before + item.ms) / total : 1;
-  return { count: 1, fills: [from], current: { segment: 0, from, to } };
+  if (item.kind === "scene") passed += 1 + item.inChapter;
+  const from = passed / size;
+  const fills = Array.from({ length: count }, (_, s) => (s < segment ? 1 : s > segment ? 0 : from));
+  return { count, fills, current: { segment, from, to: (passed + 1) / size } };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,15 +252,15 @@ export function reelBars(reel: Reel<unknown>, index: number): Bars {
 // ---------------------------------------------------------------------------
 
 /**
- * A scene's words as MovieScene sets them, in the app's plain type: the
- * place and the date over the frame (13 pt on an 18 pt line, two lines at
- * most, growing with the text size to twice its size) and the caption
- * under it (16 pt on a 22 pt line, four lines at most, to 1.6 times), each
- * with its gap to the frame. iOS grows a line's height with its text.
+ * A scene's words as MovieScene sets them: the dateline over the frame
+ * (Courier, a 15 pt line, two lines at most, growing with the text size
+ * to twice its size) and the caption under it (Georgia, a 26 pt line,
+ * four lines at most, to 1.6 times), each with its gap to the frame. iOS
+ * grows a line's height with its text.
  */
 export const SCENE_WORDS = {
-  dateline: { line: 18, lines: 2, most: 2, gap: 10 },
-  caption: { line: 22, lines: 4, most: 1.6, gap: 12 },
+  dateline: { line: 15, lines: 2, most: 2, gap: 12 },
+  caption: { line: 26, lines: 4, most: 1.6, gap: 16 },
 } as const;
 /** The frame is never taller than this share of the stage. */
 export const MAX_FRAME = 0.62;
@@ -355,46 +363,39 @@ function eraChapters(reel: Reel<unknown>): number {
 }
 
 /**
- * How many photographs and films, as the app counts them apart:
- * `4 photographs`, `1 film`, `3 photographs · 1 film`; joined with commas
- * for VoiceOver (`spoken`).
- */
-export function postCount(posts: readonly Pick<PostRow, "media_type">[], spoken = false): string {
-  const films = posts.filter((p) => p.media_type === "video").length;
-  const photographs = posts.length - films;
-  const parts: string[] = [];
-  if (photographs > 0 || films === 0) parts.push(counted(photographs, "photograph", "photographs"));
-  if (films > 0) parts.push(counted(films, "film", "films"));
-  return parts.join(spoken ? ", " : " · ");
-}
-
-/**
  * What the poster does not show and VoiceOver says after its name, in
- * words: `2019 to 2026, 5 chapters, 14 photographs, 1 film`. The poster
- * itself shows one word, Documentary.
+ * words: `2019 to 2026, 5 chapters, 15 scenes`. The poster itself shows
+ * one word, Documentary, over its photograph.
  */
-export function posterSpoken(reel: Reel<ReelPost>): string {
+export function posterSpoken(reel: Reel<unknown>): string {
   const eras = eraChapters(reel);
   const parts = [reelYearsSpoken(reel)];
   if (eras > 0) parts.push(counted(eras, "chapter", "chapters"));
-  if (reel.scenes.length > 0) parts.push(postCount(reel.scenes, true));
+  if (reel.scenes.length > 0) parts.push(counted(reel.scenes.length, "scene", "scenes"));
   return parts.filter(Boolean).join(", ");
 }
 
-/** A chapter's heading in the view: the era's name, or, for the photographs no era holds, their year alone. */
+/** Posted within the last NEW_SCENE_DAYS days. */
+export function isNewScene(post: { created_at: string }, now: Date): boolean {
+  const age = now.getTime() - new Date(post.created_at).getTime();
+  return Number.isFinite(age) && age >= 0 && age < NEW_SCENE_DAYS * DAY_MS;
+}
+
+/** A chapter's heading in the view: the era's name, or the interlude's year. */
 export function chapterHeading(ch: ReelChapter<unknown>): string {
   return ch.kind === "era" ? ch.title : String(ch.year);
 }
 
-/** The quiet count beside it: `3 photographs`, `1 film`, `2 photographs · 1 film`. */
+/** The line under it: `Jun 2019 · 3 scenes`, or `Interlude · 2 scenes`. */
 export function chapterMeta(ch: ReelChapter<ReelPost>): string {
-  return postCount(ch.posts);
+  const scenes = counted(ch.posts.length, "scene", "scenes");
+  return ch.kind === "era" && ch.era ? `${eraSpan(ch.era)} · ${scenes}` : `Interlude · ${scenes}`;
 }
 
-/** The heading as VoiceOver says it: `Lisbon 2019, June 2019, 3 photographs`, or `2021, 2 photographs`. */
+/** The heading as VoiceOver says it: `Lisbon 2019, June 2019, 3 scenes`, or `Interlude, 2021, 2 scenes`. */
 export function chapterSpoken(ch: ReelChapter<ReelPost>): string {
-  const count = postCount(ch.posts, true);
-  return ch.kind === "era" && ch.era ? `${ch.title}, ${eraSpanSpoken(ch.era)}, ${count}` : `${ch.year}, ${count}`;
+  const scenes = counted(ch.posts.length, "scene", "scenes");
+  return ch.kind === "era" && ch.era ? `${ch.title}, ${eraSpanSpoken(ch.era)}, ${scenes}` : `Interlude, ${ch.year}, ${scenes}`;
 }
 
 /**
@@ -419,9 +420,11 @@ export function sceneLabel(post: ReelPost, ordinal: number, total: number): stri
   return caption ? `${head} ${caption}` : head;
 }
 
-/** A frame in a chapter's row, as VoiceOver names it: what it is, when it was taken, and its caption. */
-export function stripLabel(post: ReelPost): string {
-  return printLabel(post);
+/** A frame in a chapter's strip, as VoiceOver names it; `New` when it went up this week. */
+export function stripLabel(post: ReelPost, now: Date): string {
+  const label = printLabel(post);
+  if (!isNewScene(post, now)) return label;
+  return /[.!?…]$/.test(label) ? `${label} New` : `${label}. New`;
 }
 
 /** Sentences joined as VoiceOver reads them, each ending once. */
@@ -448,7 +451,7 @@ export function cardWords(
       return {
         kicker: "VINTAGE presents",
         heading: who.name,
-        sub: years ? `Documentary · ${years}` : "Documentary",
+        sub: years ? `Documentary, ${years}` : "Documentary",
         spoken: spokenYears ? `${who.name}. Documentary, ${spokenYears}.` : `${who.name}. Documentary.`,
       };
     }
@@ -462,8 +465,7 @@ export function cardWords(
           spoken: `Chapter ${ch.number} of ${eraChapters(reel)}. ${ch.title}, ${eraSpanSpoken(ch.era)}.`,
         };
       }
-      // The photographs no era holds: their year alone, as the view heads them.
-      return { kicker: null, heading: String(ch.year), sub: null, spoken: `${ch.year}.` };
+      return { kicker: "Interlude", heading: String(ch.year), sub: null, spoken: `Interlude, ${ch.year}.` };
     }
     case "scene": {
       const caption = item.post.caption?.trim() || null;

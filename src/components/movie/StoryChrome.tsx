@@ -7,9 +7,9 @@ import { colors, spacing } from "@/theme";
 import { useReducedMotion } from "@/utils/useReducedMotion";
 import type { Bars } from "@/utils/movie";
 
-/** Between two bars (Year in Film's cards; the film has one line). */
+/** Between two bars: the film's one a chapter, Year in Film's one a card. */
 const BAR_GAP = 4;
-/** The line's weight, and how much of the light shows in its unfilled track. */
+/** A bar's weight, and how much of the light shows in its unfilled track. */
 const BAR_H = 2;
 const TRACK_OPACITY = 0.25;
 
@@ -64,7 +64,7 @@ interface Props {
 
 /**
  * The frame round a story, shared by the film and Year in Film: the bars
- * across the top (the film's is one thin line), a close control, the tap
+ * across the top (the film's one a chapter), a close control, the tap
  * zones, a swipe down to close, and the stage between them as VoiceOver
  * reads it. The dark room in either print, plain: no texture, haze or
  * shade over what plays. What it lays over the stage is its own bars and
@@ -256,8 +256,8 @@ export function StoryChrome({
 }
 
 /**
- * The bars: the film's one line across the top, or Year in Film's one a
- * card, filled as it plays. The fill is a bar the width of its track moved
+ * The bars: the film's one a chapter (chapters sharing one past
+ * MAX_BARS), or Year in Film's one a card, filled as it plays. The fill is a bar the width of its track moved
  * in from the left, on the native driver; nothing is scaled about an
  * origin, so the browser draws it the same way. The track is the same
  * light at a quarter strength, laid under the fill.

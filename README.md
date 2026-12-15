@@ -1025,33 +1025,38 @@ Posted · Timeline · Eras · Map · Places · Movie. Taken left the toggle in
 1.4; the taken order lives on where it is used (the gallery's
 `sort=taken`, an era's gallery, the eras' fallback, old links).
 
-The film is called a documentary. The view is its poster (the newest
-photograph, clean, with a small play mark in its corner, and not the
-grid's own small mark for a film beside it; beneath it one word,
+The film is called a documentary. The view is its cover (the newest
+photograph, with one word written on it in white at its foot on the left,
 "Documentary", in the app's plain type, the face of the profile's name
-and buttons; no shade over the photograph, no line of years or counts
-under it, and the member's name left to the page's header, the title card
-and VoiceOver), on your own page in December and January one plain line
-into your year ("Your 2026 in film" and a chevron), and then the
-chapters, oldest first, each its name (or, for the photographs no era
-holds, the year alone) and a quiet count ("3 photographs") over a clean
-row of its photographs; a tap on a frame plays from there. That the film
+and buttons, and a small play mark in the corner across from it; not the
+grid's own small mark for a film beside it; no shade, grey bar or
+gradient over the photograph, only a soft shadow under the word's
+letters; no line of years or counts under it, and the member's name left
+to the page's header, the title card and VoiceOver), on your own page in
+December and January one plain line into your year ("Your 2026 in film"
+and a chevron), and then the chapters by the year as build 68 drew them:
+strips of film, oldest first, each its name in the serif (or, for the
+photographs no era holds, the year alone, an Interlude) over its span and
+count in the typewriter's capitals ("JUN 2019 · 3 SCENES"), a hairline
+over each, its frames between two rows of sprocket holes, this week's
+frames edged in amber; a tap on a frame plays from there. That the film
 is cut again with every post is said on its last card ("Re-cut every time
 you post."). The toggle still calls the view Movie: "Documentary" is
 eleven letters to Movie's five, and the six views would no longer fit
 side by side on a 390-point iPhone.
 
-The player comes up over the whole screen in the dark room, a clean
-screen, every word in the same plain type: a 3-2-1 leader, a title card
-("VINTAGE presents", the name, "Documentary" and the years), a card for
-each chapter, then each photograph as a scene with a slow pan, its place
-and date above in small soft type, its caption below at a calm size. No
-grain, haze, noise or shade is laid over anything. On a photograph there
-is only the post's own amber date stamp, where the post has one (and a
-filter not baked into the picture, drawn as the feed draws it); over the
-stage, only the word "Paused" on a small solid tag while the film waits;
-and above the stage, one thin line across the top for how far it is
-through, and the close control (×). Tap right for the next, left for the
+The player comes up over the whole screen in the dark room, in the
+editorial page's type as build 68 set it: a 3-2-1 leader, a title card
+("VINTAGE presents", the name, and "Documentary, 2019 – 2026" in the
+serif's italic), a card for each chapter, then each photograph as a scene
+with a slow pan, its place and date above in the typewriter's tracked
+capitals ("LISBON · JUNE 2019"), its caption below in the serif's italic.
+No grain, haze, noise or shade is laid over anything. On a photograph
+there is only the post's own amber date stamp, where the post has one
+(and a filter not baked into the picture, drawn as the feed draws it);
+over the stage, only the word "Paused" on a small solid tag while the
+film waits; and above the stage, the story bars (one a chapter, chapters
+sharing one past 24) and the close control (×). Tap right for the next, left for the
 one before, the middle to pause; hold to wait; swipe down or the × to
 leave. "To be continued." and Watch again at the end. Silent, on purpose.
 
@@ -1108,8 +1113,9 @@ play.
 Tests: `tests/movie-reel.test.ts`, `tests/year-in-film.test.ts`,
 `tests/movie-screens.test.ts`, `tests/movie-drawn.test.ts`, and
 `tests/documentary.test.ts` (the view, the player and Year in Film drawn:
-their words and type, the one line, how they come up and what they leave
-of the status bar, and the list's foot).
+the cover's white word, the strips of film, the player's words and type,
+the bars, how they come up and what they leave of the status bar, and the
+list's foot).
 
 Share your year (1.4, your own profile, December and January): Year in
 Film's last card has one button, "Share your year", which the own profile

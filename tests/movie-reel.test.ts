@@ -3,6 +3,7 @@ import {
   CHAPTER_MS,
   INTERLUDE,
   LEADER_MS,
+  MAX_BARS,
   MAX_FRAME,
   NO_REEL,
   PANS,
@@ -15,9 +16,9 @@ import {
   chapterMeta,
   chapterSpoken,
   composeReel,
+  isNewScene,
   keepPlace,
   panFor,
-  postCount,
   posterName,
   posterSpoken,
   reelBars,
@@ -39,8 +40,8 @@ import { MADE_ERA, NO_EDITS, createEra, editEras, moveToEra, renameEra } from "@
  * Movie's reel (src/utils/movie.ts): the film a profile cuts from the
  * member's own rows, chapter by chapter as their Eras arrange them, with
  * the photographs no era holds in interludes; how long each item plays;
- * where the player stands when the film is cut again; the one progress
- * line; the slow moves; and the words. Dates are local (no zone), so the years are the
+ * where the player stands when the film is cut again; the bars; the slow
+ * moves; and the words. Dates are local (no zone), so the years are the
  * same on any machine's calendar.
  */
 
@@ -89,7 +90,7 @@ describe("an empty profile", () => {
     expect(reel.newest).toBeNull();
     expect(posterSpoken(reel)).toBe("");
     expect(reelYears(reel)).toBe("");
-    // No film, no line.
+    // No film, no bars.
     expect(reelBars(reel, 0)).toEqual({ count: 0, fills: [], current: null });
     // What a profile holds while it is read some other way.
     expect(NO_REEL).toEqual(reel);
@@ -262,49 +263,46 @@ describe("moving through the film", () => {
   });
 });
 
-describe("the progress line", () => {
+describe("the bars", () => {
   const reel = composeReel(rows);
-  // Every chapter card and scene, by its time on the screen: five cards, and a film of 6 s among 3.6 s photographs.
-  const total = 5 * CHAPTER_MS + 8 * PHOTO_SCENE_MS + 6000;
-  const at = (key: string) => reelBars(reel, reel.items.findIndex((i) => i.key === key));
 
-  it("is one line, not a mark a chapter or a scene: empty through the leader and the title, full at the end", () => {
-    expect(reel.chapters).toHaveLength(5);
-    expect(reelBars(reel, 0)).toEqual({ count: 1, fills: [0], current: null });
-    expect(reelBars(reel, 1)).toEqual({ count: 1, fills: [0], current: null });
-    expect(reelBars(reel, reel.items.length - 1)).toEqual({ count: 1, fills: [1], current: null });
-    for (let i = 0; i < reel.items.length; i++) expect(reelBars(reel, i).count).toBe(1);
+  it("are empty through the leader and the title, and full at the end", () => {
+    expect(reelBars(reel, 0)).toEqual({ count: 5, fills: [0, 0, 0, 0, 0], current: null });
+    expect(reelBars(reel, 1).current).toBeNull();
+    expect(reelBars(reel, reel.items.length - 1)).toEqual({ count: 5, fills: [1, 1, 1, 1, 1], current: null });
   });
 
-  it("runs on by time, from where the item playing starts to where it ends", () => {
-    const first = at("chapter:Lisbon 2019");
-    expect(first.fills).toEqual([0]);
-    expect(first.current).toEqual({ segment: 0, from: 0, to: CHAPTER_MS / total });
-    const kyoto = at("chapter:Kyoto 2021").current!;
-    expect(kyoto.from).toBeCloseTo((CHAPTER_MS + 3 * PHOTO_SCENE_MS) / total, 12);
-    expect(kyoto.to).toBeCloseTo((2 * CHAPTER_MS + 3 * PHOTO_SCENE_MS) / total, 12);
-    // The film takes its own six seconds of the line, more than a photograph's.
-    const film = at("scene:k1").current!;
-    expect(film.from).toBeCloseTo(kyoto.to, 12);
-    expect(film.to - film.from).toBeCloseTo(6000 / total, 12);
-    expect(at("scene:k2").fills[0]).toBeCloseTo(film.to, 12);
-    // The last scene ends the line.
-    expect(reelBars(reel, reel.items.length - 2).current!.to).toBeCloseTo(1, 12);
+  it("fill item by item, one bar a chapter", () => {
+    const at = (key: string) => reelBars(reel, reel.items.findIndex((i) => i.key === key));
+    expect(at("chapter:Kyoto 2021")).toEqual({ count: 5, fills: [1, 0, 0, 0, 0], current: { segment: 1, from: 0, to: 1 / 3 } });
+    expect(at("scene:k1").current).toEqual({ segment: 1, from: 1 / 3, to: 2 / 3 });
+    expect(at("scene:k2")).toEqual({ count: 5, fills: [1, 2 / 3, 0, 0, 0], current: { segment: 1, from: 2 / 3, to: 1 } });
   });
 
-  it("only ever moves forward, each item starting where the one before it ended", () => {
+  it("only ever move forward: within a bar each item starts where the one before it ended, the bars before it full, the ones after empty", () => {
+    let segment = -1;
     let end = 0;
     for (let i = 2; i < reel.items.length - 1; i++) {
-      const line = reelBars(reel, i);
-      expect(line.current!.from).toBeCloseTo(end, 12);
-      expect(line.current!.to).toBeGreaterThan(line.current!.from);
-      expect(line.fills[0]).toBe(line.current!.from);
-      end = line.current!.to;
+      const bars = reelBars(reel, i);
+      const current = bars.current!;
+      if (current.segment !== segment) {
+        expect(current.segment).toBe(segment + 1);
+        expect(current.from).toBe(0);
+        segment = current.segment;
+      } else {
+        expect(current.from).toBeCloseTo(end, 12);
+      }
+      expect(current.to).toBeGreaterThan(current.from);
+      expect(bars.fills.slice(0, segment)).toEqual(new Array(segment).fill(1));
+      expect(bars.fills.slice(segment + 1).every((f) => f === 0)).toBe(true);
+      expect(bars.fills[segment]).toBe(current.from);
+      end = current.to;
     }
-    expect(end).toBeCloseTo(1, 12);
+    expect(segment).toBe(reel.chapters.length - 1);
+    expect(end).toBe(1);
   });
 
-  it("is still one line for a film of a hundred chapters", () => {
+  it("share a bar past MAX_BARS chapters, every chapter in one bar", () => {
     const many: ReelPost[] = [];
     for (let y = 1900; y < 2000; y++) {
       many.push(post(`${y}-03-01T12:00:00`, `Town ${y}`, "2026-01-01T10:00:00"));
@@ -313,15 +311,18 @@ describe("the progress line", () => {
     const big = composeReel(many);
     expect(big.chapters).toHaveLength(100);
     for (let i = 0; i < big.items.length; i++) {
-      const line = reelBars(big, i);
-      expect(line.count).toBe(1);
-      expect(line.fills).toHaveLength(1);
-      if (line.current) {
-        expect(line.current.segment).toBe(0);
-        expect(line.current.from).toBeLessThan(line.current.to);
-        expect(line.current.to).toBeLessThanOrEqual(1 + 1e-12);
+      const bars = reelBars(big, i);
+      expect(bars.count).toBe(MAX_BARS);
+      expect(bars.fills).toHaveLength(MAX_BARS);
+      if (bars.current) {
+        expect(bars.current.segment).toBeGreaterThanOrEqual(0);
+        expect(bars.current.segment).toBeLessThan(MAX_BARS);
+        expect(bars.current.from).toBeLessThan(bars.current.to);
+        expect(bars.current.to).toBeLessThanOrEqual(1);
       }
     }
+    // The last scene of the last bar fills it.
+    expect(reelBars(big, big.items.length - 2).current!.to).toBe(1);
   });
 });
 
@@ -346,6 +347,7 @@ describe("the slow moves", () => {
 
 describe("the words", () => {
   const reel = composeReel(rows);
+  const now = new Date("2026-12-10T12:00:00");
 
   it("for the poster's name", () => {
     expect(posterName({ full_name: "  Elena Rossi ", username: "elena" })).toBe("Elena Rossi");
@@ -353,39 +355,27 @@ describe("the words", () => {
     expect(posterName({ full_name: "  ", username: "elena" })).toBe("elena");
   });
 
-  it("that the poster leaves to VoiceOver: words, photographs and films counted apart", () => {
-    expect(posterSpoken(reel)).toBe("2019 to 2024, 3 chapters, 8 photographs, 1 film");
-    expect(posterSpoken(composeReel([paris]))).toBe("2021, 1 photograph");
-    expect(posterSpoken(composeReel(milan))).toBe("2023, 1 chapter, 2 photographs");
+  it("that the poster leaves to VoiceOver (it shows one word, Documentary): the years and the counts, in words", () => {
+    expect(posterSpoken(reel)).toBe("2019 to 2024, 3 chapters, 9 scenes");
+    expect(posterSpoken(composeReel([paris]))).toBe("2021, 1 scene");
+    expect(posterSpoken(composeReel(milan))).toBe("2023, 1 chapter, 2 scenes");
     expect(posterSpoken(NO_REEL)).toBe("");
   });
 
-  it("counting photographs and films apart, as the app does", () => {
-    const film = { media_type: "video" as const };
-    const photo = { media_type: "photo" as const };
-    expect(postCount([photo])).toBe("1 photograph");
-    expect(postCount([photo, photo, photo])).toBe("3 photographs");
-    expect(postCount([film])).toBe("1 film");
-    expect(postCount([film, film])).toBe("2 films");
-    expect(postCount([photo, film, photo])).toBe("2 photographs · 1 film");
-    expect(postCount([photo, film, photo], true)).toBe("2 photographs, 1 film");
-    expect(postCount([])).toBe("0 photographs");
+  it("on what is new: a scene posted within the week", () => {
+    expect(isNewScene({ created_at: "2026-12-04T12:00:00" }, now)).toBe(true);
+    expect(isNewScene({ created_at: "2026-12-02T12:00:00" }, now)).toBe(false);
+    expect(isNewScene({ created_at: "2026-12-11T12:00:00" }, now)).toBe(false);
   });
 
-  it("on a chapter: its name and a quiet count, and no Interlude, no scenes", () => {
-    const [lis, ky, inter] = reel.chapters;
+  it("on a chapter", () => {
+    const [lis, , inter] = reel.chapters;
     expect(chapterHeading(lis)).toBe("Lisbon 2019");
-    expect(chapterMeta(lis)).toBe("3 photographs");
-    expect(chapterSpoken(lis)).toBe("Lisbon 2019, June 2019, 3 photographs");
-    expect(chapterMeta(ky)).toBe("1 photograph · 1 film");
-    expect(chapterSpoken(ky)).toBe("Kyoto 2021, April 2021, 1 photograph, 1 film");
-    // The photographs no era holds: their year alone.
+    expect(chapterMeta(lis)).toBe("Jun 2019 · 3 scenes");
+    expect(chapterSpoken(lis)).toBe("Lisbon 2019, June 2019, 3 scenes");
     expect(chapterHeading(inter)).toBe("2021");
-    expect(chapterMeta(inter)).toBe("1 photograph");
-    expect(chapterSpoken(inter)).toBe("2021, 1 photograph");
-    for (const ch of reel.chapters) {
-      expect(`${chapterHeading(ch)} ${chapterMeta(ch)} ${chapterSpoken(ch)}`).not.toMatch(/interlude|scene/i);
-    }
+    expect(chapterMeta(inter)).toBe("Interlude · 1 scene");
+    expect(chapterSpoken(inter)).toBe("Interlude, 2021, 1 scene");
   });
 
   it("on a scene, never passing a posting date off as the day it was taken", () => {
@@ -395,10 +385,10 @@ describe("the words", () => {
     expect(sceneDateline({ taken_at: null, location: "  " })).toBeNull();
     expect(sceneLabel(lisbon[0], 1, 9)).toBe("Scene 1 of 9. Photograph, Jun 14, 2019, Lisbon. The 28, before the heat.");
     expect(sceneLabel(kyoto[0], 4, 9)).toBe("Scene 4 of 9. Film, Apr 2, 2021, Kyoto.");
-    expect(stripLabel(lisbon[1])).toBe("Photograph, Jun 15, 2019");
-    expect(stripLabel(lisbon[0])).toBe("Photograph, Jun 14, 2019. The 28, before the heat.");
-    // Posted this week or not, a frame is named the same: nothing marks it out in the row.
-    expect(stripLabel({ ...lisbon[1], created_at: "2026-12-09T12:00:00" })).toBe("Photograph, Jun 15, 2019");
+    expect(stripLabel(lisbon[1], now)).toBe("Photograph, Jun 15, 2019");
+    const fresh = { ...lisbon[0], created_at: "2026-12-09T12:00:00" };
+    expect(stripLabel(fresh, now)).toBe("Photograph, Jun 14, 2019. The 28, before the heat. New");
+    expect(stripLabel({ ...lisbon[1], created_at: "2026-12-09T12:00:00" }, now)).toBe("Photograph, Jun 15, 2019. New");
   });
 
   it("on each card", () => {
@@ -409,7 +399,7 @@ describe("the words", () => {
     expect(cardWords(item("title"), reel, own)).toEqual({
       kicker: "VINTAGE presents",
       heading: "Mara Chen",
-      sub: "Documentary · 2019 – 2024",
+      sub: "Documentary, 2019 – 2024",
       spoken: "Mara Chen. Documentary, 2019 to 2024.",
     });
     expect(cardWords(item("chapter:Kyoto 2021"), reel, own)).toEqual({
@@ -418,10 +408,9 @@ describe("the words", () => {
       sub: "Apr 2021",
       spoken: "Chapter 2 of 3. Kyoto 2021, April 2021.",
     });
-    // The photographs no era holds: the year alone, as the view heads them.
-    expect(cardWords(item(`chapter:${INTERLUDE}2024`), reel, own)).toEqual({ kicker: null, heading: "2024", sub: null, spoken: "2024." });
-    // No card says 1.3.1's name for the film any more (spelled so that a search of the tree for it finds none), nor Interlude.
-    for (const it of reel.items) expect(JSON.stringify(cardWords(it, reel, own))).not.toMatch(/R[e]wind|Interlude/);
+    expect(cardWords(item(`chapter:${INTERLUDE}2024`), reel, own)).toEqual({ kicker: "Interlude", heading: "2024", sub: null, spoken: "Interlude, 2024." });
+    // No card says 1.3.1's name for the film (spelled so that a search of the tree for it finds none).
+    for (const it of reel.items) expect(JSON.stringify(cardWords(it, reel, own))).not.toMatch(/R[e]wind/);
     expect(cardWords(item("scene:l1"), reel, own)).toEqual({
       kicker: "Lisbon · June 2019",
       heading: "The 28, before the heat.",
@@ -439,7 +428,7 @@ describe("the words", () => {
 });
 
 describe("a long film", () => {
-  it("cuts two thousand photographs over fifteen years, each once, under one line", () => {
+  it("cuts two thousand photographs over fifteen years, each once, under 24 bars", () => {
     const many: ReelPost[] = [];
     const towns = ["Lisbon", "Kyoto", "Milan", "Paris", "Oslo", null];
     for (let i = 0; i < 2000; i++) {
@@ -453,7 +442,7 @@ describe("a long film", () => {
     const reel = composeReel(many);
     expect(reel.scenes).toHaveLength(2000);
     expect(new Set(reel.scenes.map((p) => p.id)).size).toBe(2000);
-    expect(reelBars(reel, 2).count).toBe(1);
+    expect(reelBars(reel, 2).count).toBeLessThanOrEqual(MAX_BARS);
   });
 });
 
@@ -467,7 +456,7 @@ describe("a scene on the stage", () => {
   it("keeps the frame to its share of the stage at the usual text sizes", () => {
     expect(MAX_FRAME).toBe(0.62);
     const words = sceneWordsRoom(1, both);
-    expect(words).toBe(2 * 18 + 10 + 4 * 22 + 12);
+    expect(words).toBe(2 * 15 + 12 + 4 * 26 + 16);
     const frame = sceneFrame(portrait, se, inset, words);
     expect(frame.height).toBe(Math.floor(se.height * MAX_FRAME));
     expect(frame.width).toBe(Math.floor(se.height * MAX_FRAME * portrait));
@@ -490,7 +479,7 @@ describe("a scene on the stage", () => {
     }
     // The reviewer's case: AX sizes, a two-line dateline and a four-line caption on an SE.
     const ax = sceneWordsRoom(2, both);
-    expect(ax).toBe(2 * 36 + 10 + 4 * Math.ceil(22 * 1.6) + 12);
+    expect(ax).toBe(2 * 30 + 12 + 4 * Math.ceil(26 * 1.6) + 16);
     expect(sceneFrame(portrait, se, inset, ax).height).toBe(se.height - ax);
     // Past each cap the words grow no further.
     expect(sceneWordsRoom(3.571, both)).toBe(ax);

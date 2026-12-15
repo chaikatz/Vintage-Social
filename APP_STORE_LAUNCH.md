@@ -2353,23 +2353,30 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     arrow at the top left, only "Search"; tap the field, or type a name,
     and the chevron appears; tap it: the field empties, the keyboard
     goes down, Explore is back and the chevron with it is gone.
-47. Movie, on your own profile: the poster, your newest photograph with
-    nothing over it but a small play mark (post a film last and it still
-    has the one play mark, not a second small one), and beneath it one
-    word, "Documentary", in plain type (no italic, no capitals), with
-    nothing under it; your eras oldest first, under the names you gave
-    them, each with a quiet count ("3 photographs") over a plain row of
-    its photographs; photographs in no era under their year alone. No
-    sprocket holes, no name but "Documentary", no "Re-cut with every
-    post", no "Interlude".
-48. Tap the poster: 3, 2, 1, "VINTAGE presents", your name and
-    "Documentary · " and the years, "Chapter 1" (or the year alone,
-    when your oldest photographs are in no era), then each photograph
-    moving slowly, its place and date above in small soft type and its
-    caption below, the photograph as you posted it (its filter, and the
-    amber stamp only where the post has one), one thin line across the
-    top filling as it plays, on a clean dark screen: no grain or haze
-    over anything; the time and the battery still show at the top. Tap
+47. Movie, on your own profile: the cover, your newest photograph with
+    one word written on it in white at its foot on the left,
+    "Documentary", in plain type (no italic, no capitals), and a small
+    play mark at the right (post a film last and it still has the one
+    play mark, not a second small one); no grey bar or shade behind the
+    word, which still reads on a light photograph; nothing under the
+    photograph but, in December and January, "Your 2026 in film" (check
+    54). Then your eras oldest first, as strips of film: each name in the
+    serif, under it the months and the count in typewriter capitals
+    ("JUN 2019 · 3 SCENES"), a thin rule over each, the photographs
+    between two rows of sprocket holes, the ones posted this week edged
+    in amber; photographs in no era under their year's own heading,
+    marked "INTERLUDE". No name but "Documentary" anywhere, no line of
+    years and counts under the cover, no "Re-cut with every post".
+48. Tap the cover: 3, 2, 1, "VINTAGE presents", your name and
+    "Documentary, " and the years in italic, "Chapter 1" (or
+    "Interlude" and the year alone, when your oldest photographs are in
+    no era), then each photograph moving slowly, its place and date
+    above in spaced typewriter capitals ("LISBON · JUNE 2019") and its
+    caption below in italic, the photograph as you posted it (its
+    filter, and the amber stamp only where the post has one), the story
+    bars across the top, one a chapter, filling as it plays, on a clean
+    dark screen: no grain or haze over anything; the time and the
+    battery still show at the top. Tap
     the right side: the next; the left: back; the middle: "Paused",
     again to go on; hold: it waits while you hold. Swipe down closes; so
     does the ×. At the end, "To be continued." and Watch again. No sound
@@ -2388,7 +2395,7 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     era's own photographs have): on Movie it is in that chapter's row,
     and the count is one more. A photograph with no date taken, or the
     only one of its place and year, is under that year's own heading
-    instead. Delete it: it is gone from the row and the movie.
+    instead. Delete it: it is gone from the strip and the movie.
 51. From the second account's profile → Movie: only its own photographs,
     not the ones it was tagged in. Report one: it leaves Movie at once.
     Block the account: its Movie is gone with the rest. A private account
@@ -2405,14 +2412,15 @@ Have a second account (or a second phone) for steps 9–13, 16 and 18.
     in Film the words read whole: where they run long, drag them to
     scroll; a tap on them still goes on (right) or back (left).
 54. In December or January, with three or more posts in that year:
-    Movie → "Your 2026 in film" (one plain line under the poster, with a
+    Movie → "Your 2026 in film" (one plain line under the cover, with a
     chevron; in January it names the year just ended). Up to five cards;
     tap right and left; the last closes. Check the counts against your
     own posts in the year the banner names, photographs and films
     counted apart.
-55. Settings → Appearance → Dark: Movie is in the black print (the word
-    Documentary, the year's line and the chapters white and grey on
-    black); the player is the same dark room either way.
+55. Settings → Appearance → Dark: Movie is in the black print (the
+    year's line and the chapters white and grey on black, the sprocket
+    holes white); the word Documentary is white on the photograph in
+    either print; the player is the same dark room either way.
 56. On an account with hundreds of photographs, Play and tap through 30
     scenes quickly: each photograph is there at once or within a moment,
     and nothing stutters.

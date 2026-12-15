@@ -48,22 +48,29 @@ describe("the README for 1.4", () => {
     expect(movie).toContain('"the day you went back to most"');
   });
 
-  it("says exactly what the player draws, and the poster says Documentary in the plain type, and the words win at the largest text sizes", () => {
-    // What is drawn, not "nothing": no fuzz; on a photograph its own stamp; over the stage Paused; above it the one line and the ×.
+  it("says exactly what the player draws, the cover's white word in the plain type, build 68's strips and editorial player, and the words win at the largest text sizes", () => {
+    // What is drawn, not "nothing": no fuzz; on a photograph its own stamp; over the stage Paused; above it the bars and the ×.
     expect(movie).toContain("No grain, haze, noise or shade is laid over anything.");
     expect(movie).toContain("On a photograph there is only the post's own amber date stamp, where the post has one");
     expect(movie).toContain('over the stage, only the word "Paused" on a small solid tag while the film waits');
-    expect(movie).toContain("above the stage, one thin line across the top for how far it is through, and the close control (×)");
+    expect(movie).toContain("above the stage, the story bars (one a chapter, chapters sharing one past 24) and the close control (×)");
     expect(movie).not.toContain("nothing laid over the photographs");
+    // The cover: the white word on the photograph, at its foot on the left, and no bar behind it.
     expect(movie).toContain(
-      'one word, "Documentary", in the app\'s plain type, the face of the profile\'s name and buttons; no shade over the photograph, no line of years or counts under it',
+      'with one word written on it in white at its foot on the left, "Documentary", in the app\'s plain type, the face of the profile\'s name and buttons',
     );
+    expect(movie).toContain("no shade, grey bar or gradient over the photograph, only a soft shadow under the word's letters; no line of years or counts under it");
     expect(movie).toContain("not the grid's own small mark for a film beside it");
     expect(movie).toContain('The toggle still calls the view Movie: "Documentary" is eleven letters to Movie\'s five');
+    // The chapters and the player as build 68 drew them.
+    expect(movie).toContain("the chapters by the year as build 68 drew them: strips of film");
+    expect(movie).toContain("its frames between two rows of sprocket holes, this week's frames edged in amber");
+    expect(movie).toContain('its place and date above in the typewriter\'s tracked capitals ("LISBON · JUNE 2019"), its caption below in the serif\'s italic');
+    expect(movie).toContain('"Documentary, 2019 – 2026" in the serif\'s italic');
     // The line under the poster about the re-cut is gone; the last card says it.
     expect(movie).toContain('is said on its last card ("Re-cut every time you post.")');
-    // The 1.3.1 name, spelled so that a search of the tree for it finds none.
-    expect(movie).not.toMatch(/R[e]wind|Re-cut with every post|strips of film|edged in amber|story bars/i);
+    // The 1.3.1 name, spelled so that a search of the tree for it finds none; and the 1.4 design's line is gone.
+    expect(movie).not.toMatch(/R[e]wind|Re-cut with every post|one thin line|small soft type|plain type, every word/i);
     expect(movie).not.toMatch(/life in photographs|film grain|grain's flicker/);
     expect(movie).toContain("a scene's photograph gets smaller so its words stay on the stage");
     expect(movie).toContain("Year in Film's words scroll (its tap zones lie under them)");
@@ -103,11 +110,13 @@ describe("the launch guide for 1.4", () => {
     expect(phone).not.toContain(" 64. ");
     for (const words of [
       "Posted · Timeline · Eras · Map · Places · Movie, and Taken is gone",
-      'one word, "Documentary", in plain type (no italic, no capitals), with nothing under it',
+      'one word written on it in white at its foot on the left, "Documentary", in plain type (no italic, no capitals)',
       "it still has the one play mark, not a second small one",
-      'each with a quiet count ("3 photographs") over a plain row of its photographs; photographs in no era under their year alone.',
-      '"VINTAGE presents", your name and "Documentary · " and the years, "Chapter 1"',
-      "one thin line across the top filling as it plays",
+      "no grey bar or shade behind the word, which still reads on a light photograph",
+      'under it the months and the count in typewriter capitals ("JUN 2019 · 3 SCENES"), a thin rule over each, the photographs between two rows of sprocket holes, the ones posted this week edged in amber',
+      '"VINTAGE presents", your name and "Documentary, " and the years in italic, "Chapter 1"',
+      'its place and date above in spaced typewriter capitals ("LISBON · JUNE 2019") and its caption below in italic',
+      "the story bars across the top, one a chapter, filling as it plays",
       "the profile is as it was, the tab bar at the foot of the screen, with no band of empty page above or below it",
       'Search: on Explore there is no arrow at the top left, only "Search"',
       '"Paused"',
@@ -122,7 +131,8 @@ describe("the launch guide for 1.4", () => {
   });
 
   it("checks the poster and the screen are clean", () => {
-    expect(phone).toContain("your newest photograph with nothing over it but a small play mark");
+    expect(phone).toContain("your newest photograph with one word written on it in white");
+    expect(phone).not.toContain("nothing over it but a small play mark");
     expect(phone).toContain("on a clean dark screen: no grain or haze over anything; the time and the battery still show at the top.");
     expect(phone).not.toContain("life in photographs");
   });
@@ -131,10 +141,11 @@ describe("the launch guide for 1.4", () => {
     // An era is a place and a year (or a season and a year), by the date taken: a post shares both to join one.
     expect(phone).toContain("Post a photograph taken in the same place and the same year as one of your eras");
     expect(phone).toContain("is under that year's own heading instead");
-    expect(phone).toContain('"Chapter 1" (or the year alone, when your oldest photographs are in no era)');
-    // What build 68 showed is asked to be gone, not looked for.
-    expect(phone).toContain('No sprocket holes, no name but "Documentary", no "Re-cut with every post", no "Interlude".');
-    expect(phone).not.toMatch(/Re-cut with every post ·|amber edge|year's "Interlude"/);
+    expect(phone).toContain('"Chapter 1" (or "Interlude" and the year alone, when your oldest photographs are in no era)');
+    // What is gone since build 68 is asked to be gone, not looked for; what came back is looked for.
+    expect(phone).toContain('No name but "Documentary" anywhere, no line of years and counts under the cover, no "Re-cut with every post".');
+    expect(phone).toContain('photographs in no era under their year\'s own heading, marked "INTERLUDE"');
+    expect(phone).not.toMatch(/Re-cut with every post ·|No sprocket holes|one thin line/);
     // Year in Film is about the year the banner names, and needs three posts in it.
     expect(phone).toContain("with three or more posts in that year");
     expect(phone).toContain("Check the counts against your own posts in the year the banner names");

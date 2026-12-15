@@ -3,15 +3,32 @@ import { describe, expect, it, vi } from "vitest";
 import type { PostRow } from "@/types/db";
 
 /**
- * The documentary, drawn: the owner's word on build 68 ("It's not clean
- * enough … too much going on … call it documentary in a simple font …
- * when u come out of the movie there's a gap at the bottom of the page").
- * The Movie view, its player and Year in Film are drawn here with React's
- * server renderer over React Native stand-ins (tests/helpers/rnStandIns.ts),
- * from their own component code, and what they asked to be drawn is read
- * back: the words, their fonts and colours, what lies over a photograph,
- * the progress line, how a story is put on the screen and what it does to
- * the status bar, and the room the list leaves at its foot.
+ * The documentary, drawn. The owner on build 68 asked for the name
+ * "documentary" in a simple font and no gap after the film; on build 69:
+ * "u went too far a little with the movie edits I liked the way it was by
+ * the year with film design earlier … only the movie at the top needed the
+ * changing also the movie show case lost our vintage style of posts like
+ * the editorial the new font for the movie page is great … Where it says
+ * documentary should be in white writing at the bottom left of the cover
+ * of the movie overlaid."
+ *
+ * So: the cover is the photograph with "Documentary" written on it in
+ * white, in the app's plain type, at its foot on the left, and a small play
+ * mark; under it one plain line into the year. The chapters are build
+ * 68's strips of film by the year (the serif name, the typewriter's span
+ * and count, sprocket holes, a rule over each, an amber edge on this
+ * week's frames), and the player is build 68's editorial page (the
+ * tracked typewriter dateline, the serif's italic caption, a bar a
+ * chapter, the title card in the serif). Kept from after 68: the stories
+ * come up over the page, the status bar is never hidden, and the list
+ * leaves no second gap at its foot.
+ *
+ * Drawn with React's server renderer over React Native stand-ins
+ * (tests/helpers/rnStandIns.ts), from the components' own code, and what
+ * they asked to be drawn is read back: the words, their fonts and
+ * colours, what lies over a photograph, the bars, how a story is put on
+ * the screen and what it does to the status bar, and the room the list
+ * leaves at its foot.
  */
 
 const h = vi.hoisted(() => ({ insets: { top: 59, bottom: 34, left: 0, right: 0 } }));
@@ -42,7 +59,7 @@ vi.mock("@/utils/displayFilter", () => ({ needsDisplayFilter: (p: { filter_baked
 vi.mock("@/media/imageRetry", () => ({ useImageRetry: () => ({ attempt: 0, onError: () => undefined }) }));
 
 const { clearDrawn, drawn, drawnOf, textNamed, textOf } = await import("./helpers/rnStandIns");
-const { colors, dark, light, spacing, type } = await import("@/theme");
+const { colors, spacing, type } = await import("@/theme");
 const { cardWords, composeReel } = await import("@/utils/movie");
 const { yearInFilm } = await import("@/utils/yearInFilm");
 const { AgainTabContext } = await import("@/navigation/tabAgain");
@@ -121,45 +138,92 @@ function expectPlain(style: Record<string, unknown>, what: string) {
   expect(style.textTransform ?? "none", what).toBe("none");
 }
 
+/** The editorial page's typewriter: the mono face, tracked, in capitals. */
+function expectTypewriter(style: Record<string, unknown>, what: string) {
+  expect(style.fontFamily, what).toBe(type.mono);
+  expect(style.letterSpacing as number, what).toBeGreaterThan(0);
+  expect(style.textTransform, what).toBe("uppercase");
+}
+
 const play = () => undefined;
 
+/** Draws at a fixed moment, so what counts as posted this week does not move with the machine's clock. */
+function at<T>(iso: string, run: () => T): T {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(iso));
+  try {
+    return run();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("the poster", () => {
-  it("is the photograph, a small play mark, and one word under it, Documentary: no stats, no re-cut line, nothing over the picture", () => {
-    const out = draw(el(Poster, { reel, name: "Mara Chen", own: true, onPlay: play }));
-    // In the order drawn: the button, the photograph's frame, the photograph, the play mark's disc and glyph, the word.
-    expect(out.map((d) => d.type)).toEqual(["Pressable", "View", "PhotoTile", "View", "Feather", "Text"]);
+  const poster = () => draw(el(Poster, { reel, name: "Mara Chen", own: true, onPlay: play }));
+
+  it("is the photograph with one word written on it, Documentary, and a small play mark: nothing under it, no shade over it", () => {
+    const out = poster();
+    // In the order drawn: the button, the photograph's frame, the photograph, the word on it, the play mark's disc and glyph.
+    expect(out.map((d) => d.type)).toEqual(["Pressable", "View", "PhotoTile", "Text", "View", "Feather"]);
     expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["Documentary"]);
-    // The photograph is the newest post, the feed's copy, clean.
+    // The photograph is the newest post, the feed's copy, without the grid's small marks (its own play mark only).
     const tile = drawnOf("PhotoTile")[0];
     expect((tile.props.post as PostRow).id).toBe("u1");
     expect(tile.props.full).toBe(true);
+    expect(tile.props.marks).toBe(false);
     // The play mark is small and quiet: a disc of 36 points at most, a glyph of 16 at most, part see-through.
-    const disc = out[3];
+    const disc = out[4];
     expect(disc.style.width).toBeLessThanOrEqual(36);
     expect(disc.style.height).toBe(disc.style.width);
     expect(disc.style.opacity).toBeLessThan(1);
+    expect(drawnOf("Feather")).toHaveLength(1);
     expect(drawnOf("Feather")[0].props).toMatchObject({ name: "play" });
     expect(drawnOf("Feather")[0].props.size as number).toBeLessThanOrEqual(16);
+    // No shade, bar or band: the only views are the photograph's frame and the play mark's disc.
+    expect(drawnOf("View")).toEqual([out[1], disc]);
+    expect(out.map((d) => d.type).join(" ")).not.toMatch(/Gradient|Blur/);
   });
 
-  it("sets the word in the app's plain type, at a modest size, in ink on either print", () => {
-    draw(el(Poster, { reel, name: "Mara Chen", own: true, onPlay: play }));
+  it("writes the word in white, in the app's plain type, at the foot of the photograph on its left, with a soft shadow and nothing behind it", () => {
+    const out = poster();
+    const frame = out[1];
+    const disc = out[4];
     const word = textNamed("Documentary")!;
     expectPlain(word.style, "Documentary");
-    expect(word.style.fontSize).toBeGreaterThanOrEqual(17);
-    expect(word.style.fontSize).toBeLessThanOrEqual(20);
-    expect(["400", "500"]).toContain(word.style.fontWeight);
-    expect(word.style.color).toBe(colors.ink);
-    // Ink on paper in the light print, white on black in the dark.
-    expect(word.style.color).toEqual({ dynamic: { light: light.ink, dark: dark.ink } });
-    expect(colors.paper).toEqual({ dynamic: { light: light.paper, dark: dark.paper } });
+    expect(word.style.fontSize as number).toBeGreaterThanOrEqual(17);
+    expect(word.style.fontSize as number).toBeLessThanOrEqual(22);
+    expect(["500", "600"]).toContain(word.style.fontWeight);
+    // White on either print: a plain white, not a pair that turns to ink on paper.
+    expect(word.style.color).toBe(colors.onPhotoWord);
+    expect(colors.onPhotoWord).toBe("#FFFFFF");
+    // Laid on the photograph, inside its frame, at its foot on the left, with room round it.
+    expect(frame.style.overflow).toBe("hidden");
+    expect(word.style.position).toBe("absolute");
+    expect(word.style.top).toBeUndefined();
+    expect(word.style.left as number).toBeGreaterThanOrEqual(spacing.md);
+    expect(word.style.left as number).toBeLessThanOrEqual(spacing.xl);
+    expect(word.style.bottom as number).toBeGreaterThanOrEqual(spacing.md);
+    expect((word.style.bottom as number) + (word.style.lineHeight as number)).toBeLessThan(frame.style.height as number);
+    // Level with the play mark across from it, and clear of it.
+    expect((word.style.bottom as number) + (word.style.lineHeight as number) / 2).toBe((disc.style.bottom as number) + (disc.style.height as number) / 2);
+    expect(word.style.right as number).toBeGreaterThanOrEqual((disc.style.right as number) + (disc.style.width as number));
+    expect(word.props.numberOfLines).toBe(1);
+    // Legible on a light picture by a soft shadow under its letters only: plain black, part see-through, blurred.
+    expect(word.style.textShadowColor).toBe(colors.onPhotoWordShadow);
+    const alpha = Number(String(colors.onPhotoWordShadow).match(/^rgba\(0, 0, 0, (0?\.\d+)\)$/)?.[1]);
+    expect(alpha).toBeGreaterThan(0);
+    expect(alpha).toBeLessThanOrEqual(0.6);
+    expect(word.style.textShadowRadius as number).toBeGreaterThanOrEqual(3);
+    expect(word.style.textShadowRadius as number).toBeLessThanOrEqual(10);
+    expect(word.style.backgroundColor).toBeUndefined();
+    expect(word.style.opacity).toBeUndefined();
   });
 
   it("is one button named for the word it shows, with the rest said in words", () => {
-    draw(el(Poster, { reel, name: "Mara Chen", own: true, onPlay: play }));
+    poster();
     const button = drawnOf("Pressable")[0];
     expect(button.props.accessibilityLabel).toBe("Documentary. Play your documentary");
-    expect(button.props.accessibilityHint).toBe("Mara Chen. 2019 to 2026, 2 chapters, 5 photographs, 1 film.");
+    expect(button.props.accessibilityHint).toBe("Mara Chen. 2019 to 2026, 2 chapters, 6 scenes.");
     expect(drawnOf("Pressable")).toHaveLength(1);
     draw(el(Poster, { reel, name: "Mara Chen", own: false, member: "mara", onPlay: play }));
     expect(drawnOf("Pressable")[0].props.accessibilityLabel).toBe("Documentary. Play mara’s documentary");
@@ -182,6 +246,8 @@ describe("Movie under the poster", () => {
       ...extra,
     });
   const onTab = (element: React.ReactElement) => el(AgainTabContext.Provider, { value: "profile" }, element);
+  // A week after the Lisbon photographs went up: the Kyoto two and the undated one are this week's.
+  const NOW = "2026-12-10T12:00:00";
 
   it("opens your year with one plain line and a small chevron: no card, no border, no OPEN", () => {
     expect(year).not.toBeNull();
@@ -202,50 +268,65 @@ describe("Movie under the poster", () => {
     expect(drawnOf("Text").map((d) => textOf(d.props.children))).not.toContain("Open");
   });
 
-  it("says nothing but the word, the year's line, and each chapter's name and count: every word plain, none in capitals", () => {
-    draw(onTab(view()));
+  it("says the cover's word and the year's line, then each chapter by the year as build 68 did: no stats line, no re-cut line", () => {
+    at(NOW, () => draw(onTab(view())));
     const words = drawnOf("Text").map((d) => textOf(d.props.children));
     expect(words).toEqual([
       "Documentary",
       "Your 2026 in film",
       "Lisbon 2019",
-      "3 photographs",
+      "Jun 2019 · 3 scenes",
       "Kyoto 2021",
-      "1 photograph · 1 film",
+      "Apr 2021 · 2 scenes",
       "2026",
-      "1 photograph",
+      "Interlude · 1 scene",
     ]);
-    for (const d of drawnOf("Text")) expectPlain(d.style, textOf(d.props.children));
-    // The 1.3.1 name among them, spelled so that a search of the tree for it finds none.
-    expect(words.join(" ")).not.toMatch(/R[e]wind|Re-cut|newest|scenes?\b|chapters?\b|Interlude/i);
+    // The top in the plain type; nothing between the cover and the year's line.
+    expectPlain(textNamed("Documentary")!.style, "Documentary");
+    expectPlain(textNamed("Your 2026 in film")!.style, "Your 2026 in film");
+    // The 1.3.1 name, spelled so that a search of the tree for it finds none; and no line of years and counts at the top.
+    expect(words.join(" ")).not.toMatch(/R[e]wind|Re-cut|newest|chapters\b/i);
   });
 
-  it("draws each chapter as its name and a quiet count over a clean row: no rules, no sprocket holes, nothing round a frame", () => {
-    draw(onTab(view()));
+  it("draws each chapter as a strip of film: its name in the serif, its span and count in the typewriter, a rule over it, sprocket holes either side", () => {
+    at(NOW, () => draw(onTab(view())));
     const headings = drawnOf("Text").filter((d) => d.props.accessibilityRole === "header");
     expect(headings.map((d) => d.props.accessibilityLabel)).toEqual([
-      "Lisbon 2019, June 2019, 3 photographs",
-      "Kyoto 2021, April 2021, 1 photograph, 1 film",
-      "2026, 1 photograph",
+      "Lisbon 2019, June 2019, 3 scenes",
+      "Kyoto 2021, April 2021, 2 scenes",
+      "Interlude, 2026, 1 scene",
     ]);
     for (const d of headings) {
+      expect(d.style.fontFamily).toBe(type.serif);
+      expect(d.style.fontSize).toBe(19);
       expect(d.style.color).toBe(colors.ink);
-      expect(d.style.fontSize).toBeLessThanOrEqual(17);
     }
-    const count = textNamed("3 photographs")!;
-    expect(count.style.color).toBe(colors.inkSoft);
-    expect(count.props.accessibilityElementsHidden).toBe(true);
-    // One small frame a photograph, the grid's copy, and nothing else drawn in a row.
+    for (const meta of ["Jun 2019 · 3 scenes", "Apr 2021 · 2 scenes", "Interlude · 1 scene"]) {
+      const line = textNamed(meta)!;
+      expectTypewriter(line.style, meta);
+      expect(line.style.fontSize).toBe(11);
+      expect(line.style.color).toBe(colors.inkSoft);
+      // VoiceOver hears it in the heading's own name.
+      expect(line.props.accessibilityElementsHidden).toBe(true);
+    }
+    // A hairline rule over each chapter.
+    const rules = drawnOf("View").filter((d) => d.style.borderTopWidth === 0.5 && d.style.borderTopColor === colors.border);
+    expect(rules).toHaveLength(3);
+    // Two rows of sprocket holes a chapter, small blocks of ink across the screen's width (390 points, one every 12).
+    const holes = drawnOf("View").filter((d) => d.style.backgroundColor === colors.ink && d.style.width === 6 && d.style.height === 4);
+    expect(holes).toHaveLength(3 * 2 * Math.ceil(390 / 12));
+    const rows = drawnOf("View").filter((d) => d.props.accessibilityElementsHidden === true && d.style.flexDirection === "row");
+    expect(rows).toHaveLength(6);
+    for (const r of rows) expect(r.props.pointerEvents).toBe("none");
+    // One small frame a photograph, the grid's copy, oldest first.
     const frames = drawnOf("PhotoTile").filter((d) => d.props.size === 64);
     expect(frames.map((d) => (d.props.post as PostRow).id)).toEqual(["l1", "l2", "l3", "k1", "k2", "u1"]);
     for (const f of frames) expect(f.props.full).toBeUndefined();
-    for (const d of drawnOf("View")) {
-      // The sprocket holes were small blocks of ink; the rule a hairline over each chapter; a new frame an amber edge.
-      expect(d.style.backgroundColor, JSON.stringify(d.style)).not.toBe(colors.ink);
-      expect(d.style.borderTopWidth ?? 0).toBe(0);
-      expect(d.style.borderColor).not.toBe(colors.stamp);
-      if (d.style.paddingTop != null) expect(d.style.paddingTop as number).toBeLessThanOrEqual(spacing.md);
-    }
+    // This week's frames are edged in the date stamp's amber, and VoiceOver hears that they are new.
+    const edges = drawnOf("View").filter((d) => d.style.borderColor === colors.stamp);
+    expect(edges).toHaveLength(3);
+    for (const e of edges) expect(e.style.borderWidth).toBe(2);
+    expect(frames.map((f) => String(f.props.accessibilityLabel).endsWith("New"))).toEqual([false, false, false, true, true, true]);
   });
 
   it("leaves no second home-indicator gap at its foot on the Profile tab, where the tab bar already clears it", () => {
@@ -288,28 +369,34 @@ describe("the player", () => {
     }
   });
 
-  it("shows how far it is through on one thin line across the top, not a mark a chapter or a scene", () => {
+  it("shows the story bars across the top, one a chapter, filled as far as it has played", () => {
     draw(player("k2"));
     const tracks = drawnOf("View").filter((d) => d.style.overflow === "hidden" && d.style.height === 2);
-    expect(tracks).toHaveLength(1);
-    // Its track is the room's own light at a quarter strength, a theme token, not a colour of its own.
-    const rail = drawnOf("View").find((d) => d.style.backgroundColor === colors.onCamera && d.style.opacity === 0.25);
-    expect(rail).toBeTruthy();
+    expect(tracks).toHaveLength(reel.chapters.length);
+    // Set a little apart, in a row across the top.
+    const row = drawnOf("View").find((d) => d.style.flexDirection === "row" && d.style.height === 2)!;
+    expect(row.style.gap).toBe(4);
+    // Each track is the room's own light at a quarter strength, a theme token, not a colour of its own.
+    const rails = drawnOf("View").filter((d) => d.style.backgroundColor === colors.onCamera && d.style.opacity === 0.25);
+    expect(rails).toHaveLength(reel.chapters.length);
     // And a close control.
     expect(drawnOf("Feather").map((d) => d.props.name)).toContain("x");
   });
 
-  it("sets the place and the date small and soft, and the caption at a calm size, in the plain type", () => {
+  it("sets the place and the date in the typewriter's tracked capitals, in gold, and the caption in the serif's italic", () => {
     draw(player("l1"));
     expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["Lisbon · June 2019", "The 28, before the heat."]);
     const dateline = textNamed("Lisbon · June 2019")!;
-    expectPlain(dateline.style, "dateline");
-    expect(dateline.style.fontSize).toBeLessThanOrEqual(13);
-    expect(dateline.style.color).toBe(colors.onCamera);
-    expect(dateline.style.opacity).toBeLessThan(1);
+    expectTypewriter(dateline.style, "dateline");
+    expect(dateline.style.fontSize).toBe(11);
+    expect(dateline.style.letterSpacing).toBe(1.6);
+    expect(dateline.style.color).toBe(colors.gold);
+    expect(dateline.style.opacity).toBeUndefined();
     const caption = textNamed("The 28, before the heat.")!;
-    expectPlain(caption.style, "caption");
-    expect(caption.style.fontSize).toBeLessThanOrEqual(17);
+    expect(caption.style.fontFamily).toBe(type.serif);
+    expect(caption.style.fontStyle).toBe("italic");
+    expect(caption.style.fontSize).toBe(19);
+    expect(caption.style.letterSpacing ?? 0).toBe(0);
     expect(caption.style.color).toBe(colors.onCamera);
   });
 
@@ -319,6 +406,8 @@ describe("the player", () => {
     expect(drawnOf("Picture")[0].style.filter).toBe("sepia(0.4)");
     expect(drawnOf("DateStamp")).toHaveLength(1);
     expect(drawnOf("FilterOverlay")).toHaveLength(1);
+    // No grain, noise or haze drawn anywhere on the stage.
+    expect(drawn.map((d) => d.type).join(" ")).not.toMatch(/Grain|Noise|Haze|Gradient|Blur/i);
     // A photograph posted without a stamp, its filter baked in: none of either.
     draw(player("l2"));
     expect(drawnOf("DateStamp")).toHaveLength(0);
@@ -329,16 +418,24 @@ describe("the player", () => {
     expect(drawnOf("Text").map((d) => textOf(d.props.children).trim())).toEqual(["Lisbon · June 2019", ""]);
   });
 
-  it("sets its cards in the same plain type: the title card says Documentary", () => {
+  it("sets its title card as build 68 did, the kicker in the typewriter, the name in the serif, and says Documentary", () => {
     const words = cardWords(reel.items[1], reel, { name: "Mara Chen", own: true });
-    expect(words).toMatchObject({ kicker: "VINTAGE presents", heading: "Mara Chen", sub: "Documentary · 2019 – 2026" });
+    expect(words).toMatchObject({ kicker: "VINTAGE presents", heading: "Mara Chen", sub: "Documentary, 2019 – 2026" });
     draw(el(TitleCard, { kicker: words.kicker, heading: words.heading, sub: words.sub }));
-    expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["VINTAGE presents", "Mara Chen", "Documentary · 2019 – 2026"]);
-    for (const d of drawnOf("Text")) {
-      expectPlain(d.style, textOf(d.props.children));
-      expect(d.style.color).toBe(colors.onCamera);
-      expect(d.style.fontSize as number).toBeLessThanOrEqual(24);
-    }
+    expect(drawnOf("Text").map((d) => textOf(d.props.children))).toEqual(["VINTAGE presents", "Mara Chen", "Documentary, 2019 – 2026"]);
+    const [kicker, heading, sub] = drawnOf("Text");
+    expectTypewriter(kicker.style, "kicker");
+    expect(kicker.style.color).toBe(colors.gold);
+    expect(heading.style.fontFamily).toBe(type.serif);
+    expect(heading.style.fontSize).toBe(36);
+    expect(heading.style.color).toBe(colors.onCamera);
+    expect(sub.style.fontFamily).toBe(type.serif);
+    expect(sub.style.fontStyle).toBe("italic");
+    expect(sub.style.color).toBe(colors.onCamera);
+    // The photographs no era holds have their own card, as in 68.
+    const interlude = reel.items.find((i) => i.kind === "chapter" && reel.chapters[i.chapter].kind === "interlude")!;
+    expect(cardWords(interlude, reel, { name: "Mara Chen", own: true })).toMatchObject({ kicker: "Interlude", heading: "2026" });
+    for (const it of reel.items) expect(JSON.stringify(cardWords(it, reel, { name: "Mara Chen", own: true }))).not.toMatch(/R[e]wind/);
   });
 });
 

@@ -15,6 +15,8 @@ import type { PostRow } from "@/types/db";
 
 /** The film's own tag for keeping the screen on, so it never lets go of one another part of the app holds. */
 const KEEP_AWAKE_TAG = "vintage-movie";
+/** How far apart the letters of "Paused" are set. */
+const PAUSED_TRACKING = 3.6;
 
 interface Props {
   /** The film the profile cut from the rows it shows: the player never reads anything of its own. */
@@ -31,21 +33,25 @@ interface Props {
 
 /**
  * The documentary, playing: over the whole screen, in the dark room
- * whichever the print. The leader counts down, the title card, then each
- * chapter's card and its photographs, one scene at a time, and "To be
- * continued." One thin line across the top shows how far through the film
- * it is. Tap the right for the next, the left for the one before, the
- * middle to pause; hold to wait; swipe down or the close control to leave.
- * Silent throughout, on purpose.
+ * whichever the print. The leader counts down, the title card ("VINTAGE
+ * presents", the name, "Documentary" and the years), then each chapter's
+ * card and its photographs, one scene at a time, and "To be continued."
+ * Story bars across the top, one a chapter. Tap the right for the next,
+ * the left for the one before, the middle to pause; hold to wait; swipe
+ * down or the close control to leave. Silent throughout, on purpose.
+ *
+ * It comes up over the page (presentationStyle="overFullScreen", as
+ * StoryChrome explains) and leaves the status bar showing, its words light
+ * on the dark: hiding it here hid it app-wide and left a gap at the
+ * profile's foot when the film closed.
  *
  * A clean screen: the photographs crisp on the plain dark of the room,
- * with no texture, haze or shade laid over the stage, and every word in
- * the app's plain type. What is drawn over the stage is only what the film
- * needs: the line and the close control (StoryChrome's), the word "Paused"
- * on its own small solid tag while it waits, and Watch again at the end.
- * Each photograph is shown as it was posted: its own filter, where that is
- * not baked into the picture, and its own amber stamp, as the feed shows
- * it, and nothing added.
+ * with no texture, haze or shade laid over the stage. What is drawn over
+ * it is only what the film needs: the story bars and the close control
+ * (StoryChrome's), the word "Paused" on its own small solid tag while it
+ * waits, Watch again at the end, and in each scene the post's own amber
+ * stamp and, where its filter is not baked into the picture, that filter,
+ * as the feed shows it.
  *
  * It plays the film the profile cut and handed it, so it can never show a
  * photograph the page itself is not showing. Cut again while it plays (a
@@ -247,20 +253,30 @@ const styles = StyleSheet.create({
   pausedRow: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   // A small solid tag in the room's own dark, the Watch again button turned
   // the other way round: crisp, not a see-through shade over the photograph,
-  // and its light word reads on it over the brightest picture in either print.
-  // The word sits in the middle of its tag: set in the plain type with no
-  // tracking, so nothing trails its last letter, and the tag gives it the
-  // same room on either side.
+  // and the gold reads on it over the brightest picture in either print.
+  // The word sits in the middle of its tag: the tracking is set after every
+  // letter, the last one too, which leaves that much more room inside the
+  // tag on its right, so the tag gives as much again on its left.
   paused: {
-    ...type.body,
-    color: colors.onCamera,
+    fontFamily: type.mono,
+    fontSize: 12,
+    letterSpacing: PAUSED_TRACKING,
+    textTransform: "uppercase",
+    color: colors.gold,
     backgroundColor: colors.camera,
     borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
+    paddingLeft: spacing.md + PAUSED_TRACKING,
+    paddingRight: spacing.md,
     paddingVertical: spacing.sm,
     overflow: "hidden",
   },
   againRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  again: { backgroundColor: colors.onCamera, borderRadius: radii.sm, paddingHorizontal: spacing.lg, paddingVertical: 12, minHeight: 44, justifyContent: "center" },
-  againText: { ...type.body, fontWeight: "600", color: colors.camera },
+  again: { backgroundColor: colors.gold, borderRadius: radii.sm, paddingHorizontal: spacing.lg, paddingVertical: 13, minHeight: 44, justifyContent: "center" },
+  againText: {
+    fontFamily: type.mono,
+    fontSize: 13,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    color: colors.camera,
+  },
 });

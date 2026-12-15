@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useRef } from "react";
+import React, { useCallback, useContext, useMemo, useRef } from "react";
 import { FlatList, Pressable, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
@@ -40,22 +40,25 @@ interface Props {
 }
 
 /**
- * Movie, as a profile reads it: the documentary's poster, on your own page
- * in December and January one plain line into your year, and then the
- * chapters, oldest first, as they play: each its name and a quiet count
- * over a row of its photographs. Cut from the rows the profile already
- * holds, as the page draws: nothing is kept, and nothing is asked of the
- * server.
+ * Movie, as a profile reads it: the documentary's poster (its photograph
+ * with "Documentary" on it), on your own page in December and January one
+ * plain line into your year, and then the chapters as strips of film,
+ * oldest first, as they play: each its name in the serif, its span and
+ * count in the typewriter capitals, and its photographs between two rows
+ * of sprocket holes. Cut from the rows the profile already holds, as the
+ * page draws: nothing is kept, and nothing is asked of the server.
  *
  * The chapters are a list that draws only those near the screen, and
- * each row only the frames near it, so a film of hundreds of photographs
- * opens as quickly as one of ten.
+ * each strip only the frames near it, so a film of hundreds of
+ * photographs opens as quickly as one of ten.
  */
 export function MovieView({ reel, name, own = false, member, header, loading, year, onOpenYear, onPlay, refreshing, onRefresh }: Props) {
   const insets = useSafeAreaInsets();
   // On the Profile tab the tab bar under the page already clears the home indicator; on a member's page the list does.
   const onTab = useContext(AgainTabContext) != null;
-  // The same for every row, so a row is not drawn again when the profile is.
+  // What "new" means is read once a cut, so the amber edges hold still while the page is open.
+  const now = useMemo(() => new Date(), [reel]);
+  // The same for every strip, so a strip is not drawn again when the profile is.
   const play = useRef(onPlay);
   play.current = onPlay;
   const playFrom = useCallback((id: string) => play.current(id), []);
@@ -64,7 +67,7 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
   const banner = own && shown && year && year.cards.length > 0 ? yearBannerWords(year.year, year.cards.length) : null;
 
   // Profile tapped again while Movie is showing: back to the top of the page, the profile over the poster
-  // (src/navigation/tabAgain.ts). The rows of photographs keep where each was slid to: they run sideways, not down.
+  // (src/navigation/tabAgain.ts). The strips of film keep where each was slid to: they run sideways, not down.
   const list = useRef<FlatList<ReelChapter<PostRow>>>(null);
   useTopOnAgain(list);
 
@@ -73,7 +76,7 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
       ref={list}
       data={shown ? reel.chapters : []}
       keyExtractor={(c: ReelChapter<PostRow>) => c.key}
-      renderItem={({ item }) => <ChapterStrip chapter={item} onPlay={playFrom} />}
+      renderItem={({ item }) => <ChapterStrip chapter={item} now={now} onPlay={playFrom} />}
       initialNumToRender={4}
       windowSize={5}
       onRefresh={onRefresh}
@@ -121,12 +124,14 @@ export function MovieView({ reel, name, own = false, member, header, loading, ye
 
 const styles = StyleSheet.create({
   list: { backgroundColor: colors.paper },
-  // One plain line, in the poster's words' type: no card round it, no border, no capitals. It stands 36 points tall,
-  // and its hit slop makes the tap target a finger's 44, so the first chapter follows close under it.
+  // One plain line, in the poster's word's type: no card round it, no border, no capitals. It stands 36 points tall,
+  // a little way under the photograph, and its hit slop makes the tap target a finger's 44, so the first chapter
+  // follows close under it.
   year: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
+    marginTop: spacing.xs,
     marginHorizontal: 14,
     paddingHorizontal: 2,
     minHeight: YEAR_LINE,

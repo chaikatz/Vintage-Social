@@ -108,6 +108,11 @@ export const colors = {
   // double-tap heart, the play and sound glyphs on their dark discs. The
   // print's own off-white on paper; on black, white, as every other mark.
   onPhoto: dyn("#F6F1E8", "#FFFFFF"),
+  // Words set straight on a photograph (the documentary's poster): white on
+  // either print, lifted off a light picture by a soft shadow under the
+  // letters, never by a shade or a band laid over the photograph.
+  onPhotoWord: "#FFFFFF",
+  onPhotoWordShadow: "rgba(0, 0, 0, 0.55)",
   // A switch's knob while it is off. On, the knob is the raised paper
   // over the accent's track; off, on paper it is the same, and on black it
   // is white over the grey track, as iOS sets one.
