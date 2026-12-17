@@ -473,6 +473,12 @@ begin
     raise exception '% is already issued.', 'Nº ' || lpad(p_key_no::text, 3, '0');
   end;
 
+  -- The member is told, in the owner's words (17 December 2026): an
+  -- Activity note, which the push function sends (version 8) and which
+  -- opens their key. Every issue tells them, a new key after a lost one too.
+  insert into public.activity (recipient_id, type, message)
+  values (p_member, 'moderation', 'You’ve received your Vintage Key.');
+
   return private.key_record(v_key);
 end
 $$;

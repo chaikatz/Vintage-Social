@@ -311,6 +311,18 @@ export function foundingDoneWords(issued: number, notIssued: number, reason: str
   };
 }
 
+/**
+ * The Activity note a member is sent when the club issues them a key, in
+ * the owner's words. The push function (supabase/functions/push/logic.ts)
+ * and 0057's admin_issue_key carry the same text; a test holds all three.
+ */
+export const KEY_NOTE = "You’ve received your Vintage Key.";
+
+/** Whether an Activity note is the key note: it opens the member's key. */
+export function isKeyNote(message: string | null | undefined): boolean {
+  return typeof message === "string" && message.trim() === KEY_NOTE;
+}
+
 /** An admission as Reception shows it: from the server, or a card read on the phone that is not ours. */
 export interface ShownAdmission extends Admission {
   local?: "not_our_card";

@@ -27,6 +27,13 @@
 //                             posted since their last ("mara posted 4
 //                             photographs.")
 //
+// Version 8 (the first hundred keys): an admin note that is the key note
+// (logic.ts KEY_NOTE, "You’ve received your Vintage Key.", filed by 0057's
+// admin_issue_key) is pushed, and opens the member's key (/key). Every
+// other admin note is as version 7 had it. The way back is version 7, the
+// repository's push function at f9fe528, deployed the same way
+// (--no-verify-jwt); a key note then stays in Activity, unpushed.
+//
 // Version 7 (release 1.4): a comment's notice reads as one line, with no
 // title, as the owner put it: "chai commented “cool”" (commentNoticeBody,
 // logic.ts), the comment cut at a hundred characters; one with nothing to
@@ -113,6 +120,7 @@ import {
   HookSecret,
   IDS_PER_READ,
   invitationNote,
+  isKeyNote,
   memoryDays,
   pickMemories,
   postDigestBody,
@@ -388,6 +396,12 @@ async function handleActivity(id: string): Promise<unknown> {
       data.route = "/messages";
       break;
     case "moderation": {
+      // A key issued (0057): the member hears it, and the notice opens their key.
+      if (isKeyNote(String(claimed.message ?? ""))) {
+        body = String(claimed.message).trim();
+        data.route = "/key";
+        break;
+      }
       // Membership notes are worth hearing; nothing else from admins is pushed.
       if (!/^Welcome to VINTAGE|invitation/i.test(String(claimed.message ?? ""))) {
         return { sent: 0, reason: "admin note" };

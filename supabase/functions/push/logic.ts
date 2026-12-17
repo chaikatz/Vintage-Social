@@ -621,6 +621,19 @@ export function commentNoticeBody(who: string | null, written: string | null | u
  *              invitation." (across a block, with no actor), an admin's
  *              note, or a note that names someone else.
  */
+/**
+ * The note a member is sent when the club issues them a key (0057's
+ * admin_issue_key, in the owner's words). Pushed, and it opens their key.
+ * The app has the same words (src/utils/keys.ts KEY_NOTE); a test holds
+ * the two, and the migration, to the same text.
+ */
+export const KEY_NOTE = "You’ve received your Vintage Key.";
+
+/** Whether an admin note is the key note. */
+export function isKeyNote(message: string | null | undefined): boolean {
+  return typeof message === "string" && message.trim() === KEY_NOTE;
+}
+
 export function invitationNote(body: string, who: string | null): "member" | "request" | null {
   if (!who || who === "Someone") return null;
   if (!body.startsWith(who + " ")) return null;

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { isKeyNote } from "@/utils/keys";
 import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -103,7 +104,8 @@ export default function Activity() {
   const open = (item: ActivityWithRefs) => {
     // A request is answered on Requests, where its push opens too: the
     // asker's profile has no Accept or Decline.
-    if (item.type === "follow_request") router.push("/requests");
+    if (item.type === "moderation" && isKeyNote(item.message)) router.push("/key");
+    else if (item.type === "follow_request") router.push("/requests");
     else if (item.post) router.push(`/post/${item.post.id}`);
     else if (item.actor) router.push(`/user/${item.actor.username}`);
   };

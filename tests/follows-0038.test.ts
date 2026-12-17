@@ -272,7 +272,7 @@ describe("0038", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
     expect(activity).toMatch(
-      /const open = \(item: ActivityWithRefs\) => \{\s*if \(item\.type === "follow_request"\) router\.push\("\/requests"\);\s*else if \(item\.post\) router\.push\(`\/post\/\$\{item\.post\.id\}`\);\s*else if \(item\.actor\) router\.push\(`\/user\/\$\{item\.actor\.username\}`\);\s*\};/,
+      /const open = \(item: ActivityWithRefs\) => \{\s*if \(item\.type === "moderation" && isKeyNote\(item\.message\)\) router\.push\("\/key"\);\s*else if \(item\.type === "follow_request"\) router\.push\("\/requests"\);\s*else if \(item\.post\) router\.push\(`\/post\/\$\{item\.post\.id\}`\);\s*else if \(item\.actor\) router\.push\(`\/user\/\$\{item\.actor\.username\}`\);\s*\};/,
     );
     const { routeForNotification } = await import("@/utils/pushRoute");
     expect(routeForNotification({ kind: "follow_request" })).toBe("/requests");
