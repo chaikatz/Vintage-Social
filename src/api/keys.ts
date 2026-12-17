@@ -14,7 +14,7 @@ import type {
   MyKey,
   WalletPass,
 } from "@/types/keys";
-import { DOOR_CODE, KEY_COUNT, eveningDate, keyNumberText, todayIso } from "@/utils/keys";
+import { DOOR_CODE, KEY_COUNT, eveningDate, keyNumberText, todayIso, type FoundingMember } from "@/utils/keys";
 
 /**
  * The first hundred keys (migration 0057): the member's own key, the
@@ -164,7 +164,25 @@ export async function fetchKeys(): Promise<KeyRecord[] | null> {
   return listOf(data, keyRecordFrom);
 }
 
-/** Key `keyNo` issued to a member, at the handover. The database's own words when it refuses. */
+/**
+ * Admin: the approved members numbered 1 to 100, in number order, for
+ * "Issue keys to the first hundred". Read as Admin → Members reads them
+ * (profiles, under its own rules); nothing in the demo.
+ */
+export async function fetchFoundingMembers(): Promise<FoundingMember[]> {
+  if (isDemoMode()) return [];
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, member_no, status, is_house")
+    .eq("status", "approved")
+    .gte("member_no", 1)
+    .lte("member_no", KEY_COUNT)
+    .order("member_no", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as FoundingMember[];
+}
+
+/** Key `keyNo` issued to a member. The database's own words when it refuses. */
 export async function issueKey(keyNo: number, memberId: string): Promise<KeyRecord> {
   if (isDemoMode()) return demoIssueKey(keyNo, memberId);
   const { data, error } = await supabase.rpc("admin_issue_key", { p_key_no: keyNo, p_member: memberId });

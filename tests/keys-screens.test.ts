@@ -196,7 +196,7 @@ describe("Admin → Keys", () => {
   it("lists the hundred, under the lead and the count", () => {
     expect(keys).toContain("data={data ? slots : []}");
     expect(keys).toContain("const slots = useMemo(() => keySlots(keys.data), [keys.data]);");
-    expect(keys).toContain(">The first hundred keys. Issue a key at the handover, with the key in the member’s hand.<");
+    expect(keys).toContain(">The first hundred keys. A member’s key shows on their profile, ready for Apple Wallet.<");
     expect(keys).toContain("{keysSummary(slots)}");
     expect(keys).toContain('placeholder="Find a member to issue a key to"');
     expect(keys).toContain("inputAccessoryViewID={KEYBOARD_DONE}");
@@ -219,7 +219,11 @@ describe("Admin → Keys", () => {
     expect(ask.match(/confirmIssue\(/g)).toHaveLength(1);
     expect(ask).toContain("confirmIssue(keyNo, member);");
     expect(keys).toContain('showAlert("Not a number we can use", "Enter a whole number from 1 to 100.")');
-    expect(keys).toContain('showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "Only at the handover, with the key in their hand.", [');
+    expect(keys).toContain('showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "It shows on their profile, ready for Apple Wallet.", [');
+    // All at once: through admin_issue_key, one at a time, after a confirmation that says the Nº is the member's number.
+    expect(keys).toContain('title={bulk ? `Issuing… ${bulk.done} of ${bulk.total}` : "Issue keys to the first hundred"}');
+    expect(keys).toContain("await issueKey(t.keyNo, t.memberId);");
+    expect(keys).toContain("gets their own number as their Nº. It shows on their profile and on their Wallet card.");
     expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. It shows on their profile now.`);');
     expect(keys).toContain('showAlert("Couldn’t issue the key", errorMessage(err, "No key was issued. Try again in a moment."))');
   });

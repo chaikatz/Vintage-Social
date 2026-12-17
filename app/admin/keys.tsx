@@ -8,13 +8,13 @@ import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/Button";
 import { LoadFailed } from "@/components/LoadFailed";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
-import { fetchKeys, issueKey, setKeyStatus } from "@/api/keys";
+import { fetchFoundingMembers, fetchKeys, issueKey, setKeyStatus } from "@/api/keys";
 import { fetchMembers } from "@/api/moderation";
 import { useDebounced } from "@/hooks/useDebounced";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatMemberNumber } from "@/utils/membership";
-import { KEY_COUNT, holderName, keyNumberText, keySlots, keysSummary, slotWords, suggestedKeyNo } from "@/utils/keys";
+import { KEY_COUNT, foundingIssues, holderName, keyNumberText, keySlots, keysSummary, slotWords, suggestedKeyNo } from "@/utils/keys";
 import type { KeySlot } from "@/types/keys";
 import type { ProfileRow } from "@/types/db";
 import { colors, radii, spacing, type } from "@/theme";
@@ -36,8 +36,9 @@ const whose = (name: string) => `${name}’s`;
 
 /**
  * Admin → Keys: the first hundred keys (0057), Nº 1 to 100, each with
- * who holds it and since when, or why nobody does. A key is issued at the
- * handover, with the key in the member's hand: found by name, then the Nº
+ * who holds it and since when, or why nobody does. A key is issued in the
+ * app (no physical key for now): all at once, each approved member numbered
+ * 1 to 100 their own number (the owner's choice), or one at a time, found by name, then the Nº
  * typed, any that is free. Their own member number is written in for them
  * only when they chose to show it (0041), it is one of the hundred and it
  * is free; it is never given without the admin seeing it and keeping it.
@@ -53,6 +54,8 @@ export default function AdminKeys() {
   const { isAdmin, profileLoaded } = useSession();
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
+  // "Issue keys to the first hundred", while it runs: how many of how many.
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const keys = useQuery({
     queryKey: ["admin-keys"],
     queryFn: fetchKeys,
@@ -105,7 +108,7 @@ export default function AdminKeys() {
   };
 
   const confirmIssue = (keyNo: number, member: ProfileRow) =>
-    showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "Only at the handover, with the key in their hand.", [
+    showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "It shows on their profile, ready for Apple Wallet.", [
       { text: "Issue", onPress: () => issue.mutate({ keyNo, member }) },
       { text: "Cancel", style: "cancel" },
     ]);
@@ -147,6 +150,52 @@ export default function AdminKeys() {
       { text: "Cancel", style: "cancel" },
     ]);
 
+  // One at a time, through the same admin_issue_key as by hand, so the
+  // database still decides each one. One refused (a Nº taken meanwhile) is
+  // counted and the rest go on.
+  const runFounding = async (todo: { keyNo: number; memberId: string }[]) => {
+    setBulk({ done: 0, total: todo.length });
+    let issued = 0;
+    let refused = 0;
+    for (const [i, t] of todo.entries()) {
+      try {
+        await issueKey(t.keyNo, t.memberId);
+        issued += 1;
+      } catch {
+        refused += 1;
+      }
+      setBulk({ done: i + 1, total: todo.length });
+    }
+    setBulk(null);
+    await reread();
+    showAlert(
+      "Keys issued",
+      refused === 0
+        ? `${issued} ${issued === 1 ? "key" : "keys"} issued. Each shows on its member’s profile, ready for Apple Wallet.`
+        : `${issued} issued. ${refused} couldn’t be, and still show as not issued below.`,
+    );
+  };
+  const askFounding = async () => {
+    let members;
+    try {
+      members = await fetchFoundingMembers();
+    } catch (err) {
+      return showAlert("Couldn’t read the members", errorMessage(err, "No key was issued. Try again in a moment."));
+    }
+    const todo = foundingIssues(members, slots, held);
+    if (todo.length === 0) {
+      return showAlert("Nothing to issue", "Every approved member numbered 1 to 100 already holds a key.");
+    }
+    showAlert(
+      `Issue ${todo.length} ${todo.length === 1 ? "key" : "keys"}?`,
+      "Each approved member numbered 1 to 100 without a key gets their own number as their Nº. It shows on their profile and on their Wallet card.",
+      [
+        { text: "Issue", onPress: () => void runFounding(todo) },
+        { text: "Cancel", style: "cancel" },
+      ],
+    );
+  };
+
   // After every hook: a member who is not an admin never sees this, even from a link.
   if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
 
@@ -156,8 +205,14 @@ export default function AdminKeys() {
 
   const header = data ? (
     <View style={styles.head}>
-      <Text style={styles.lead}>The first hundred keys. Issue a key at the handover, with the key in the member’s hand.</Text>
+      <Text style={styles.lead}>The first hundred keys. A member’s key shows on their profile, ready for Apple Wallet.</Text>
       <Text style={styles.summary}>{keysSummary(slots)}</Text>
+      <Button
+        title={bulk ? `Issuing… ${bulk.done} of ${bulk.total}` : "Issue keys to the first hundred"}
+        small
+        disabled={bulk !== null || issue.isPending}
+        onPress={() => void askFounding()}
+      />
       <TextInput
         inputAccessoryViewID={KEYBOARD_DONE}
         value={q}

@@ -27,7 +27,9 @@ import {
   rpcMissing,
   sha1Hex,
   utf8,
+  APPLE_WWDR_G4_PEM,
   WALLET_ENV,
+  WALLET_PEM_ENV,
   walletConfig,
   walletServiceUrl,
   zipStore,
@@ -36,6 +38,8 @@ import {
 } from "../supabase/functions/wallet-pass/logic";
 import { PASS_IMAGES, passImages } from "../supabase/functions/wallet-pass/images";
 import { adminKey as pushAdminKey } from "../supabase/functions/push/logic";
+
+const forge = createRequire(import.meta.url)("node-forge");
 
 /**
  * The member's Apple Wallet card (supabase/functions/wallet-pass): which
@@ -52,22 +56,32 @@ const noComments = (ts: string) => ts.replace(/\/\*[\s\S]*?\*\//g, "").replace(/
 const ENV: Record<string, string> = {
   WALLET_PASS_TYPE_ID: "pass.test.key",
   WALLET_TEAM_ID: "TEAMID0000",
-  WALLET_SIGNER_CERT_PEM: "cert-pem-stand-in",
-  WALLET_SIGNER_KEY_PEM: "key-pem-stand-in",
-  WALLET_SIGNER_KEY_PASSWORD: "password-stand-in",
-  WALLET_WWDR_CERT_PEM: "wwdr-pem-stand-in",
+  WALLET_SIGNER_P12_BASE64: "p12-base64-stand-in",
+  WALLET_SIGNER_P12_PASSWORD: "p12-password-stand-in",
   WALLET_AUTH_SECRET: "auth-secret-stand-in",
 };
 
 const CONFIG: WalletConfig = {
   passTypeId: "pass.test.key",
   teamId: "TEAMID0000",
-  signerCertPem: "cert-pem-stand-in",
-  signerKeyPem: "key-pem-stand-in",
-  signerKeyPassword: "password-stand-in",
-  wwdrCertPem: "wwdr-pem-stand-in",
+  signerP12Base64: "p12-base64-stand-in",
+  signerP12Password: "p12-password-stand-in",
+  signerCertPem: "",
+  signerKeyPem: "",
+  signerKeyPassword: "",
+  wwdrCertPem: APPLE_WWDR_G4_PEM,
   authSecret: "auth-secret-stand-in",
   contact: "vintagesocial.app",
+};
+
+/** The other way: three PEM secrets and no .p12. */
+const PEM_ENV: Record<string, string> = {
+  WALLET_PASS_TYPE_ID: "pass.test.key",
+  WALLET_TEAM_ID: "TEAMID0000",
+  WALLET_SIGNER_CERT_PEM: "cert-pem-stand-in",
+  WALLET_SIGNER_KEY_PEM: "key-pem-stand-in",
+  WALLET_SIGNER_KEY_PASSWORD: "password-stand-in",
+  WALLET_AUTH_SECRET: "auth-secret-stand-in",
 };
 
 const CODE = "VK1" + "0123456789ABCDEF".repeat(4);
@@ -85,17 +99,16 @@ const KEY: PassKey = {
 
 const OPTIONS = { webServiceURL: "https://proj.supabase.co/functions/v1/wallet", authenticationToken: "a".repeat(64) };
 
-describe("walletConfig: the seven secrets", () => {
-  it("lists the seven names, in the spec's order", () => {
+describe("walletConfig: the five secrets", () => {
+  it("lists the five names the owner sets, in order", () => {
     expect([...WALLET_ENV]).toEqual([
       "WALLET_PASS_TYPE_ID",
       "WALLET_TEAM_ID",
-      "WALLET_SIGNER_CERT_PEM",
-      "WALLET_SIGNER_KEY_PEM",
-      "WALLET_SIGNER_KEY_PASSWORD",
-      "WALLET_WWDR_CERT_PEM",
+      "WALLET_SIGNER_P12_BASE64",
+      "WALLET_SIGNER_P12_PASSWORD",
       "WALLET_AUTH_SECRET",
     ]);
+    expect([...WALLET_PEM_ENV]).toEqual(["WALLET_SIGNER_CERT_PEM", "WALLET_SIGNER_KEY_PEM", "WALLET_SIGNER_KEY_PASSWORD"]);
     expect(NOT_READY).toEqual({ error: "wallet_not_ready" });
   });
 
@@ -110,9 +123,43 @@ describe("walletConfig: the seven secrets", () => {
     expect(walletConfig(() => undefined)).toEqual({ ready: false, missing: [...WALLET_ENV] });
   });
 
-  it("is ready with all seven, the ids trimmed and the rest as set", () => {
+  it("is ready with all five, the ids trimmed, Apple's WWDR G4 built in, the rest as set", () => {
     const result = walletConfig((n) => (n === "WALLET_TEAM_ID" ? " TEAMID0000\n" : ENV[n]));
     expect(result).toEqual({ ready: true, config: CONFIG });
+  });
+
+  it("takes whitespace out of the .p12's base64, as a copy may wrap it", () => {
+    const r = walletConfig((n) => (n === "WALLET_SIGNER_P12_BASE64" ? " p12-base64\n-stand-in \n" : ENV[n]));
+    expect(r.ready && r.config.signerP12Base64).toBe("p12-base64-stand-in");
+  });
+
+  it("uses a WWDR PEM when one is set", () => {
+    const r = walletConfig((n) => (n === "WALLET_WWDR_CERT_PEM" ? "wwdr-pem-stand-in" : ENV[n]));
+    expect(r.ready && r.config.wwdrCertPem).toBe("wwdr-pem-stand-in");
+  });
+
+  it("takes the three PEM secrets instead, only when no .p12 secret is set", () => {
+    const r = walletConfig((n) => PEM_ENV[n]);
+    expect(r).toEqual({
+      ready: true,
+      config: { ...CONFIG, signerP12Base64: "", signerP12Password: "", signerCertPem: "cert-pem-stand-in", signerKeyPem: "key-pem-stand-in", signerKeyPassword: "password-stand-in" },
+    });
+    for (const name of WALLET_PEM_ENV) {
+      expect(walletConfig((n) => (n === name ? "" : PEM_ENV[n]))).toEqual({ ready: false, missing: [name] });
+    }
+    // Half a .p12 with all the PEMs: the .p12 is what was meant, so its other half is named.
+    expect(walletConfig((n) => (n === "WALLET_SIGNER_P12_PASSWORD" ? "pw" : PEM_ENV[n]))).toEqual({ ready: false, missing: ["WALLET_SIGNER_P12_BASE64"] });
+  });
+
+  it("carries Apple's WWDR G4, the authority Pass Type ID certificates are issued under", () => {
+    const cert = forge.pki.certificateFromPem(APPLE_WWDR_G4_PEM);
+    expect(cert.subject.getField("CN").value).toBe("Apple Worldwide Developer Relations Certification Authority");
+    expect(cert.subject.getField("OU").value).toBe("G4");
+    expect(cert.issuer.getField("CN").value).toBe("Apple Root CA");
+    expect(cert.validity.notAfter.toISOString()).toBe("2030-12-10T00:00:00.000Z");
+    const der = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+    const sha = forge.md.sha256.create().update(der).digest().toHex().toUpperCase().match(/../g)!.join(":");
+    expect(sha).toBe("EA:47:57:88:55:38:DD:8C:B5:9F:F4:55:6F:67:60:87:D8:3C:85:E7:09:02:C1:22:E4:2C:08:08:B5:BC:E1:4C");
   });
 
   it("the contact line: vintagesocial.app unless WALLET_CONTACT says otherwise", () => {
@@ -671,11 +718,13 @@ describe("KEYS.md, the owner's runbook", () => {
   const doc = read("KEYS.md");
   const flat = doc.replace(/\s+/g, " ");
 
-  it("names the seven secrets and the optional contact, and sets them by name only", () => {
+  it("names the five secrets and the optional contact, and sets them by name only", () => {
     for (const name of [...WALLET_ENV, "WALLET_CONTACT"]) expect(doc, name).toContain(`npx supabase secrets set --project-ref <ref> ${name}=`);
+    for (const name of WALLET_PEM_ENV) expect(doc, name).toContain(name);
     expect(doc).toContain("pass.com.vintage.social.key");
-    expect(doc).toContain("openssl pkey -aes256");
+    expect(doc).toContain("base64 -i pass.p12 | tr -d '\\n'");
     expect(doc).toContain("Worldwide Developer Relations - G4");
+    expect(doc).toContain("openssl pkey -aes256");
   });
 
   it("puts things live in order: the policy words, 0057, wallet, wallet-pass, the secrets, the build", () => {
@@ -763,7 +812,7 @@ async function serveFunction(entry: string, env: Record<string, string | undefin
 }
 
 /** A stand-in "WWDR" authority and a pass certificate it signs, made in memory for the run. */
-function testSigner(): { cert: string; key: string; password: string; wwdr: string } {
+function testSigner(): { cert: string; key: string; password: string; wwdr: string; p12: string } {
   const forge = createRequire(import.meta.url)("node-forge");
   const make = () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -789,6 +838,19 @@ function testSigner(): { cert: string; key: string; password: string; wwdr: stri
     cert: cert(pass.pub, [{ name: "commonName", value: "Pass Type ID: pass.test.key" }], caName, ca.priv, "02"),
     key: forge.pki.encryptRsaPrivateKey(pass.priv, "run-password", { algorithm: "aes256" }),
     password: "run-password",
+    // The same certificate and key as Keychain Access exports them: one .p12, base64.
+    p12: forge.util.encode64(
+      forge.asn1
+        .toDer(
+          forge.pkcs12.toPkcs12Asn1(
+            pass.priv,
+            [forge.pki.certificateFromPem(cert(pass.pub, [{ name: "commonName", value: "Pass Type ID: pass.test.key" }], caName, ca.priv, "02"))],
+            "run-password",
+            { algorithm: "aes256" },
+          ),
+        )
+        .getBytes(),
+    ),
   };
 }
 
@@ -800,9 +862,9 @@ describe("the wallet-pass function, run", () => {
     SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_stand_in" }),
     WALLET_PASS_TYPE_ID: "pass.test.key",
     WALLET_TEAM_ID: "TEAMID0000",
-    WALLET_SIGNER_CERT_PEM: signer.cert,
-    WALLET_SIGNER_KEY_PEM: signer.key,
-    WALLET_SIGNER_KEY_PASSWORD: signer.password,
+    WALLET_SIGNER_P12_BASE64: signer.p12,
+    WALLET_SIGNER_P12_PASSWORD: signer.password,
+    // The run's stand-in authority, not Apple's built-in G4.
     WALLET_WWDR_CERT_PEM: signer.wwdr,
     WALLET_AUTH_SECRET: "auth-secret-for-the-run",
   });
@@ -907,10 +969,10 @@ describe("the wallet-pass function, run", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       reset();
-      env.WALLET_SIGNER_KEY_PASSWORD = "not the password";
+      env.WALLET_SIGNER_P12_PASSWORD = "not the password";
       expect(await answer(await post())).toMatchObject({ status: 503, body: { error: "wallet_not_ready" } });
       reset();
-      env.WALLET_SIGNER_CERT_PEM = env.WALLET_WWDR_CERT_PEM;
+      env.WALLET_SIGNER_P12_BASE64 = Buffer.from("not a p12").toString("base64");
       expect(await answer(await post())).toMatchObject({ status: 503, body: { error: "wallet_not_ready" } });
       const lines = said.mock.calls.map((c) => c.join(" "));
       expect(lines).toEqual([

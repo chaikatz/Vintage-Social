@@ -276,3 +276,31 @@ describe("Reception's lines", () => {
     for (const line of lines) expect(line).not.toMatch(/denied|rejected|invalid/i);
   });
 });
+
+describe("issuing the first hundred at once", () => {
+  it("gives each approved member numbered 1 to 100 without a key their own number, in order", async () => {
+    const { foundingIssues, keySlots } = await import("@/utils/keys");
+    const issued = (key_no: number, id: string) => ({
+      id: `k${key_no}`, key_no, status: "issued" as const, issued_at: "2026-12-17T00:00:00Z", issued_by: null,
+      status_changed_at: "2026-12-17T00:00:00Z", created_at: "2026-12-17T00:00:00Z", has_chip: false,
+      holder: { id, username: id, full_name: null, avatar_url: null, member_no: key_no, status: "approved" },
+    });
+    const slots = keySlots([issued(2, "b"), issued(5, "z")]);
+    const held = new Map([["b", 2], ["z", 5]]);
+    const members = [
+      { id: "c", member_no: 3, status: "approved" },
+      { id: "a", member_no: 1, status: "approved" },
+      { id: "b", member_no: 2, status: "approved" }, // already holds Nº 002
+      { id: "e", member_no: 5, status: "approved" }, // Nº 005 issued to someone else
+      { id: "h", member_no: 4, status: "approved", is_house: true }, // a house account
+      { id: "s", member_no: 6, status: "suspended" },
+      { id: "x", member_no: 101, status: "approved" },
+      { id: "n", member_no: null, status: "approved" },
+    ];
+    expect(foundingIssues(members, slots, held)).toEqual([
+      { keyNo: 1, memberId: "a" },
+      { keyNo: 3, memberId: "c" },
+    ]);
+    expect(foundingIssues([], slots, held)).toEqual([]);
+  });
+});

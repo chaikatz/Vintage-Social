@@ -17,7 +17,7 @@
 // with auth.getUser, before it reads anything, as the push function
 // checks its caller's secret.
 //
-// Until the owner has set all seven WALLET_* secrets (KEYS.md), the
+// Until the owner has set all five WALLET_* secrets (KEYS.md), the
 // database key is there and 0057 is applied, every call is answered 503
 // {"error":"wallet_not_ready"}, and the app shows no Wallet button. The
 // secrets are read by name; their values are never logged, and neither is

@@ -27,7 +27,7 @@ What the parts are:
   already in Wallet. In build 76 it keeps the registrations and serves a
   card's latest version; it sends no pushes yet.
 
-Until every one of the seven secrets below is set, both functions answer
+Until every one of the five secrets below is set, both functions answer
 "not ready", and the app shows no Wallet button and nothing broken. Keys,
 the key screen and Reception work without Wallet: Reception's "By name"
 admits a member by hand.
@@ -48,43 +48,36 @@ the Account Holder or an Admin:
    CSR). In the Pass Type ID, Create Certificate, upload the CSR, download
    `pass.cer`, and open it so it joins the login keychain with its private
    key.
-4. **Apple's intermediate.** Download "Worldwide Developer Relations - G4"
-   from Apple's certificate authority page (apple.com/certificateauthority)
-   as `AppleWWDRCAG4.cer`.
-5. Export the certificate **with its private key** from Keychain Access as
-   `pass.p12`, with a password.
+4. Export the certificate **with its private key** from Keychain Access
+   (login → My Certificates → the Pass Type ID certificate → Export) as
+   `pass.p12`, with a password of its own.
 
-Keep `pass.p12` and the PEMs below off shared drives and out of the
+Apple's intermediate, "Worldwide Developer Relations - G4", is built into
+the functions (wallet-pass/logic.ts, checked against Apple's root and its
+SHA-256 fingerprint), so it is not a secret to set.
+
+Keep `pass.p12` (and any PEMs made from it) off shared drives and out of the
 repository (`.gitignore` refuses `*.pem`, `*.p12` and `*.pkpass`). Anyone
 who holds them can make cards in the club's name. If they are ever stolen,
 write to product-security@apple.com and revoke the certificate in the
 developer account. Revoking it breaks every card already in Wallet, so
 every member adds theirs again after the new certificate is set.
 
-## 2. The PEMs
+## 2. The .p12, as text
 
-In a terminal, in a private folder (not the repository). The passwords are
-typed at the prompts, so they stay out of the shell's history:
+A secret is text, so the `.p12` goes in as base64. In a terminal, from the
+folder that holds it:
 
 ```sh
-read -rs -p "The .p12's password: " P12_PASS; echo; export P12_PASS
-read -rs -p "A new password for the key: " KEY_PASS; echo; export KEY_PASS
-# The pass certificate, as PEM
-openssl pkcs12 -in pass.p12 -clcerts -nokeys -passin env:P12_PASS | openssl x509 -out pass-cert.pem
-# Its private key, as an ENCRYPTED PEM (AES-256) under the new password
-openssl pkcs12 -in pass.p12 -nocerts -nodes -passin env:P12_PASS | openssl pkey -aes256 -passout env:KEY_PASS -out pass-key.pem
-# Apple's intermediate, as PEM
-openssl x509 -inform DER -in AppleWWDRCAG4.cer -out wwdr.pem
+base64 -i pass.p12 | tr -d '\n' | pbcopy
 ```
 
-(With OpenSSL 3 and an older `.p12`, add `-legacy` to the two `pkcs12`
-commands if they refuse it.) Export the key encrypted, as above: the
-function insists on `WALLET_SIGNER_KEY_PASSWORD` even for a key that has
-none, so that an unencrypted key is never the easy path.
+That copies it, ready to paste. Nothing is printed and nothing is written
+to disk.
 
 ## 3. The secrets
 
-Seven are required; with any one missing or blank, there is no Wallet
+Five are required; with any one missing or blank, there is no Wallet
 button. One is optional. On staging first, then production, with the
 project's ref.
 
@@ -92,42 +85,45 @@ project's ref.
 is run for it, and never again. Supabase cannot show a secret's value
 once it is set, so keep it first: make it with `openssl rand -hex 32`,
 and save what that prints in the password manager next to `pass.p12`,
-named for the project (staging or production). Then set it from there,
-pasted at the prompt below. Whenever this section is run again for a
-project (a renewal, turning Wallet back on), paste the saved value: never
-make a new one.
+named for the project (staging or production). Then set it from there.
+Whenever this section is run again for a project (a renewal, turning
+Wallet back on), paste the saved value: never make a new one.
+
+The simplest way is the dashboard (Edge Functions → Secrets), one name at
+a time, pasting each value. With the CLI instead, the values are typed at
+prompts, so they stay out of the shell's history:
 
 ```sh
+read -rs -p "The .p12's password: " P12_PASS; echo; export P12_PASS
 read -rs -p "This project's WALLET_AUTH_SECRET, from the password manager: " AUTH_SECRET; echo; export AUTH_SECRET
 npx supabase secrets set --project-ref <ref> WALLET_PASS_TYPE_ID=pass.com.vintage.social.key
 npx supabase secrets set --project-ref <ref> WALLET_TEAM_ID=<team id>
-npx supabase secrets set --project-ref <ref> WALLET_SIGNER_CERT_PEM="$(cat pass-cert.pem)"
-npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PEM="$(cat pass-key.pem)"
-npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PASSWORD="$KEY_PASS"
-npx supabase secrets set --project-ref <ref> WALLET_WWDR_CERT_PEM="$(cat wwdr.pem)"
+npx supabase secrets set --project-ref <ref> WALLET_SIGNER_P12_BASE64="$(base64 -i pass.p12 | tr -d '\n')"
+npx supabase secrets set --project-ref <ref> WALLET_SIGNER_P12_PASSWORD="$P12_PASS"
 npx supabase secrets set --project-ref <ref> WALLET_AUTH_SECRET="$AUTH_SECRET"
 # Optional: the back of the card's contact line (vintagesocial.app when not set)
 npx supabase secrets set --project-ref <ref> WALLET_CONTACT=vintagesocial.app
-unset P12_PASS KEY_PASS AUTH_SECRET
+unset P12_PASS AUTH_SECRET
 ```
-
-The same values can be pasted into the dashboard instead (Edge Functions →
-Secrets), one name at a time.
 
 | Name | What it is |
 |---|---|
 | `WALLET_PASS_TYPE_ID` | The Pass Type ID (step 1) |
 | `WALLET_TEAM_ID` | The Team ID (step 1) |
-| `WALLET_SIGNER_CERT_PEM` | The pass certificate, PEM |
-| `WALLET_SIGNER_KEY_PEM` | Its private key, encrypted PEM |
-| `WALLET_SIGNER_KEY_PASSWORD` | That key's password |
-| `WALLET_WWDR_CERT_PEM` | Apple's WWDR G4 intermediate, PEM |
+| `WALLET_SIGNER_P12_BASE64` | `pass.p12`, the certificate with its private key, as base64 (section 2) |
+| `WALLET_SIGNER_P12_PASSWORD` | The password `pass.p12` was exported with |
 | `WALLET_AUTH_SECRET` | A random secret, made once and kept in the password manager: each card's token for Wallet's web service is worked out from it. **Never change it, unset it or make it again** once cards exist, not even to roll back: every card already in Wallet would fail the check for good, could never be updated or voided, and every member would have to add theirs again. |
 | `WALLET_CONTACT` (optional) | The contact line on the back of the card |
+| `WALLET_WWDR_CERT_PEM` (optional) | Only if Apple ever replaces the G4 intermediate before the functions are updated |
+
+A project that already keeps the signer as PEMs can set
+`WALLET_SIGNER_CERT_PEM`, `WALLET_SIGNER_KEY_PEM` (encrypted, as
+`openssl pkey -aes256` writes it) and `WALLET_SIGNER_KEY_PASSWORD`
+instead of the `.p12` pair; they are used only when neither `.p12` secret
+is set.
 
 The functions read them by name and never log a value. When one is
-missing, the function's log says which name, and only the name. Delete
-the PEMs from the private folder once the secrets are set, keeping
+missing, the function's log says which name, and only the name. Keep
 `pass.p12` and its password somewhere safe for renewal, with each
 project's `WALLET_AUTH_SECRET` beside them.
 
@@ -151,7 +147,7 @@ project's `WALLET_AUTH_SECRET` beside them.
    Deploy them with the CLI, not the dashboard's editor: `wallet` uses
    `wallet-pass`'s files from the folder next to it, and the CLI bundles
    them.
-4. **The secrets** (section 3). Until all seven are set, the app shows no
+4. **The secrets** (section 3). Until all five are set, the app shows no
    Wallet button; nothing else waits for them.
 5. **Build 76.** Before the EAS build, on a real install (not a linked
    `node_modules`), run `npx expo install --check`: build 76 adds
@@ -185,7 +181,7 @@ call nothing new.
 
 - **Wallet only:** unset one secret, the Team ID
   (`npx supabase secrets unset --project-ref <ref> WALLET_TEAM_ID`). With
-  any one of the seven missing, both functions answer "not ready" and the
+  any one of the five missing, both functions answer "not ready" and the
   Wallet button disappears at once. Leave the other six as they are. Cards
   already added stay in Wallet; their QR still admits at Reception while
   the key is live, since Reception checks each card's code against the
@@ -226,11 +222,11 @@ account; set a reminder a month before). Apple says an expired
 certificate leaves cards already in Wallet working, but no card can be
 made or updated with it. To renew:
 make a new certificate for the **same** Pass Type ID (section 1, step 3),
-make the PEMs again (section 2), and set `WALLET_SIGNER_CERT_PEM`,
-`WALLET_SIGNER_KEY_PEM` and `WALLET_SIGNER_KEY_PASSWORD` again. Keep
+export it as a new `pass.p12`, and set `WALLET_SIGNER_P12_BASE64` and
+`WALLET_SIGNER_P12_PASSWORD` again (sections 2 and 3). Keep
 `WALLET_PASS_TYPE_ID`, `WALLET_TEAM_ID` and `WALLET_AUTH_SECRET` as they
 are. No deploy is needed. If Apple issues a new WWDR intermediate, set
-`WALLET_WWDR_CERT_PEM` too.
+`WALLET_WWDR_CERT_PEM` too until the functions carry it.
 
 ## 9. What build 77 adds
 

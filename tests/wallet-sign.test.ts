@@ -241,10 +241,59 @@ describe("a certificate or key that cannot be used", () => {
   });
 });
 
+/** The pass certificate and key as Keychain Access hands them over: one .p12, base64. */
+const p12Of = (key: unknown, certs: unknown[], password: string, algorithm: "aes256" | "3des") =>
+  forge.util.encode64(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(key, certs, password, { algorithm })).getBytes());
+
+describe("the signer as a .p12, the way the owner exports it", () => {
+  const signerOf = (p12: string, password: string): SignerPems => ({
+    signerP12Base64: p12,
+    signerP12Password: password,
+    signerCertPem: "",
+    signerKeyPem: "",
+    signerKeyPassword: "",
+    wwdrCertPem: pems.wwdrCertPem,
+  });
+
+  for (const algorithm of ["aes256", "3des"] as const) {
+    it(`signs exactly as the PEMs do, from a ${algorithm} .p12`, () => {
+      const der = signManifest(forge, manifest, signerOf(p12Of(passKeys.forgePrivate, [passCert], "pw12", algorithm), "pw12"), at);
+      const { message } = parse(der);
+      expect(message.certificates.map((c: any) => c.subject.getField("CN").value)).toEqual([caCert.subject.getField("CN").value, "Pass Type ID: pass.test.key"]);
+      expect(Buffer.from(der).equals(Buffer.from(signManifest(forge, manifest, pems, at)))).toBe(true);
+    });
+  }
+
+  it("finds the pass certificate among others in the file", () => {
+    const der = signManifest(forge, manifest, signerOf(p12Of(passKeys.forgePrivate, [caCert, passCert], "pw12", "aes256"), "pw12"), at);
+    expect(Buffer.from(der).equals(Buffer.from(signManifest(forge, manifest, pems, at)))).toBe(true);
+  });
+
+  it("refuses a wrong password, garbage, and a key with no certificate of its own, without saying either", () => {
+    const good = p12Of(passKeys.forgePrivate, [passCert], "pw12", "aes256");
+    for (const signer of [
+      signerOf(good, "not it"),
+      signerOf("garbage", "pw12"),
+      signerOf(p12Of(passKeys.forgePrivate, [caCert], "pw12", "aes256"), "pw12"),
+    ]) {
+      let caught: unknown;
+      try {
+        signManifest(forge, manifest, signer, at);
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(SignerError);
+      expect(String((caught as Error).message)).not.toMatch(/pw12|not it|garbage/);
+    }
+  });
+});
+
 describe("a whole card, signed", () => {
   const config: WalletConfig = {
     passTypeId: "pass.test.key",
     teamId: "TEAMID0000",
+    signerP12Base64: "",
+    signerP12Password: "",
     ...pems,
     authSecret: "s",
     contact: "vintagesocial.app",

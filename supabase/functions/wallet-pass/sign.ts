@@ -38,6 +38,17 @@ interface ForgeSignedData {
   toAsn1(): unknown;
 }
 
+/** One bag of a PKCS#12 file, as node-forge reads it. */
+interface ForgeBag {
+  cert?: unknown;
+  key?: unknown;
+}
+
+/** A PKCS#12 file, as node-forge reads it: only its bags are looked at. */
+interface ForgePkcs12 {
+  getBags(filter: { bagType: string }): Record<string, ForgeBag[] | undefined>;
+}
+
 /** The narrow part of node-forge this file uses. */
 export interface ForgeLike {
   pki: {
@@ -46,11 +57,20 @@ export interface ForgeLike {
     oids: Record<string, string>;
   };
   pkcs7: { createSignedData(): unknown };
-  asn1: { toDer(obj: unknown): { getBytes(): string } };
-  util: { createBuffer(input: string, encoding?: string): unknown };
+  pkcs12: { pkcs12FromAsn1(obj: unknown, strict: boolean, password: string): unknown };
+  asn1: { toDer(obj: unknown): { getBytes(): string }; fromDer(bytes: string): unknown };
+  util: { createBuffer(input: string, encoding?: string): unknown; decode64(input: string): string };
 }
 
+/**
+ * The signer: either the .p12 Keychain Access exports (base64) and its
+ * password, or the certificate's PEM, its encrypted key's PEM and that
+ * key's password. A .p12, when given, wins; the unused fields are "".
+ * WWDR is Apple's intermediate, always a PEM.
+ */
 export interface SignerPems {
+  signerP12Base64?: string;
+  signerP12Password?: string;
   signerCertPem: string;
   signerKeyPem: string;
   signerKeyPassword: string;
@@ -86,15 +106,39 @@ function modulus(of: { toString(radix: number): string } | undefined): string | 
   }
 }
 
+/**
+ * The pass certificate and its key out of a .p12: every certificate and
+ * every key in it is read, and the certificate kept is the one whose public
+ * key the key belongs to (a Keychain export may carry more than one
+ * certificate). Either one missing: a SignerError.
+ */
+function readP12(forge: ForgeLike, base64: string, password: string): { cert: unknown; key: unknown } {
+  const oids = forge.pki.oids;
+  const p12 = forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(forge.util.decode64(base64)), false, password) as ForgePkcs12;
+  const bags = (type: string): ForgeBag[] => p12.getBags({ bagType: type })[type] ?? [];
+  const certs = bags(oids.certBag).map((b) => b.cert).filter(Boolean);
+  const keys = [...bags(oids.pkcs8ShroudedKeyBag), ...bags(oids.keyBag)].map((b) => b.key).filter(Boolean);
+  for (const key of keys) {
+    const keyN = modulus((key as ForgePrivateKey).n);
+    const cert = certs.find((c) => keyN !== null && modulus((c as ForgeCertificate).publicKey?.n) === keyN);
+    if (cert) return { cert, key };
+  }
+  throw new SignerError();
+}
+
 /** The pass certificate, the WWDR certificate and the key, read; or a SignerError. */
 function readSigner(forge: ForgeLike, pems: SignerPems): { cert: unknown; wwdr: unknown; key: unknown } {
   let cert: unknown;
   let wwdr: unknown;
   let key: unknown;
   try {
-    cert = forge.pki.certificateFromPem(pems.signerCertPem);
+    if (pems.signerP12Base64) {
+      ({ cert, key } = readP12(forge, pems.signerP12Base64, pems.signerP12Password ?? ""));
+    } else {
+      cert = forge.pki.certificateFromPem(pems.signerCertPem);
+      key = forge.pki.decryptRsaPrivateKey(pems.signerKeyPem, pems.signerKeyPassword);
+    }
     wwdr = forge.pki.certificateFromPem(pems.wwdrCertPem);
-    key = forge.pki.decryptRsaPrivateKey(pems.signerKeyPem, pems.signerKeyPassword);
   } catch {
     throw new SignerError();
   }

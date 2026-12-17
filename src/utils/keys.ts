@@ -175,6 +175,39 @@ export function suggestedKeyNo(
   return slots[n - 1]?.live ? null : n;
 }
 
+/** A member as the first hundred are read for issuing at once. */
+export interface FoundingMember {
+  id: string;
+  member_no: number | null;
+  status: string;
+  is_house?: boolean | null;
+}
+
+/**
+ * The keys "Issue keys to the first hundred" gives: each approved member
+ * numbered 1 to 100 (never a house account) who holds no key, their own
+ * number as their Nº, unless that Nº is already issued to someone else.
+ * In Nº order. The owner chose this (key Nº = member Nº, 17 December
+ * 2026); the key screen tells the member their Nº is on their card.
+ */
+export function foundingIssues(
+  members: readonly FoundingMember[],
+  slots: readonly KeySlot[],
+  held: ReadonlyMap<string, number>,
+): { keyNo: number; memberId: string }[] {
+  const out: { keyNo: number; memberId: string }[] = [];
+  const taken = new Set<number>();
+  for (const m of members) {
+    const n = m.member_no;
+    if (m.status !== "approved" || m.is_house === true || held.has(m.id)) continue;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > KEY_COUNT) continue;
+    if (slots[n - 1]?.live?.status === "issued" || taken.has(n)) continue;
+    taken.add(n);
+    out.push({ keyNo: n, memberId: m.id });
+  }
+  return out.sort((a, b) => a.keyNo - b.keyNo);
+}
+
 /** An admission as Reception shows it: from the server, or a card read on the phone that is not ours. */
 export interface ShownAdmission extends Admission {
   local?: "not_our_card";

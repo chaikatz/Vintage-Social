@@ -6,28 +6,64 @@
 // TypeScript settings refuse one, so this file imports nothing; the wallet
 // function (../wallet/index.ts) uses it as well.
 //
-// What is here: which of the seven WALLET_* secrets are set (by name, never
+// What is here: which of the five WALLET_* secrets are set (by name, never
 // by value), the card's pass.json, its manifest (SHA-1 of every file, as
 // Apple asks), the token Apple's Wallet shows the wallet function, and a
 // small "stored" zip writer: a .pkpass is a zip, and a zip with no
 // compression is a valid one. The signature itself is sign.ts's.
 
-/** The seven secrets the card needs. Any one missing or blank: no card. */
+/**
+ * The five secrets the card needs, as the owner sets them: the Pass Type ID
+ * certificate goes in as the .p12 Keychain Access exports (base64) with its
+ * password. Any one missing or blank: no card.
+ */
 export const WALLET_ENV = [
   "WALLET_PASS_TYPE_ID",
   "WALLET_TEAM_ID",
-  "WALLET_SIGNER_CERT_PEM",
-  "WALLET_SIGNER_KEY_PEM",
-  "WALLET_SIGNER_KEY_PASSWORD",
-  "WALLET_WWDR_CERT_PEM",
+  "WALLET_SIGNER_P12_BASE64",
+  "WALLET_SIGNER_P12_PASSWORD",
   "WALLET_AUTH_SECRET",
 ] as const;
 
-export type WalletEnvName = (typeof WALLET_ENV)[number];
+/**
+ * The other way to give the signer, kept for a project that already holds
+ * PEMs: the certificate, its encrypted key and that key's password. Used
+ * only when the .p12 pair is not set at all.
+ */
+export const WALLET_PEM_ENV = ["WALLET_SIGNER_CERT_PEM", "WALLET_SIGNER_KEY_PEM", "WALLET_SIGNER_KEY_PASSWORD"] as const;
+
+/** Optional: Apple's WWDR intermediate, PEM. When unset, the G4 certificate below is used. */
+export const WALLET_WWDR_ENV = "WALLET_WWDR_CERT_PEM";
+
+/**
+ * Apple Worldwide Developer Relations Certification Authority, G4: public,
+ * from https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer, issued
+ * by Apple Root CA, valid to 10 December 2030. SHA-256 fingerprint
+ * EA:47:57:88:55:38:DD:8C:B5:9F:F4:55:6F:67:60:87:D8:3C:85:E7:09:02:C1:22:E4:2C:08:08:B5:BC:E1:4C.
+ * Pass Type ID certificates are issued under it.
+ */
+/** The certificate's DER, base64. No PEM armour is written into the repository; it is added below. */
+const APPLE_WWDR_G4_BASE64 =
+  "MIIEVTCCAz2gAwIBAgIUE9x3lVJx5T3GMujM/+Uh88zFztIwDQYJKoZIhvcNAQELBQAwYjELMAkGA1UEBhMCVVMxEzARBgNVBAoTCkFwcGxlIEluYy4xJjAkBgNVBAsTHUFwcGxlIENlcnRpZmljYXRpb24gQXV0aG9yaXR5MRYwFAYDVQQDEw1BcHBsZSBSb290IENBMB4XDTIwMTIxNjE5MzYwNFoXDTMwMTIxMDAwMDAwMFowdTFEMEIGA1UEAww7QXBwbGUgV29ybGR3aWRlIERldmVsb3BlciBSZWxhdGlvbnMgQ2VydGlmaWNhdGlvbiBBdXRob3JpdHkxCzAJBgNVBAsMAkc0MRMwEQYDVQQKDApBcHBsZSBJbmMuMQswCQYDVQQGEwJVUzCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBANAfeKp6JzKwRl/nF3bYoJ0OKY6tPTKlxGs3yeRBkWq3eXFdDDQEYHX3rkOPR8SGHgjov9Y5Ui8eZ/xx8YJtPH4GUnadLLzVQ+mxtLxAOnhRXVGhJeG+bJGdayFZGEHVD41tQSo5SiHgkJ9OE0/QjJoyuNdqkh4laqQyziIZhQVg3AJK8lrrd3kCfcCXVGySjnYB5kaP5eYq+6KwrRitbTOFOCOL6oqW7Z+uZk+jDEAnbZXQYojZQykn/e2kv1MukBVlPNkuYmQzHWxq3Y4hqqRfFcYw7V/mjDaSlLfcOQIA+2SM1AyB8j/VNJeHdSbCb64DYyEMe9QbsWLFApy9/a8CAwEAAaOB7zCB7DASBgNVHRMBAf8ECDAGAQH/AgEAMB8GA1UdIwQYMBaAFCvQaUeUdgn+9GuNLkCm90dNfwheMEQGCCsGAQUFBwEBBDgwNjA0BggrBgEFBQcwAYYoaHR0cDovL29jc3AuYXBwbGUuY29tL29jc3AwMy1hcHBsZXJvb3RjYTAuBgNVHR8EJzAlMCOgIaAfhh1odHRwOi8vY3JsLmFwcGxlLmNvbS9yb290LmNybDAdBgNVHQ4EFgQUW9n6HeeaGgujmXYiUIY+kchbd6gwDgYDVR0PAQH/BAQDAgEGMBAGCiqGSIb3Y2QGAgEEAgUAMA0GCSqGSIb3DQEBCwUAA4IBAQA/Vj2e5bbDeeZFIGi9v3OLLBKeAuOugCKMBB7DUshwgKj7zqew1UJEggOCTwb8O0kU+9h0UoWvp50h5wESA5/NQFjQAde/MoMrU1goPO6cn1R2PWQnxn6NHThNLa6B5rmluJyJlPefx4elUWY0GzlxOSTjh2fvpbFoe4zuPfeutnvi0v/fYcZqdUmVIkSoBPyUuAsuORFJEtHlgepZAE9bPFo22noicwkJac3AfOriJP6YRLj477JxPxpd1F1+M02cHSS+APCQA1iZQT0xWmJArzmoUUOSqwSonMJNsUvSq3xKX+udO7xPiEAGE/+QF4oIRynoYpgppU8RBWk6z/Kf";
+
+const ARMOUR = "-".repeat(5);
+
+/** The same certificate as a PEM, 64 characters a line. */
+export const APPLE_WWDR_G4_PEM = [
+  `${ARMOUR}BEGIN CERTIFICATE${ARMOUR}`,
+  ...(APPLE_WWDR_G4_BASE64.match(/.{1,64}/g) ?? []),
+  `${ARMOUR}END CERTIFICATE${ARMOUR}`,
+].join("\n");
+
+export type WalletEnvName = (typeof WALLET_ENV)[number] | (typeof WALLET_PEM_ENV)[number] | typeof WALLET_WWDR_ENV;
 
 export interface WalletConfig {
   passTypeId: string;
   teamId: string;
+  /** The .p12, base64, when the signer is given that way; "" otherwise. */
+  signerP12Base64: string;
+  signerP12Password: string;
+  /** The PEMs, when the signer is given that way; "" otherwise. */
   signerCertPem: string;
   signerKeyPem: string;
   signerKeyPassword: string;
@@ -86,14 +122,23 @@ export const DOOR_CODE = /^VK1[0-9A-F]{64}$/;
  * Whether every secret the card needs is set. Blank counts as missing. The
  * answer names what is missing and never holds a value of it, so it can be
  * logged. The pass type and team ids lose stray spaces from copying; the
- * PEMs, the password and the token secret are kept exactly as set.
+ * .p12, the PEMs, the passwords and the token secret are kept exactly as
+ * set, except that whitespace is taken out of the base64 (a copy may wrap).
+ *
+ * The signer is the .p12 pair; or, only when neither of the pair is set,
+ * all three PEM secrets. With neither, the .p12 pair is what is named as
+ * missing, since that is the documented way.
  */
 export function walletConfig(get: (name: string) => string | undefined): WalletReadiness {
   const value = (name: string): string | null => {
     const v = get(name);
     return typeof v === "string" && v.trim() !== "" ? v : null;
   };
-  const missing = WALLET_ENV.filter((name) => value(name) === null);
+  const p12 = ["WALLET_SIGNER_P12_BASE64", "WALLET_SIGNER_P12_PASSWORD"] as const;
+  const usePem = !p12.some((n) => value(n) !== null) && WALLET_PEM_ENV.some((n) => value(n) !== null);
+  const signer: readonly WalletEnvName[] = usePem ? WALLET_PEM_ENV : p12;
+  const required: WalletEnvName[] = ["WALLET_PASS_TYPE_ID", "WALLET_TEAM_ID", ...signer, "WALLET_AUTH_SECRET"];
+  const missing = required.filter((n) => value(n) === null);
   if (missing.length > 0) return { ready: false, missing };
   const must = (name: WalletEnvName) => value(name) as string;
   return {
@@ -101,10 +146,12 @@ export function walletConfig(get: (name: string) => string | undefined): WalletR
     config: {
       passTypeId: must("WALLET_PASS_TYPE_ID").trim(),
       teamId: must("WALLET_TEAM_ID").trim(),
-      signerCertPem: must("WALLET_SIGNER_CERT_PEM"),
-      signerKeyPem: must("WALLET_SIGNER_KEY_PEM"),
-      signerKeyPassword: must("WALLET_SIGNER_KEY_PASSWORD"),
-      wwdrCertPem: must("WALLET_WWDR_CERT_PEM"),
+      signerP12Base64: usePem ? "" : must("WALLET_SIGNER_P12_BASE64").replace(/\s+/g, ""),
+      signerP12Password: usePem ? "" : must("WALLET_SIGNER_P12_PASSWORD"),
+      signerCertPem: usePem ? must("WALLET_SIGNER_CERT_PEM") : "",
+      signerKeyPem: usePem ? must("WALLET_SIGNER_KEY_PEM") : "",
+      signerKeyPassword: usePem ? must("WALLET_SIGNER_KEY_PASSWORD") : "",
+      wwdrCertPem: value(WALLET_WWDR_ENV) ?? APPLE_WWDR_G4_PEM,
       authSecret: must("WALLET_AUTH_SECRET"),
       contact: get("WALLET_CONTACT")?.trim() || DEFAULT_CONTACT,
     },

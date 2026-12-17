@@ -26,7 +26,7 @@
 //
 // The function reads no table itself; it calls 0057's service-role
 // functions. It never logs a device id, a push token, a door code or a
-// name. Until the seven WALLET_* secrets, the database key and 0057 are all
+// name. Until the five WALLET_* secrets, the database key and 0057 are all
 // there, it answers 503 with nothing in the body.
 //
 // Order: 0057, then this function, then wallet-pass:
