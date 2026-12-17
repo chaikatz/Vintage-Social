@@ -1,15 +1,18 @@
 -- 0057 (supabase/migrations/0057_the_first_hundred_keys.sql): the first
 -- hundred keys.
 --
--- The file over itself first (every migration ran before this file): its
--- eighteen functions as they were, with their grants. Who may do what: the
+-- The file over itself first (every migration ran before this file), with
+-- 0058 after it, as the migrations run (0058 replaces two of the eighteen,
+-- and widens a key's Nº to any whole number from 1): its eighteen
+-- functions as they were, with their grants; then the keys 0058 gave the
+-- members let in before this file, set aside. Who may do what: the
 -- four tables are nobody's but their owner's (not a signed-out visitor's,
 -- not a member's, not an admin's: everything goes through the functions);
 -- a signed-out visitor calls none of the fourteen; a member is told
 -- "Admins only" by the seven for admins, and may call neither the five
 -- for the service role nor the four helpers. Then the story. An admin
 -- issues Nº 14 to Ana: she sees it, Ben sees nothing, and no answer
--- carries its door code; the refusals (Nº 0, 101 and none, Nº 14 again, a
+-- carries its door code; the refusals (Nº 0, -1 and none, Nº 14 again, a
 -- second key for Ana, a suspended member, an applicant, a house account,
 -- nobody, a member who is not an admin). Three evenings, and the
 -- refusals of a name or a day; the list, the latest first, and at most a
@@ -29,8 +32,9 @@
 -- tag, and unregistered. Ana's account deleted: her keys stay, without
 -- her, her admissions and registrations go, and her Nº is free again once
 -- revoked. The member numbers' sequence is as it was. And the way back
--- (supabase/tests/0057_rollback.sql, run as written, twice), then 0057
--- again. Runs in one transaction and rolls back.
+-- (0058's first, supabase/tests/0058_rollback.sql, as 0058 says; then
+-- supabase/tests/0057_rollback.sql, run as written, twice), then 0057 and
+-- 0058 again. Runs in one transaction and rolls back.
 --
 -- A write and the check of what it wrote are never one statement: a
 -- statement reads the tables as they were when it began, whatever the
@@ -56,13 +60,20 @@ create temp table k57_fn as
 
 \o /dev/null
 \ir ../migrations/0057_the_first_hundred_keys.sql
+\ir ../migrations/0058_every_member_a_key.sql
 \o
 
 insert into tests.results (name, expected, actual) values
-  ('0057 over itself: its eighteen functions as they were, with their grants', '18|18',
+  ('0057 over itself, then 0058: its eighteen functions as they were, with their grants', '18|18',
    (select count(*)::text from k57_fn) || '|' ||
    (select count(*)::text from k57_fn f join pg_proc p on p.oid = to_regprocedure(f.sig)
      where md5(p.prosrc) = f.src and p.proacl::text is not distinct from f.acl));
+
+-- 0058 gives every member let in their key, so the members the files
+-- before this one let in hold theirs (04_invite_links.sql's two, and the
+-- fixtures' founder, the admin here). This file asks its questions of keys
+-- from none: theirs are set aside, until its rollback.
+delete from public.member_keys;
 
 -- A statement as a member (null: a signed-out visitor; 'service': the
 -- service role, as the wallet functions call): OK and the first column of
@@ -340,10 +351,10 @@ insert into tests.results (name, expected, actual) values
    tests.k57_val(:'ana', format('select (public.my_key()::text like %L)::text', '%' || :'ana_code' || '%')) || '|' ||
    tests.k57_val(:'admin', format('select count(*)::text from jsonb_array_elements(public.admin_list_keys()) x(e) where e::text like %L',
                                   '%' || :'ana_code' || '%'))),
-  ('the refusals of a number: 0, 101 and none',
-   'ERROR:A key’s number is from 1 to 100.|ERROR:A key’s number is from 1 to 100.|ERROR:A key’s number is from 1 to 100.',
+  ('the refusals of a number (0058: a whole number from 1): 0, -1 and none',
+   'ERROR:A key’s number is a whole number from 1.|ERROR:A key’s number is a whole number from 1.|ERROR:A key’s number is a whole number from 1.',
    tests.k57_val(:'admin', format('select public.admin_issue_key(0, %L)::text', :'ben')) || '|' ||
-   tests.k57_val(:'admin', format('select public.admin_issue_key(101, %L)::text', :'ben')) || '|' ||
+   tests.k57_val(:'admin', format('select public.admin_issue_key(-1, %L)::text', :'ben')) || '|' ||
    tests.k57_val(:'admin', format('select public.admin_issue_key(null, %L)::text', :'ben'))),
   ('Nº 14 again, to Ben: already issued', 'ERROR:Nº 014 is already issued.',
    tests.k57_val(:'admin', format('select public.admin_issue_key(14, %L)::text', :'ben'))),
@@ -553,7 +564,7 @@ insert into tests.results (name, expected, actual) values
    (select pg_temp.k57_adm(said) from k57_said where what = 'ben revoked card')),
   ('the refusals of a status: Nº 30 again, Nº 8, a status that is not lost or revoked, none, a number out of range, a member',
    'ERROR:Nº 030 isn’t issued.|ERROR:Nº 008 isn’t issued.|ERROR:A key is marked lost or revoked.|ERROR:A key is marked lost or revoked.|'
-   || 'ERROR:A key is marked lost or revoked.|ERROR:A key’s number is from 1 to 100.|ERROR:Admins only',
+   || 'ERROR:A key is marked lost or revoked.|ERROR:A key’s number is a whole number from 1.|ERROR:Admins only',
    tests.k57_val(:'admin', 'select public.admin_set_key_status(30, ''revoked'')::text') || '|' ||
    tests.k57_val(:'admin', 'select public.admin_set_key_status(8, ''lost'')::text') || '|' ||
    tests.k57_val(:'admin', 'select public.admin_set_key_status(14, ''issued'')::text') || '|' ||
@@ -592,7 +603,7 @@ select 'the tables'' own guards: ' || g.what, g.expected, pg_temp.k57_try(g.stmt
     (2,  'a second issued key for one member', '23505',
          format('insert into public.member_keys (key_no, holder_id, status, door_code) values (15, %L, ''issued'', private.new_door_code())', :'ana')),
     (3,  'Nº 0', '23514', 'insert into public.member_keys (key_no, status, door_code) values (0, ''made'', private.new_door_code())'),
-    (4,  'Nº 101', '23514', 'insert into public.member_keys (key_no, status, door_code) values (101, ''made'', private.new_door_code())'),
+    (4,  'Nº -1', '23514', 'insert into public.member_keys (key_no, status, door_code) values (-1, ''made'', private.new_door_code())'),
     (5,  'a status of its own', '23514', 'insert into public.member_keys (key_no, status, door_code) values (40, ''stolen'', private.new_door_code())'),
     (6,  'no door code', '23502', 'insert into public.member_keys (key_no, status) values (40, ''made'')'),
     (7,  'a door code in lower case', '23514',
@@ -798,9 +809,11 @@ insert into tests.results (name, expected, actual) values
    (select last_value::text || ',' || is_called::text from public.member_no_seq));
 
 -- ---------------------------------------------------------------------------
--- 11. its way back (run as written, twice), and 0057 again
+-- 11. its way back (0058's first; then 0057's, run as written, twice), and
+-- 0057 and 0058 again
 -- ---------------------------------------------------------------------------
 \o /dev/null
+\ir 0058_rollback.sql
 \ir 0057_rollback.sql
 \ir 0057_rollback.sql
 \o
@@ -817,15 +830,20 @@ insert into tests.results (name, expected, actual) values
 
 \o /dev/null
 \ir ../migrations/0057_the_first_hundred_keys.sql
+\ir ../migrations/0058_every_member_a_key.sql
 \o
 insert into tests.results (name, expected, actual) values
-  ('0057 applied once more: its eighteen functions as they were, with their grants; its tables again, empty', '18|0|0|0|0',
+  ('0057 applied once more, then 0058: its eighteen functions as they were, with their grants; its tables again, empty '
+   || 'but for the key 0058 gives each member already let in',
+   '18|' || (select count(*)::text from public.profiles where status = 'approved' and not is_house and member_no is not null) || '|0|0|0',
    (select count(*)::text from k57_fn f join pg_proc p on p.oid = to_regprocedure(f.sig)
      where md5(p.prosrc) = f.src and p.proacl::text is not distinct from f.acl) || '|' ||
    (select count(*)::text from public.member_keys) || '|' || (select count(*)::text from public.club_events) || '|' ||
    (select count(*)::text from public.event_entries) || '|' || (select count(*)::text from public.wallet_registrations)),
-  ('and a member holds no key, from nothing', 'OK:-|OK:[]',
-   tests.k57_val(:'ben', 'select public.my_key()::text') || '|' || tests.k57_val(:'admin', 'select public.admin_list_keys()::text'));
+  ('and a member holds no key, from nothing; each key there is its holder''s own number, given by the club', 'OK:-|true',
+   tests.k57_val(:'ben', 'select public.my_key()::text') || '|' ||
+   (select coalesce(bool_and(k.status = 'issued' and k.issued_by is null and k.key_no = p.member_no), true)::text
+      from public.member_keys k left join public.profiles p on p.id = k.holder_id));
 
 \pset border 2
 select r.seq, r.name, r.expected, r.actual,
