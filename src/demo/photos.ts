@@ -3,8 +3,9 @@
  *
  * Photographs ship with the app as bundled assets so the demo world looks
  * the same everywhere — on device, in the browser, and offline — with no
- * dependency on a third-party image host. They are real, openly licensed
- * works (CC0 / public domain), cropped to each post's aspect ratio.
+ * dependency on a third-party image host. Most are real, openly licensed
+ * works (CC0 / public domain); some are AI-generated (Higgsfield) and show
+ * fictional people only. All are cropped to each post's aspect ratio.
  *
  * Avatars are generated rather than photographed: putting a real person's
  * face on a fictional member would misrepresent them.
