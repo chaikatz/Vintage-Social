@@ -144,7 +144,7 @@ insert into tests.results (name, expected, actual) values
   ('no "is following you" notice either way', '0',
    tests.i44_now(format('select count(*) from public.activity where type = ''follow'' and ((recipient_id = %L and actor_id = %L) or (recipient_id = %L and actor_id = %L))', :'ivy', :'nat', :'nat', :'ivy'))),
   ('Nat''s welcome names Ivy', 'true',
-   tests.i44_now(format('select message ~ ''^Welcome to VINTAGE\. You are (founding )?member no\. [0-9]{5}\. You and i44\.ivy follow each other\.$'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation''', :'nat'))),
+   tests.i44_now(format('select message ~ ''^Welcome to VINTAGE\. You are (founding )?member no\. [0-9]{5}\. You and i44\.ivy follow each other\.$'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation'' and message like ''Welcome to VINTAGE%%''', :'nat'))),
   ('Ivy''s note names Nat, from Nat, to be pushed', 'moderation|i44.nat joined VINTAGE on your invitation. You follow each other now.|to push',
    pg_temp.i44_notices(:'ivy', :'nat'));
 
@@ -162,7 +162,7 @@ insert into tests.results (name, expected, actual) values
   ('Pia''s counts: one more followed, no follower until she accepts', '0,1',
    tests.i44_now(format('select (p.follower_count - c.follower_count) || '','' || (p.following_count - c.following_count) from public.profiles p join i44_counts c on c.id = p.id where p.id = %L', :'pia'))),
   ('Pam''s welcome does not say they follow each other', 'false',
-   tests.i44_now(format('select message like ''%%follow each other%%'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation''', :'pam'))),
+   tests.i44_now(format('select message like ''%%follow each other%%'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation'' and message like ''Welcome to VINTAGE%%''', :'pam'))),
   ('Pam is told Pia follows her, as any follow is told', 'follow|-|to push',
    pg_temp.i44_notices(:'pam', :'pia')),
   ('Pia accepts the request as any other (followee accepts, 0038)', 'OK',
@@ -186,7 +186,7 @@ insert into tests.results (name, expected, actual) values
   ('Dee''s note names nobody and has no actor', 'moderation|Someone joined VINTAGE on your invitation.|to push',
    pg_temp.i44_notices(:'dee', null)),
   ('Ned''s welcome does not name Dee', 'false',
-   tests.i44_now(format('select message like ''%%i44.dee%%'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation''', :'ned')));
+   tests.i44_now(format('select message like ''%%i44.dee%%'' from public.activity where recipient_id = %L and actor_id is null and type = ''moderation'' and message like ''Welcome to VINTAGE%%''', :'ned')));
 
 -- ---------------------------------------------------------------------------
 -- 4. every other answer, as before
