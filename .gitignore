@@ -17,6 +17,9 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+# Apple Wallet: the pass certificate and key, and any card made by hand (KEYS.md)
+*.pem
+*.pkpass
 
 # Metro
 .metro-health-check*
@@ -28,7 +31,6 @@ yarn-error.*
 
 # macOS
 .DS_Store
-*.pem
 
 # local env files
 .env

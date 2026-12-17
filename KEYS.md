@@ -1,0 +1,228 @@
+# The first hundred keys: Wallet and Reception
+
+Build 76 brings the keys into the app. A member who holds one of the first
+hundred gold keys sees **YOUR KEY · Nº 014 ›** on their profile, and on
+the key screen they can add a card for it to Apple Wallet. The card shows
+the Nº and their name, and a QR code. An admin opens **Reception** at an
+evening and reads that QR with the iPhone's camera to admit them.
+
+This file is the owner's runbook for the server side: Apple's pass
+certificate, the secrets, the order things go live in, a smoke test, the
+way back, App Review, and the certificate's renewal. No secret value is
+written here or anywhere in the repository; secrets go to Supabase only,
+by name.
+
+What the parts are:
+
+- **0057** (`supabase/migrations/0057_the_first_hundred_keys.sql`): the
+  keys, the evenings, the admissions and Wallet's registrations, and the
+  functions that read and change them. Each key has a random code for its
+  card's QR (`door_code`: `VK1` and 64 hex characters), never the member
+  number. The code leaves the database only inside the member's own signed
+  card.
+- **`wallet-pass`** (`supabase/functions/wallet-pass`): makes and signs the
+  member's card, for their own live key only. The app calls it.
+- **`wallet`** (`supabase/functions/wallet`): Apple's web service for the
+  cards. Every card names it, so a later build can update or void a card
+  already in Wallet. In build 76 it keeps the registrations and serves a
+  card's latest version; it sends no pushes yet.
+
+Until every one of the seven secrets below is set, both functions answer
+"not ready", and the app shows no Wallet button and nothing broken. Keys,
+the key screen and Reception work without Wallet: Reception's "By name"
+admits a member by hand.
+
+## 1. Apple: the Pass Type ID and its certificate
+
+In the Apple Developer account (Certificates, Identifiers & Profiles), as
+the Account Holder or an Admin:
+
+1. **Identifiers → + → Pass Type IDs.** Description "VINTAGE key",
+   identifier for example `pass.com.vintage.social.key`. This is
+   `WALLET_PASS_TYPE_ID`. It cannot be changed later without every card
+   being added again.
+2. **The Team ID** is in Membership details (ten characters). This is
+   `WALLET_TEAM_ID`.
+3. **The certificate.** On a Mac, Keychain Access → Certificate Assistant →
+   Request a Certificate From a Certificate Authority, saved to disk (a
+   CSR). In the Pass Type ID, Create Certificate, upload the CSR, download
+   `pass.cer`, and open it so it joins the login keychain with its private
+   key.
+4. **Apple's intermediate.** Download "Worldwide Developer Relations - G4"
+   from Apple's certificate authority page (apple.com/certificateauthority)
+   as `AppleWWDRCAG4.cer`.
+5. Export the certificate **with its private key** from Keychain Access as
+   `pass.p12`, with a password.
+
+Keep `pass.p12` and the PEMs below off shared drives and out of the
+repository (`.gitignore` refuses `*.pem`, `*.p12` and `*.pkpass`). Anyone
+who holds them can make cards in the club's name. If they are ever stolen,
+write to product-security@apple.com and revoke the certificate in the
+developer account. Revoking it breaks every card already in Wallet, so
+every member adds theirs again after the new certificate is set.
+
+## 2. The PEMs
+
+In a terminal, in a private folder (not the repository). The passwords are
+typed at the prompts, so they stay out of the shell's history:
+
+```sh
+read -rs -p "The .p12's password: " P12_PASS; echo; export P12_PASS
+read -rs -p "A new password for the key: " KEY_PASS; echo; export KEY_PASS
+# The pass certificate, as PEM
+openssl pkcs12 -in pass.p12 -clcerts -nokeys -passin env:P12_PASS | openssl x509 -out pass-cert.pem
+# Its private key, as an ENCRYPTED PEM (AES-256) under the new password
+openssl pkcs12 -in pass.p12 -nocerts -nodes -passin env:P12_PASS | openssl pkey -aes256 -passout env:KEY_PASS -out pass-key.pem
+# Apple's intermediate, as PEM
+openssl x509 -inform DER -in AppleWWDRCAG4.cer -out wwdr.pem
+```
+
+(With OpenSSL 3 and an older `.p12`, add `-legacy` to the two `pkcs12`
+commands if they refuse it.) Export the key encrypted, as above: the
+function insists on `WALLET_SIGNER_KEY_PASSWORD` even for a key that has
+none, so that an unencrypted key is never the easy path.
+
+## 3. The secrets
+
+Seven are required; with any one missing or blank, there is no Wallet
+button. One is optional. On staging first, then production, with the
+project's ref:
+
+```sh
+npx supabase secrets set --project-ref <ref> WALLET_PASS_TYPE_ID=pass.com.vintage.social.key
+npx supabase secrets set --project-ref <ref> WALLET_TEAM_ID=<team id>
+npx supabase secrets set --project-ref <ref> WALLET_SIGNER_CERT_PEM="$(cat pass-cert.pem)"
+npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PEM="$(cat pass-key.pem)"
+npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PASSWORD="$KEY_PASS"
+npx supabase secrets set --project-ref <ref> WALLET_WWDR_CERT_PEM="$(cat wwdr.pem)"
+npx supabase secrets set --project-ref <ref> WALLET_AUTH_SECRET="$(openssl rand -hex 32)"
+# Optional: the back of the card's contact line (vintagesocial.app when not set)
+npx supabase secrets set --project-ref <ref> WALLET_CONTACT=vintagesocial.app
+unset P12_PASS KEY_PASS
+```
+
+The same values can be pasted into the dashboard instead (Edge Functions →
+Secrets), one name at a time.
+
+| Name | What it is |
+|---|---|
+| `WALLET_PASS_TYPE_ID` | The Pass Type ID (step 1) |
+| `WALLET_TEAM_ID` | The Team ID (step 1) |
+| `WALLET_SIGNER_CERT_PEM` | The pass certificate, PEM |
+| `WALLET_SIGNER_KEY_PEM` | Its private key, encrypted PEM |
+| `WALLET_SIGNER_KEY_PASSWORD` | That key's password |
+| `WALLET_WWDR_CERT_PEM` | Apple's WWDR G4 intermediate, PEM |
+| `WALLET_AUTH_SECRET` | A random secret, made once: each card's token for Wallet's web service is worked out from it. **Never change it** once cards exist, or Wallet can no longer ask about them. |
+| `WALLET_CONTACT` (optional) | The contact line on the back of the card |
+
+The functions read them by name and never log a value. When one is
+missing, the function's log says which name, and only the name. Delete
+the PEMs from the private folder once the secrets are set, keeping
+`pass.p12` and its password somewhere safe for renewal.
+
+## 4. The order
+
+1. **The Privacy Policy and the App Store privacy label** say what 0057
+   keeps: keys (Nº, holder, dates), admissions to evenings (who, which
+   evening, when, which admin), and Wallet's device ids and push tokens.
+   0057's header says so too. This is the owner's wording, and comes
+   first.
+2. **0057 on staging**, then on production, in the SQL Editor, as one
+   script. Its RLS test is `supabase/tests/37_keys_0057.sql`.
+3. **Deploy `wallet`**, then **`wallet-pass`**, both with the platform's
+   JWT check off (each checks its caller itself):
+
+   ```sh
+   npx supabase functions deploy wallet --project-ref <ref> --no-verify-jwt
+   npx supabase functions deploy wallet-pass --project-ref <ref> --no-verify-jwt
+   ```
+
+   Deploy them with the CLI, not the dashboard's editor: `wallet` uses
+   `wallet-pass`'s files from the folder next to it, and the CLI bundles
+   them.
+4. **The secrets** (section 3). Until all seven are set, the app shows no
+   Wallet button; nothing else waits for them.
+5. **Build 76.** Before the EAS build, on a real install (not a linked
+   `node_modules`), run `npx expo install --check`: build 76 adds
+   `expo-camera` for Reception, and its version must be the one SDK 54
+   expects. Then the EAS build and TestFlight, as usual.
+
+A build-76 app running before 0057 shows no key line; Keys and Reception
+say they need 0057; the Wallet button never shows. Builds 75 and earlier
+call nothing new.
+
+## 5. Smoke test (staging, TestFlight)
+
+1. **Admin → Keys.** Find a test member, issue them Nº 014 ("Issue
+   Nº 014"). Their profile now shows **YOUR KEY · Nº 014 ›**.
+2. As that member, open the key. **Add to Apple Wallet**, then Add on
+   Apple's sheet. The key screen says **In Wallet**. In Wallet, the card
+   shows the Nº, the name and the QR; its back shows "Keyholder since",
+   the house line and the contact.
+3. As an admin, **Admin → Reception**, New evening (today), then hold the
+   card's QR in the frame: the member's portrait, first name, and "In at
+   21:14".
+4. Read the same card again: **"Already in since 21:14"**, in amber.
+5. As the member, **Report lost** on the key screen. Read the card again
+   at Reception: **"Reported lost on …"**. The profile line is gone.
+6. In the function logs, `wallet-pass` and `wallet` say which database key
+   they use, and nothing else about a member.
+
+## 6. The way back
+
+- **Wallet only:** unset the seven secrets
+  (`npx supabase secrets unset --project-ref <ref> WALLET_PASS_TYPE_ID …`).
+  The Wallet button disappears at once. Cards already added stay in
+  Wallet; their QR still admits at Reception while the key is live, since
+  Reception checks each card's code against the database.
+- **Everything:** delete both functions
+  (`npx supabase functions delete wallet-pass --project-ref <ref>`, then
+  `wallet`), then run `supabase/tests/0057_rollback.sql` in the SQL
+  Editor. Build 76 then shows no key line, as before 0057. Every key,
+  evening and admission is gone with it, so export what should be kept
+  first.
+
+## 7. App Review
+
+The review account holds no key unless one is issued to it, so the
+reviewer sees no key line, no key screen and no Wallet button. That is
+the expected state, and the review notes can say so:
+
+> Keys are physical gold keys the club hands to its first hundred members
+> in person. A member who holds one sees "YOUR KEY" on their profile and
+> can add a membership card for it to Apple Wallet; admins admit members
+> at the club's evenings by reading that card's QR code ("Reception",
+> Admin). The review account holds no key. The camera is used for
+> photographs and, for admins, to read a member's card at Reception.
+
+Whether to issue the review account a key, so the reviewer can see the
+key screen and add the card, is the owner's call: Admin → Keys can issue
+it any free Nº (Wallet then needs the secrets set on production).
+Revoking it afterwards frees the Nº.
+
+## 8. Renewing the certificate
+
+Apple's pass certificates expire (check the date in the developer
+account; set a reminder a month before). Apple says an expired
+certificate leaves cards already in Wallet working, but no card can be
+made or updated with it. To renew:
+make a new certificate for the **same** Pass Type ID (section 1, step 3),
+make the PEMs again (section 2), and set `WALLET_SIGNER_CERT_PEM`,
+`WALLET_SIGNER_KEY_PEM` and `WALLET_SIGNER_KEY_PASSWORD` again. Keep
+`WALLET_PASS_TYPE_ID`, `WALLET_TEAM_ID` and `WALLET_AUTH_SECRET` as they
+are. No deploy is needed. If Apple issues a new WWDR intermediate, set
+`WALLET_WWDR_CERT_PEM` too.
+
+## 9. What build 77 adds
+
+- **Updates and voiding pushed to Wallet** (APNs with the pass
+  certificate): a lost or revoked key's card turns void on the phone, and
+  a card can change after it was added. Build 76 already keeps each
+  card's registrations, so no member adds their card again.
+- **Per-evening codes**: the card shows an evening's code, so a
+  screenshot of an old card stops working.
+- **The key's chip (NFC)**: reading the NTAG 424 DNA chip in each key at
+  Reception. The tap's check is already written and tested
+  (`supabase/functions/_shared/sun.ts`) and 0057 has the chip's columns;
+  the reader needs the NFC capability in the signing profile, which build
+  76 does not add.

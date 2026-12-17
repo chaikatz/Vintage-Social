@@ -49,3 +49,22 @@ double_confirm_changes = false
 # `npx supabase functions deploy push --project-ref <ref> --no-verify-jwt`.
 [functions.push]
 verify_jwt = false
+
+# The wallet-pass function's caller is the app (build 76, the key screen),
+# with the member's own session token. The function checks that token
+# itself (auth.getUser) before it reads anything, and makes a card only for
+# the caller's own live key. The platform's own JWT check is off for it, as
+# for push: it understands only the legacy JWT keys, which stop working at
+# the end of 2026. Deploy it after wallet (KEYS.md) with
+# `npx supabase functions deploy wallet-pass --project-ref <ref> --no-verify-jwt`.
+[functions.wallet-pass]
+verify_jwt = false
+
+# The wallet function's caller is Apple's Wallet (its PassKit web service),
+# which sends no Supabase key: the routes about one card carry that card's
+# own token ("ApplePass", HMAC of its serial under WALLET_AUTH_SECRET),
+# checked before anything is read. The platform's own JWT check is off for
+# it. Deploy it after 0057 and before wallet-pass (KEYS.md) with
+# `npx supabase functions deploy wallet --project-ref <ref> --no-verify-jwt`.
+[functions.wallet]
+verify_jwt = false
