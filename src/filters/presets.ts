@@ -29,6 +29,57 @@ export const FILTERS: readonly FilterSpec[] = [
     adjustments: NEUTRAL_ADJUSTMENTS,
     artifacts: NO_ARTIFACTS,
   },
+  // The newer films come straight after "None", so they are the first a
+  // member sees in the tray. They are made from the same five adjustments
+  // and the same film artifacts as every other stock, so the GL bake, the
+  // video bake, the live overlay and the web all draw them without change.
+  {
+    // Early-2000s home video: blue pulled out of the whites so sun and sand
+    // go cream-yellow, the shadows lifted towards a sea-green, a little
+    // blown out. Temperature and tint sit at the top of their range.
+    id: "camcorder",
+    name: "Camcorder",
+    description: "Holiday tape from ’03 — sun-yellow, sea-green, a little blown out.",
+    adjustments: { brightness: 0.1, contrast: 0.86, saturation: 1.2, temperature: 1, tint: 1 },
+    artifacts: { fade: 0.46, fadeColor: [0.58, 0.92, 0.6], vignette: 0.12, grain: 0.22 },
+    dateStampDefault: true,
+  },
+  {
+    id: "digicam",
+    name: "Digicam",
+    description: "A 2004 point-and-shoot — cold, crisp, flash on.",
+    adjustments: { brightness: 0.1, contrast: 1.24, saturation: 1.15, temperature: -0.55, tint: -0.06 },
+    artifacts: { fade: 0.04, fadeColor: [0.86, 0.9, 0.98], vignette: 0.1, grain: 0.08 },
+    dateStampDefault: true,
+  },
+  {
+    id: "super-eight",
+    name: "Super 8",
+    description: "Home movies — amber light, heavy grain, dark at the edges.",
+    adjustments: { brightness: 0, contrast: 1.1, saturation: 0.85, temperature: 0.85, tint: -0.25 },
+    artifacts: { fade: 0.28, fadeColor: [0.98, 0.78, 0.58], vignette: 0.65, grain: 0.6 },
+  },
+  {
+    id: "cross",
+    name: "Cross",
+    description: "Slide film in the wrong chemistry — loud greens, cyan skies.",
+    adjustments: { brightness: 0.02, contrast: 1.3, saturation: 1.3, temperature: 0.3, tint: 0.6 },
+    artifacts: { fade: 0.24, fadeColor: [0.5, 0.7, 1.0], vignette: 0.28, grain: 0.16 },
+  },
+  {
+    id: "drive-in",
+    name: "Drive-In",
+    description: "The late show — teal shadows, warm faces.",
+    adjustments: { brightness: -0.02, contrast: 1.18, saturation: 1.15, temperature: 0.7, tint: -0.08 },
+    artifacts: { fade: 0.5, fadeColor: [0.16, 0.52, 0.6], vignette: 0.32, grain: 0.2 },
+  },
+  {
+    id: "toy",
+    name: "Toy",
+    description: "A plastic lens — colour turned up, the corners falling dark.",
+    adjustments: { brightness: 0, contrast: 1.3, saturation: 1.35, temperature: 0.18, tint: 0.05 },
+    artifacts: { fade: 0.04, fadeColor: [0.8, 0.8, 0.8], vignette: 0.85, grain: 0.2 },
+  },
   {
     id: "archive-bw",
     name: "Archive",

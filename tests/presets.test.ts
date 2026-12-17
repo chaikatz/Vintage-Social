@@ -3,8 +3,8 @@ import { FILTERS, NO_FILTER_ID, dateStampStartsOn, getFilter, isNoFilter } from 
 import { applyMatrix, buildColorMatrix } from "@/filters/colorMatrix";
 
 describe("VINTAGE filter presets", () => {
-  it("ships no film and fourteen films, no film first", () => {
-    expect(FILTERS).toHaveLength(15);
+  it("ships no film and twenty films, no film first", () => {
+    expect(FILTERS).toHaveLength(21);
     expect(FILTERS[0].id).toBe(NO_FILTER_ID);
     expect(isNoFilter(FILTERS[0].id)).toBe(true);
     expect(isNoFilter("seventy")).toBe(false);
@@ -28,6 +28,12 @@ describe("VINTAGE filter presets", () => {
     // Ids are stored on posts — renaming any of these is a breaking change.
     expect(ids).toEqual([
       "none",
+      "camcorder",
+      "digicam",
+      "super-eight",
+      "cross",
+      "drive-in",
+      "toy",
       "archive-bw",
       "seventy",
       "alpine",
@@ -98,6 +104,12 @@ describe("VINTAGE filter presets", () => {
     expect(dateStampStartsOn("ninety-eight")).toBe(true);
     expect(dateStampStartsOn("cassette")).toBe(true);
     expect(dateStampStartsOn("midnight")).toBe(true);
+    expect(dateStampStartsOn("camcorder")).toBe(true);
+    expect(dateStampStartsOn("digicam")).toBe(true);
+    expect(dateStampStartsOn("super-eight")).toBe(false);
+    expect(dateStampStartsOn("cross")).toBe(false);
+    expect(dateStampStartsOn("drive-in")).toBe(false);
+    expect(dateStampStartsOn("toy")).toBe(false);
     expect(dateStampStartsOn("instant")).toBe(false);
     expect(dateStampStartsOn("alpine")).toBe(false);
   });
@@ -109,6 +121,45 @@ describe("VINTAGE filter presets", () => {
     }
     const names = FILTERS.map((f) => f.name);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("keeps every film that shipped before the newer ones, unchanged in order", () => {
+    const ids = FILTERS.map((f) => f.id);
+    const before = ["none", "archive-bw", "seventy", "alpine", "riviera", "ninety-eight", "instant", "chrome-64", "neutral-aged", "ember", "bleach", "cassette", "peach", "midnight", "postcard"];
+    expect(ids.filter((id) => before.includes(id))).toEqual(before);
+  });
+
+  it("camcorder turns white sun cream-yellow and leans green", () => {
+    const spec = getFilter("camcorder");
+    const m = buildColorMatrix(spec.adjustments, spec.monochrome);
+    const [r, g, b] = applyMatrix(m, [1, 1, 1, 1]).map((c) => Math.min(1, Math.max(0, c)));
+    // Blue is pulled out of the whites; red and green stay up.
+    expect(r - b).toBeGreaterThan(0.1);
+    expect(g - b).toBeGreaterThan(0.1);
+    // A mid-grey, after the matrix and the shader's fade step (the lift
+    // towards the paper colour, as in FRAGMENT_SHADER), comes out greener
+    // than it is red: yellow-green, not orange.
+    const lift = spec.artifacts.fade * 0.38;
+    const [mr, mg] = applyMatrix(m, [0.5, 0.5, 0.5, 1])
+      .slice(0, 3)
+      .map((c, i) => {
+        const v = Math.min(1, Math.max(0, c));
+        return v + (spec.artifacts.fadeColor[i] - v) * lift * (1 - v);
+      });
+    expect(mg).toBeGreaterThan(mr);
+    // Shadows lift towards a sea-green paper.
+    const [fr, fg, fb] = spec.artifacts.fadeColor;
+    expect(fg).toBeGreaterThan(fr);
+    expect(fg).toBeGreaterThan(fb);
+  });
+
+  it("digicam cools the image and drive-in lifts its shadows teal", () => {
+    const cam = getFilter("digicam");
+    const [r, , b] = applyMatrix(buildColorMatrix(cam.adjustments, cam.monochrome), [0.5, 0.5, 0.5, 1]);
+    expect(b).toBeGreaterThan(r);
+    const [tr, tg, tb] = getFilter("drive-in").artifacts.fadeColor;
+    expect(tg).toBeGreaterThan(tr);
+    expect(tb).toBeGreaterThan(tr);
   });
 
   it("falls back to the neutral filter for unknown ids", () => {
