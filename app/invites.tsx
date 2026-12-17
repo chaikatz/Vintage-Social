@@ -28,6 +28,8 @@ import { inviteShareContent, inviteUrl, inviteUrlLabel } from "@/utils/inviteLin
 import { invitationDay } from "@/utils/inviteShare";
 import { ruleWidth } from "@/components/gate/rule";
 import { waitOnInviteSheet } from "@/utils/inviteSheet";
+import { fetchMyKey } from "@/api/keys";
+import { KeyButton } from "@/components/keys/KeyButton";
 
 // A row that breaks this screen breaks only this screen, with the way back on its
 // page as well as in its header: a screen opened from a link has no back button
@@ -60,6 +62,11 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * the short rule, as they are at the door. A member's old shared link,
  * from before invitations were made one at a time, is shown while it
  * still lets people in, and can be closed.
+ *
+ * Above the card's top-right corner, the member's own key (0058: every
+ * member receives theirs when they're accepted), which opens it
+ * (app/key.tsx). A member who holds none (one whose key was reported lost,
+ * an account without a member number) sees nothing there.
  */
 
 export default function Invitations() {
@@ -75,6 +82,8 @@ export default function Invitations() {
     queryFn: () => fetchJoinedWithMyInvitation(myId),
     enabled: Boolean(myId),
   });
+  // The member's own key, under the key screen's own query (null before 0057, and for a member who holds none).
+  const myKey = useQuery({ queryKey: ["my-key", myId], queryFn: fetchMyKey, enabled: Boolean(myId) });
 
   // Every hook lives above the loading return below. One declared after it
   // ran on some renders and not others, and React threw the moment the
@@ -180,6 +189,12 @@ export default function Invitations() {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.scroll}>
+        {/* Your key, above the card's top-right corner: its place is kept while it is read, so the card stays put. */}
+        {myKey.data || myKey.isLoading ? (
+          <View style={styles.keyRow}>
+            {myKey.data ? <KeyButton keyNo={myKey.data.key_no} onPress={() => router.push("/key")} /> : null}
+          </View>
+        ) : null}
         {/* What the other person receives, shown to the person sending it. */}
         <View style={styles.card}>
           <Wordmark style={styles.cardBrand} tagline="Members only" />
@@ -282,6 +297,10 @@ export default function Invitations() {
 
 const styles = StyleSheet.create({
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxl },
+
+  // Your key (KeyButton): right above the card's top-right corner, its right edge on the card's, the row as tall as
+  // its 44-point target.
+  keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.sm, marginBottom: spacing.xs },
 
   // The card a member hands over, printed like the door: the name small in
   // the corner, the V, and who it is for beneath. It is a card, the thing

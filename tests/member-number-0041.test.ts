@@ -118,9 +118,9 @@ describe("the number on a profile and a print", () => {
       "app/year-share.tsx",
       "app/settings.tsx",
       "app/admin/members.tsx",
-      // The first hundred keys (0057): Admin → Keys writes in a member's own number as their key's Nº only when they
-      // chose to show it (suggestedKeyNo, below), and says it beside their name, as Members does; a key's holder carries
-      // it, read by admins alone.
+      // The members' keys (0057, 0058): every member's key is their own number (the owner's choice), so Admin → Keys
+      // writes it in when a key is issued by hand (suggestedKeyNo, below), and says it beside their name, as Members
+      // does; a key's holder carries it, read by admins alone.
       "app/admin/keys.tsx",
       // Your key says, to the member alone, when its Nº is their own number: the card shows it whatever they chose.
       "app/key.tsx",
@@ -135,11 +135,20 @@ describe("the number on a profile and a print", () => {
     expect(code("app/admin/members.tsx")).toMatch(/if \(member\.member_no !== null\) parts\.push\(formatMemberNumber\(member\.member_no\)\);/);
   });
 
-  it("is a key's Nº only when the member chose to show it, and only ever written in for the admin to keep or change", () => {
-    // The Wallet card prints the Nº beside the member's name, for anyone who sees it.
+  it("is every member's key's Nº, whatever they chose here (0058, the owner's choice), and by hand only ever written in for the admin to keep or change", () => {
+    // Since 0058 every member is given their key with their own number as its Nº, which the Wallet card prints beside
+    // their name for anyone who sees it, whatever they chose here; the key screen tells them so before they add it.
+    // Issued by hand (a key lost or revoked), the same number is written in, and never given without the admin seeing it.
+    const sql = readFileSync(path.join(root, "supabase/migrations/0058_every_member_a_key.sql"), "utf8").replace(/--.*$/gm, "");
+    const give = sql.slice(sql.indexOf("create or replace function private.give_member_key("), sql.indexOf("revoke execute on function private.give_member_key("));
+    expect(give).toContain("select p.member_no into v_no");
+    expect(give).toContain("values (v_no, p_member, 'issued', private.new_door_code(), now(), null, now(), null, now());");
+    expect(give).not.toMatch(/show_member_no/);
     const keys = code("src/utils/keys.ts");
     const suggest = keys.slice(keys.indexOf("export function suggestedKeyNo("), keys.indexOf("export interface ShownAdmission"));
-    expect(suggest).toMatch(/^export function suggestedKeyNo\([\s\S]*?\): number \| null \{\s*if \(!showsMemberNumber\(member\)\) return null;/);
+    expect(suggest).toMatch(/^export function suggestedKeyNo\(member: \{ member_no: number \| null \}, records: [^)]*\): number \| null \{/);
+    expect(suggest).not.toMatch(/showsMemberNumber|show_member_no/);
+    expect(code("app/key.tsx")).toContain('"Your Nº is your member number. It shows on the card to anyone who sees it."');
     const screen = code("app/admin/keys.tsx");
     expect(screen).toMatch(/suggested !== null \? String\(suggested\) : undefined,/);
     expect(screen).not.toMatch(/return confirmIssue\(suggested/);

@@ -5,20 +5,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { code, hooksAfterFirstReturn, root } from "./helpers/screenSource";
 
 /**
- * The first hundred keys on screen (build 76): the line on your own
- * profile, your key's page with its Wallet card, the admins' Keys, and
- * Reception. Read from the source, for what only the source can show (no
- * screen can be drawn here), and the two small parts that can be drawn
- * (the profile's line, Reception's result) drawn over React Native
- * stand-ins (tests/helpers/rnStandIns.ts).
+ * The members' keys on screen (builds 76 to 78): your key above your
+ * invitation card on Invitations, your key's page with the turning gold
+ * key and its Wallet card, the admins' Keys, and Reception. Read from the
+ * source, for what only the source can show (no screen can be drawn
+ * here), and the two small parts that can be drawn (the key on
+ * Invitations, Reception's result) drawn over React Native stand-ins
+ * (tests/helpers/rnStandIns.ts).
  */
 
 vi.mock("react-native", async () => (await import("./helpers/rnStandIns")).rn);
 vi.mock("@/components/Avatar", async () => ({ Avatar: (await import("./helpers/rnStandIns")).standIn("Avatar") }));
+vi.mock("@expo/vector-icons/Feather", async () => ({ default: (await import("./helpers/rnStandIns")).standIn("Feather") }));
 
 const { colors, type } = await import("@/theme");
 const { KEY_AMBER } = await import("@/components/keys/palette");
-const { KeyLine } = await import("@/components/keys/KeyLine");
+const { KeyButton } = await import("@/components/keys/KeyButton");
 const { AdmissionCard } = await import("@/components/keys/AdmissionCard");
 const { clearDrawn, drawn, drawnOf, textNamed } = await import("./helpers/rnStandIns");
 const { notOurCard } = await import("@/utils/keys");
@@ -29,7 +31,7 @@ const APP_FILES = [
   "app/key.tsx",
   "app/admin/keys.tsx",
   "app/admin/reception.tsx",
-  "src/components/keys/KeyLine.tsx",
+  "src/components/keys/KeyButton.tsx",
   "src/components/keys/AdmissionCard.tsx",
   "src/components/keys/palette.ts",
   "src/utils/keys.ts",
@@ -45,59 +47,84 @@ const RECOVER_WITH_BACK = /^export \{ RecoverPageWithBack as ErrorBoundary \} fr
 describe("your own profile", () => {
   const profile = code("app/(tabs)/profile.tsx");
 
-  it("reads your key once you are signed in, before the page waits for your profile", () => {
-    expect(profile).toMatch(/^import \{ KeyLine \} from "@\/components\/keys\/KeyLine";$/m);
-    expect(profile).toMatch(/^import \{ fetchMyKey \} from "@\/api\/keys";$/m);
-    const query = 'const myKey = useQuery({ queryKey: ["my-key", userId], queryFn: fetchMyKey, enabled: Boolean(userId), staleTime: 5 * 60_000 });';
-    expect(profile).toContain(query);
-    expect(profile.indexOf(query)).toBeLessThan(profile.indexOf("if (!profile) {"));
+  it("no longer has a key line: your key is on Invitations, a tap away", () => {
+    expect(profile).not.toMatch(/KeyLine|fetchMyKey|my_key|"my-key"|YOUR KEY|"\/key"/);
+    expect(existsSync(path.join(root, "src/components/keys/KeyLine.tsx"))).toBe(false);
+    expect(profile).toContain('onPress={() => router.push("/invites")}');
     expect(hooksAfterFirstReturn(profile)).toEqual([]);
-  });
-
-  it("shows the line under your header, above On this day's line, only while you hold a live key", () => {
-    expect(profile).toMatch(
-      /\n {6}\/>\n {6}\{myKey\.data \? <KeyLine keyNo=\{myKey\.data\.key_no\} onPress=\{\(\) => router\.push\("\/key"\)\} \/> : null\}\n {6}\{memories\.length > 0 \? <OnThisDayLine /,
-    );
-    expect(profile.match(/<KeyLine /g)).toHaveLength(1);
   });
 
   it("leaves ProfileHeader alone: it draws other members' pages too", () => {
     const header = code("src/components/ProfileHeader.tsx");
-    expect(header).not.toMatch(/KeyLine|fetchMyKey|my_key|keys"/);
-    expect(code("app/user/[username].tsx")).not.toMatch(/KeyLine|fetchMyKey/);
+    expect(header).not.toMatch(/KeyLine|KeyButton|fetchMyKey|my_key|keys"/);
+    expect(code("app/user/[username].tsx")).not.toMatch(/KeyLine|KeyButton|fetchMyKey/);
   });
 });
 
-describe("the line", () => {
-  const line = code("src/components/keys/KeyLine.tsx");
+describe("your key on Invitations", () => {
+  const invites = code("app/invites.tsx");
+  const row =
+    '{myKey.data || myKey.isLoading ? (\n          <View style={styles.keyRow}>\n            {myKey.data ? <KeyButton keyNo={myKey.data.key_no} onPress={() => router.push("/key")} /> : null}\n          </View>\n        ) : null}';
 
-  it("is a button to VoiceOver, said as a number, and opens your key", () => {
-    expect(line).toContain('testID="profile-key"');
-    expect(line).toContain('accessibilityRole="button"');
-    expect(line).toContain("accessibilityLabel={keyLineLabel(keyNo)}");
-    expect(line).toContain('accessibilityHint="Opens your key."');
-    expect(line).toContain("maxFontSizeMultiplier={TYPE_CAP}");
-    expect(line).toMatch(/const TYPE_CAP = 2;/);
+  it("reads your key under the key screen's own query, before the page waits for your invitations", () => {
+    expect(invites).toMatch(/^import \{ fetchMyKey \} from "@\/api\/keys";$/m);
+    expect(invites).toMatch(/^import \{ KeyButton \} from "@\/components\/keys\/KeyButton";$/m);
+    const query = 'const myKey = useQuery({ queryKey: ["my-key", myId], queryFn: fetchMyKey, enabled: Boolean(myId) });';
+    expect(invites).toContain(query);
+    expect(invites.indexOf(query)).toBeLessThan(invites.indexOf("if (mine.isLoading || !mine.data) {"));
+    expect(hooksAfterFirstReturn(invites)).toEqual([]);
+    // The key screen's own: a key reported lost there (set to null) is gone from here at once, and Keys' changes
+    // (["my-key"] read again) reach it too.
+    expect(code("app/key.tsx")).toMatch(/queryKey: \["my-key", userId\],\s*queryFn: fetchMyKey,/);
+    expect(code("app/key.tsx")).toContain('queryClient.setQueryData(["my-key", userId], null);');
+    expect(code("app/admin/keys.tsx")).toContain('queryClient.invalidateQueries({ queryKey: ["my-key"] }),');
   });
 
-  it("is set as On this day's line is, in the MEMBER line's type, and reads nothing itself", () => {
-    expect(line).toMatch(/marginHorizontal: spacing\.lg,/);
-    expect(line).toMatch(/paddingVertical: spacing\.md,/);
-    expect(line).toMatch(/borderBottomWidth: StyleSheet\.hairlineWidth,/);
-    expect(line).toMatch(/borderColor: colors\.border,/);
-    expect(line).toMatch(/minHeight: 44,/);
-    expect(line).toMatch(/pressed: \{ opacity: 0\.6 \}/);
-    expect(line).toMatch(/text: \{ fontFamily: type\.mono, fontSize: 9, letterSpacing: 1\.6, color: colors\.accent \}/);
-    expect(line).not.toMatch(/useQuery|fetch|supabase/);
+  it("sits right above the card's top-right corner, only while you hold a key, its place kept while it is read", () => {
+    expect(invites).toContain(row);
+    expect(invites.match(/<KeyButton /g)).toHaveLength(1);
+    // The first thing on the page, straight before the card.
+    const scroll = invites.indexOf("<ScrollView contentContainerStyle={styles.scroll}>");
+    expect(scroll).toBeGreaterThan(0);
+    expect(invites.slice(scroll + "<ScrollView contentContainerStyle={styles.scroll}>".length).trimStart().startsWith(row)).toBe(true);
+    expect(invites.slice(invites.indexOf(row) + row.length).trimStart().startsWith("<View style={styles.card}>")).toBe(true);
+    // At the right, on the card's own edge (the page's padding), as tall as the button's target.
+    expect(invites).toContain(
+      'keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.sm, marginBottom: spacing.xs },',
+    );
   });
 
-  it("draws YOUR KEY · Nº 014 ›", () => {
+  it("draws a key and YOUR KEY in the accent, a 44-point button that VoiceOver says as a number, and opens your key", () => {
     clearDrawn();
-    renderToStaticMarkup(React.createElement(KeyLine, { keyNo: 14, onPress: () => undefined }));
+    let opened = 0;
+    renderToStaticMarkup(React.createElement(KeyButton, { keyNo: 14, onPress: () => (opened += 1) }));
     const pressable = drawnOf("Pressable")[0];
-    expect(pressable.props).toMatchObject({ testID: "profile-key", accessibilityLabel: "Your key, number 14", accessibilityHint: "Opens your key." });
-    const words = textNamed("YOUR KEY · Nº 014 ›");
-    expect(words?.style).toMatchObject({ fontFamily: type.mono, fontSize: 9, letterSpacing: 1.6, color: colors.accent });
+    expect(pressable.props).toMatchObject({
+      testID: "invites-key",
+      accessibilityRole: "button",
+      accessibilityLabel: "Your key, number 14",
+      accessibilityHint: "Opens your key.",
+    });
+    expect(pressable.style).toMatchObject({ minHeight: 44, minWidth: 44, justifyContent: "flex-end" });
+    (pressable.props.onPress as () => void)();
+    expect(opened).toBe(1);
+    expect(drawnOf("Feather")).toHaveLength(1);
+    expect(drawnOf("Feather")[0].props).toMatchObject({ name: "key", color: colors.accent });
+    const words = textNamed("Your key");
+    expect(words?.style).toMatchObject({ fontFamily: type.mono, fontSize: 10, textTransform: "uppercase", color: colors.accent });
+    expect(words?.props.maxFontSizeMultiplier).toBe(2);
+  });
+
+  it("says a Nº past the first hundred whole", () => {
+    clearDrawn();
+    renderToStaticMarkup(React.createElement(KeyButton, { keyNo: 1204, onPress: () => undefined }));
+    expect(drawnOf("Pressable")[0].props.accessibilityLabel).toBe("Your key, number 1204");
+  });
+
+  it("reads nothing itself, and is never in the danger colour", () => {
+    const button = code("src/components/keys/KeyButton.tsx");
+    expect(button).not.toMatch(/useQuery|fetch|supabase/);
+    expect(button).not.toMatch(/colors\.(danger|like|badge)\b/);
   });
 });
 
@@ -122,18 +149,23 @@ describe("your key's page", () => {
     expect(page).toContain('const pass = card.data?.kind === "ready" ? card.data.pass : null;');
   });
 
-  it("shows the gold key, its Nº, since when, and one of the hundred", () => {
-    expect(page).toContain('const KEY_PICTURE = require("../assets/brand/key.png");');
-    expect(page).toMatch(/<Image source=\{KEY_PICTURE\} style=\{styles\.picture\} contentFit="contain" accessibilityLabel="The gold key" \/>/);
-    expect(page).toMatch(/picture: \{ width: "100%", aspectRatio: 1320 \/ 400,/);
+  it("shows your own gold key in 3D first, cut and engraved for your Nº, then the Nº, since when, and one of the first hundred only for Nº 1 to 100", () => {
+    expect(page).toMatch(/^import \{ Key3D \} from "@\/components\/keys\/Key3D";$/m);
+    expect(page).toContain("<Key3D keyNo={key.key_no} style={styles.hero} />");
+    expect(page.match(/<Key3D /g)).toHaveLength(1);
+    expect(page).not.toMatch(/KEY_PICTURE|assets\/brand\/key\.png|<Image /);
+    expect(page.indexOf("<Key3D ")).toBeLessThan(page.indexOf("{keyNumberText(key.key_no)}"));
     expect(page).toContain("{keyNumberText(key.key_no)}");
     expect(page).toMatch(/number: \{ fontFamily: type\.serif, fontSize: 34, letterSpacing: 2,/);
-    expect(page).toContain("`Keyholder since ${signatureDate(key.issued_at)}`");
-    expect(page).toContain(">One of the first hundred.<");
+    expect(page).toContain("`Since ${signatureDate(key.issued_at)}`");
+    expect(page).not.toContain("Keyholder since");
+    expect(page).toContain("{isFirstHundred(key.key_no) ? <Text style={styles.hundred}>One of the first hundred.</Text> : null}");
+    expect(page.match(/One of the first hundred\./g)).toHaveLength(1);
     expect(page).toMatch(/hundred: \{ \.\.\.type\.caption, color: colors\.inkFaint,/);
   });
 
-  it("draws the key from a PNG of the render, on transparent, 1320 by 400", () => {
+  it("keeps the still the 3D key falls back to: a PNG of the render, on transparent, 1320 by 400", () => {
+    expect(code("src/components/keys/Key3D.tsx")).toContain('const STILL = require("../../../assets/brand/key.png");');
     const file = path.join(root, "assets/brand/key.png");
     expect(existsSync(file)).toBe(true);
     const png = readFileSync(file);
@@ -178,7 +210,9 @@ describe("your key's page", () => {
   });
 
   it("says when there is no key, or it could not be read", () => {
-    expect(page).toContain('<EmptyState title="No key" body="The club issues the first hundred keys in the app." />');
+    expect(page).toContain(
+      '<EmptyState title="No key" body="Every member receives their key when they’re accepted. A key reported lost is issued again by the club." />',
+    );
     expect(page).toContain('<LoadFailed what="your key" onRetry={() => myKey.refetch()} />');
   });
 });
@@ -186,103 +220,72 @@ describe("your key's page", () => {
 describe("Admin → Keys", () => {
   const keys = code("app/admin/keys.tsx");
 
-  it("reads the keys and, to issue one, the members under the Members screen's own key", () => {
+  it("reads the keys and, to issue one by hand, the members under the Members screen's own key", () => {
     expect(keys).toMatch(/queryKey: \["admin-keys"\],\s*queryFn: fetchKeys,\s*enabled: isAdmin,\s*\}\);/);
     expect(keys).toMatch(/const settledQ = useDebounced\(q, 250\);/);
     expect(keys).toMatch(/queryKey: \["admin-members", settledQ\],\s*queryFn: \(\) => fetchMembers\(settledQ\),\s*enabled: isAdmin,\s*placeholderData: keepPreviousData,/);
     expect(code("app/admin/members.tsx")).toMatch(/queryKey: \["admin-members", settledQ\],\s*queryFn: \(\) => fetchMembers\(settledQ\),/);
   });
 
-  it("lists the hundred, under the lead and the count", () => {
-    expect(keys).toContain("data={data ? slots : []}");
-    expect(keys).toContain("const slots = useMemo(() => keySlots(keys.data), [keys.data]);");
-    expect(keys).toContain(">The first hundred keys. A member’s key shows on their profile, ready for Apple Wallet.<");
-    expect(keys).toContain("{keysSummary(slots)}");
-    expect(keys).toContain('placeholder="Find a member to issue a key to"');
-    expect(keys).toContain("inputAccessoryViewID={KEYBOARD_DONE}");
+  it("lists the keys that exist, any Nº, under the lead and the count", () => {
+    expect(keys).toContain("const rows = useMemo(() => keyRows(keys.data), [keys.data]);");
+    expect(keys).toContain("data={data ? rows : []}");
+    expect(keys).toContain(
+      "Every member receives their key when they’re accepted. Here a key can be marked lost or revoked, and a new one issued by hand.",
+    );
+    expect(keys).toContain("{keysSummary(rows)}");
+    expect(keys).not.toMatch(/keySlots|KeySlot|KEY_COUNT|first hundred|1 to 100/);
     // Only a live key opens its actions.
-    expect(keys).toContain("onPress={item.live ? () => openSlot(item) : undefined}");
+    expect(keys).toContain("onPress={item.live ? () => openRow(item) : undefined}");
+    expect(keys).toContain('<Text style={styles.none}>No keys yet.</Text>');
+    // A long Nº widens its own row rather than being cut.
+    expect(keys).toMatch(/no: \{ fontFamily: type\.mono, fontSize: 13, letterSpacing: 1, color: colors\.ink, minWidth: 72 \}/);
   });
 
-  it("offers a key only to an approved member who holds none, always asking which Nº: their own written in only when they show it", () => {
+  it("issues no keys all at once any more: every member receives theirs when they're accepted (0058)", () => {
+    expect(keys).not.toMatch(/[Ff]ounding|Issue keys to the first hundred|Issuing…|bulk|useSyncExternalStore/);
+    const api = code("src/api/keys.ts");
+    expect(api).not.toMatch(/[Ff]ounding|issueFoundingKeys/);
+    expect(code("src/utils/keys.ts")).not.toMatch(/[Ff]ounding|nothingToIssue/);
+  });
+
+  it("issues a key by hand, to an approved member who holds none, always asking which Nº: their own written in when it is free", () => {
+    expect(keys).toMatch(/accessibilityRole="header">\s*Issue a key by hand\s*<\/Text>/);
+    expect(keys).toContain('placeholder="Find a member"');
+    expect(keys).toContain("inputAccessoryViewID={KEYBOARD_DONE}");
     expect(keys).toContain('(members.data ?? []).filter((m) => m.status === "approved" && m.is_house !== true)');
-    expect(keys).toContain("holds !== undefined ? undefined : (");
+    // What each member found holds, or last lost or had revoked, beside their number.
+    expect(keys).toContain("const theirs = memberKeyWords(m.id, data);");
+    expect(keys).toContain('const subtitle = [number, theirs.line].filter(Boolean).join(" · ");');
+    expect(keys).toContain("theirs.holds !== null ? undefined : (");
     expect(keys).toContain('title={suggested !== null ? `Issue ${keyNumberText(suggested)}…` : "Issue…"}');
-    expect(keys).toContain("`holds ${keyNumberText(holds)}`");
     // Never issued straight from the suggestion: the prompt always opens, with it written in, so any free Nº can be given.
     const ask = keys.slice(keys.indexOf("const askIssue = (member: ProfileRow) => {"), keys.indexOf("const askMarkLost"));
+    expect(ask).toContain("const suggested = suggestedKeyNo(member, keys.data);");
     expect(ask).toMatch(
-      /showPrompt\(\s*`Which key for \$\{holderName\(member\)\}\?`,\s*"A number from 1 to 100 that isn’t issued\.",\s*\(value\) => \{/,
+      /showPrompt\(\s*`Which key for \$\{holderName\(member\)\}\?`,\s*suggested !== null \? "Their member number, or any other that isn’t issued\." : "Any whole number from 1 that isn’t issued\.",\s*\(value\) => \{/,
     );
     expect(ask).toMatch(/suggested !== null \? String\(suggested\) : undefined,\s*\);\s*\};\s*$/);
-    expect(ask).not.toMatch(/return confirmIssue\(suggested/);
     expect(ask.match(/confirmIssue\(/g)).toHaveLength(1);
+    expect(ask).toContain("const keyNo = typedKeyNo(value);");
+    expect(ask).toContain('if (keyNo === null) return showAlert("Not a number we can use", "Enter a whole number from 1.");');
     expect(ask).toContain("confirmIssue(keyNo, member);");
-    expect(keys).toContain('showAlert("Not a number we can use", "Enter a whole number from 1 to 100.")');
-    expect(keys).toContain('showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "It shows on their profile, ready for Apple Wallet.", [');
-    expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. It shows on their profile now.`);');
+    expect(keys).toContain(
+      'showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "They’re told at once, and can add it to Apple Wallet.", [',
+    );
+    expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. They’ve been told.`);');
     expect(keys).toContain('showAlert("Couldn’t issue the key", errorMessage(err, "No key was issued. Try again in a moment."))');
   });
 
-  describe("issuing the first hundred at once", () => {
-    const ask = keys.slice(keys.indexOf("const askFounding = async () => {"), keys.indexOf("// After every hook"));
-    const run = keys.slice(keys.indexOf("const runFounding = async (todo: FoundingIssue[]) => {"), keys.indexOf("const askFounding = async () => {"));
-
-    it("is a secondary button, set as Reception's New evening is, counting as it goes and off while it runs", () => {
-      expect(keys).toContain('title={run?.phase === "issuing" ? `Issuing… ${run.done} of ${run.total}` : "Issue keys to the first hundred"}');
-      expect(keys).toMatch(
-        /<Button\s+title=\{run\?\.phase === "issuing"[^\n]*\n\s*variant="secondary"\n\s*small\n\s*disabled=\{run !== null \|\| issue\.isPending\}\n\s*onPress=\{\(\) => void askFounding\(\)\}\n\s*style=\{styles\.bulk\}/,
-      );
-      expect(keys).toContain('bulk: { alignSelf: "flex-start", marginHorizontal: spacing.lg, marginTop: spacing.md },');
-      // Nobody is issued a key by hand while it runs.
-      expect(keys).toContain("disabled={issue.isPending || run !== null}");
-    });
-
-    it("keeps the run outside the page, so the page opened again in the middle still counts, with its button off", () => {
-      expect(keys).toContain("const run = useSyncExternalStore(watchFoundingRun, foundingRunNow, foundingRunNow);");
-      expect(keys).not.toMatch(/useState<\{ done: number; total: number \}/);
-      expect(keys).not.toMatch(/setBulk|\bbulk\.(done|total)|bulk !== null/);
-    });
-
-    it("is taken at the first tap, before anything is read, and given back whenever nothing is issued", () => {
-      expect(ask).toMatch(/^const askFounding = async \(\) => \{\s*if \(!startFoundingRun\(\)\) return;/);
-      expect(ask.indexOf("startFoundingRun()")).toBeLessThan(ask.indexOf("fetchFoundingMembers()"));
-      // Read now: the members, and the keys past any read still on its way.
-      expect(ask).toContain("[members, records] = await Promise.all([fetchFoundingMembers(), keysNow()]);");
-      expect(keys).toMatch(
-        /const keysNow = async \(\) => \{\s*await queryClient\.cancelQueries\(\{ queryKey: \["admin-keys"\] \}\);\s*return queryClient\.fetchQuery\(\{ queryKey: \["admin-keys"\], queryFn: fetchKeys, staleTime: 0 \}\);\s*\};/,
-      );
-      // Every way out before the run gives it back: a read that failed, no 0057, nothing to issue, Cancel.
-      expect(ask.match(/endFoundingRun\(\);\s*return showAlert\(/g)).toHaveLength(3);
-      expect(ask).toContain('{ text: "Cancel", style: "cancel", onPress: endFoundingRun },');
-      expect(ask).toContain('showAlert("Couldn’t read the members and their keys", errorMessage(err, "No key was issued. Try again in a moment."));');
-    });
-
-    it("plans from every key on record, and says it true: how many, and who can't have theirs", () => {
-      expect(ask).toContain("const plan = foundingIssues(members, records);");
-      expect(ask).toMatch(/if \(plan\.issues\.length === 0\) \{\s*endFoundingRun\(\);\s*return showAlert\("Nothing to issue", nothingToIssueWords\(plan\)\);/);
-      expect(ask).toMatch(/const ask = foundingAskWords\(plan\);\s*showAlert\(ask\.title, ask\.message, \[\s*\{ text: "Issue", onPress: \(\) => void runFounding\(plan\.issues\) \},/);
-    });
-
-    it("issues through admin_issue_key, re-reads as it goes, counts from the keys read again, and says why the first failed", () => {
-      expect(run).toContain('const tally = await issueFoundingKeys(todo, () => void queryClient.invalidateQueries({ queryKey: ["admin-keys"] }));');
-      expect(run).toMatch(/const records = await keysNow\(\);\s*if \(records\) issued = foundingIssued\(records, todo\);/);
-      expect(run).toContain('const reason = tally.first ? errorMessage(tally.first.error, "") : "";');
-      expect(run).toContain("const words = foundingDoneWords(issued, todo.length - issued, reason);");
-      expect(run).toMatch(/\} finally \{\s*endFoundingRun\(\);\s*\}/);
-      expect(code("src/api/keys.ts")).toContain("await issueKey(t.keyNo, t.memberId);");
-    });
-  });
-
   it("marks a live key lost or revokes it, each asked first", () => {
-    expect(keys).toContain('showAlert(`${keyNumberText(slot.key_no)} · ${slotWords(slot).title}`, undefined, [');
-    expect(keys).toMatch(/\{ text: "Mark lost", onPress: \(\) => askMarkLost\(slot\.key_no\) \},\s*\{ text: "Revoke", style: "destructive", onPress: \(\) => askRevoke\(slot\) \},\s*\{ text: "Cancel", style: "cancel" \},/);
+    expect(keys).toContain('showAlert(`${keyNumberText(row.key_no)} · ${keyRowWords(row).title}`, undefined, [');
+    expect(keys).toMatch(/\{ text: "Mark lost", onPress: \(\) => askMarkLost\(row\.key_no\) \},\s*\{ text: "Revoke", style: "destructive", onPress: \(\) => askRevoke\(row\) \},\s*\{ text: "Cancel", style: "cancel" \},/);
     expect(keys).toContain('showAlert(`Mark ${keyNumberText(keyNo)} lost?`, "Its card stops working at Reception at once. Issue them a new key when you’re ready.", [');
     expect(keys).toContain("`${holderName(holder)} no longer holds it, and its card stops working at Reception.`");
     expect(keys).toContain('showAlert("Couldn’t change the key", errorMessage(err, "Nothing changed. Try again in a moment."))');
   });
 
-  it("reads the keys again after a change, and every profile line with them", () => {
+  it("reads the keys again after a change, and every member's own key with them", () => {
     expect(keys).toMatch(/queryClient\.invalidateQueries\(\{ queryKey: \["admin-keys"\] \}\),\s*queryClient\.invalidateQueries\(\{ queryKey: \["my-key"\] \}\),/);
   });
 
