@@ -46,7 +46,10 @@ on this path changed for 1.3. A tap opens one of two things.
   VINTAGE” opens `vintage://invite/<code>`. An invitation that is used,
   cancelled or lapsed, a link past the day the shared links closed, and a
   code nobody has all say "This invitation is no longer open." and offer
-  Apply for membership instead.
+  Apply for membership instead. Every one of those pages, the closed one
+  included, lies on the owner's faint pencil drawing of a ballroom
+  (`public/invite-ballroom.jpg`), the one on the app's invitation card,
+  fixed under the words with the turning V clear over it.
 
 On the iPhone, from 1.2, the invitation card has **Paste** under Invitation
 while the field is empty and something has been copied (asked with
@@ -187,6 +190,7 @@ admits only while the member's allowance has room.
 | `supabase/migrations/0044_invitations_make_a_pair.sql` | `redeem_invite_link` with the pair's follows and the named note |
 | `api/invite.ts` | the web page a stranger lands on, with real link-preview tags, Copy invitation and Get started |
 | `public/invite-card.png` | the 1200×630 card that shows in iMessage — cream, the name in the corner, the V, "By invitation" |
+| `public/invite-ballroom.jpg` | the owner's pencil ballroom on the page's paper (#FAF6EF), 1800×1286, under the web page; never the iMessage card |
 | `api/aasa.ts` | the Apple association file: `/i/*`, `/new-password` (1.3) and webcredentials, 404 until `APPLE_TEAM_ID` is set |
 | `app/admin/launch.tsx` | the admins' Launch: members who have taken up every invitation, with Give more (1.3) |
 

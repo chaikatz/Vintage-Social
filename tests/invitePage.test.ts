@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import handler from "../api/invite";
 
@@ -453,5 +455,112 @@ describe("the invitation page", () => {
     const { body, headers } = await get("chai");
     expect(headers["Cache-Control"]).toContain("s-maxage=60");
     expect(body).toContain('name="robots" content="noindex"');
+  });
+});
+
+/** A JPEG's width and height, from its first start-of-frame marker. */
+function jpegSize(jpeg: Buffer): { width: number; height: number } | null {
+  let i = 2;
+  while (i + 9 < jpeg.length) {
+    if (jpeg[i] !== 0xff) return null;
+    const marker = jpeg[i + 1];
+    if (marker >= 0xc0 && marker <= 0xc2) return { height: jpeg.readUInt16BE(i + 5), width: jpeg.readUInt16BE(i + 7) };
+    i += 2 + jpeg.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/**
+ * The owner's pencil drawing of an evening in a ballroom lies under the
+ * whole page, faint, as it lies under the invitation card in the app. It
+ * must not cost a word its legibility, a crawler its card, or a stranger a
+ * request to anyone else's server, and nothing a member typed can reach it.
+ */
+describe("the ballroom under the invitation page", () => {
+  const root = path.resolve(__dirname, "..");
+  const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+  const styleOf = (body: string) => body.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+
+  it("is served from this site, a JPEG wide enough for a phone at @3x and light enough to arrive quickly", () => {
+    const file = path.join(root, "public/invite-ballroom.jpg");
+    expect(existsSync(file)).toBe(true);
+    const jpeg = readFileSync(file);
+    expect(jpeg[0]).toBe(0xff);
+    expect(jpeg[1]).toBe(0xd8);
+    // The drawing's own 1484 pixels, enlarged once: 1800 by 1286, its proportions kept.
+    expect(jpegSize(jpeg)).toEqual({ width: 1800, height: 1286 });
+    expect(jpeg.length).toBeLessThan(300_000);
+    // Not the crawler's card: that stays the picture iMessage shows.
+    expect(jpeg.equals(readFileSync(path.join(root, "public/invite-card.png")))).toBe(false);
+  });
+
+  it("lies under everything, edge to edge, fixed to the screen, on the page's own paper", async () => {
+    const { body } = await get("chai");
+    const style = styleOf(body);
+    // The first thing in the page, hidden from screen readers.
+    expect(body).toMatch(/<body>\s*<div class="ballroom" aria-hidden="true"><\/div>\s*<a class="brand"/);
+    expect(body.match(/class="ballroom"/g)).toHaveLength(1);
+    const layer = style.match(/\.ballroom \{([\s\S]*?)\}/)?.[1] ?? "";
+    expect(layer).toContain("position: fixed; z-index: -1; left: 0; top: 0; width: 100%; height: 100vh; height: 100lvh;");
+    // Covered, toward the dancers and the couple, on the paper until it arrives.
+    expect(layer).toContain('background: #FAF6EF url("/invite-ballroom.jpg") 78% 60% / cover no-repeat;');
+    expect(layer).toContain("pointer-events: none;");
+    // The paper is the page's (the canvas under the layer); the body is clear, or it would cover the drawing.
+    expect(style).toContain("html { background: #FAF6EF; }");
+    expect(style).toMatch(/html, body \{ margin: 0; min-height: 100%; color: #2B2620; \}/);
+    expect(style).not.toMatch(/body \{[^}]*background/);
+  });
+
+  it("lets the drawing show through round the V: the stage is clear on this page, and only here", async () => {
+    const { body } = await get("chai");
+    expect(styleOf(body)).toContain("vintage-stage { --stage-bg: transparent; --stage-ink: #2B2620;");
+    expect(styleOf(body)).not.toContain("--stage-bg: #FAF6EF");
+    // The stage is clear wherever --stage-bg says so, and its scene is drawn on a clear canvas: no paper box, no flash.
+    const stage = read("public/3d/stage.js");
+    expect(stage).toContain("background: var(--stage-bg, transparent);");
+    expect(stage).toContain("new THREE.WebGLRenderer({ antialias: true, alpha: true })");
+    expect(stage).not.toMatch(/setClearColor|scene\.background/);
+    expect(read("public/3d/mark.js")).not.toMatch(/setClearColor|\.background\s*=/);
+    // The front door keeps its stage on paper: the drawing is the invitation's alone.
+    const home = read("public/home.html");
+    expect(home).toContain("--stage-bg: var(--paper);");
+    expect(home).not.toContain("invite-ballroom");
+  });
+
+  it("is the same on every invitation page: open, spent, no longer open, and while it cannot check", async () => {
+    const open = await get("chai");
+    const spent = await get("spent-invite");
+    const gone = await get("no-such-link");
+    delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const unchecked = await get("chai");
+    expect([open.status, spent.status, gone.status, unchecked.status]).toEqual([200, 200, 404, 503]);
+    for (const page of [spent, gone, unchecked]) {
+      expect(styleOf(page.body)).toBe(styleOf(open.body));
+      expect(page.body).toContain('<div class="ballroom" aria-hidden="true"></div>');
+    }
+  });
+
+  it("takes nothing from the request: the drawing and the page's style are the same whatever name or link", async () => {
+    links["xss-link"] = [{ inviter: '</style><div class="ballroom" style="background:url(https://evil.example/x)">', open: true }];
+    const plain = await get("chai");
+    const hostile = await get("xss-link", "evil.example");
+    expect(styleOf(hostile.body)).toBe(styleOf(plain.body));
+    expect(hostile.body.match(/<style>/g)).toHaveLength(1);
+    expect(hostile.body.match(/<\/style>/g)).toHaveLength(1);
+    expect(hostile.body.match(/class="ballroom"/g)).toHaveLength(1);
+    expect(hostile.body).toContain("&lt;/style&gt;&lt;div class=&quot;ballroom&quot;");
+    // The drawing's address is the site's own path, never the host the request named.
+    expect(styleOf(hostile.body)).not.toContain("evil.example");
+  });
+
+  it("asks no one else's server for it, and leaves the crawler's card as it was", async () => {
+    const { body } = await get("chai");
+    for (const [, url] of styleOf(body).matchAll(/url\(([^)]*)\)/g)) expect(url).toMatch(/^"\/[^/]/);
+    expect(body).toContain('<meta property="og:image" content="https://vintage.example/invite-card.png">');
+    expect(body).toContain('<meta name="twitter:image" content="https://vintage.example/invite-card.png">');
+    expect(body).toContain('<meta property="og:image:width" content="1200">');
+    expect(body).toContain('<meta property="og:image:height" content="630">');
+    expect(body.match(/invite-ballroom/g)).toHaveLength(1);
+    expect(body).not.toMatch(/<meta[^>]+invite-ballroom/);
   });
 });

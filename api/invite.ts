@@ -12,7 +12,9 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
  * It says one thing the app could not: who invited you, before you have an
  * account. That is the reason to open it. Above the words turns the same
  * V as the landing page (public/3d), so an invitation and the front door
- * are one thing.
+ * are one thing. Under all of it, edge to edge and as faint as it was
+ * drawn, lies the owner's pencil drawing of an evening in a ballroom: the
+ * same drawing that is printed on the invitation card inside the app.
  *
  * From release 1.3 each invitation is for one person (migration 0053):
  * its code (k7mq-x2pd-9hrt) is the link's ending, and is shown and copied
@@ -36,6 +38,24 @@ const INK_SOFT = "#6E655A";
 const INK_FAINT = "#9C927F";
 const SERIF = `Georgia, "Times New Roman", serif`;
 const MONO = `"Courier New", Courier, monospace`;
+
+/**
+ * The owner's pencil drawing of an evening in a ballroom (the diners, the
+ * dancers, the band, the blossom and the long pool), served from this site
+ * (public/invite-ballroom.jpg): multiplied onto this page's own paper, so
+ * its white is exactly the paper and every stroke is as faint as drawn.
+ * The page shows plain paper until it arrives, and nothing moves when it
+ * does. 1800 pixels across: the drawing's own 1484, enlarged once with a
+ * sharp filter so a phone's screen has less to enlarge itself; 143 KB.
+ *
+ * It covers the screen and stays put while the words scroll over it. The
+ * drawing is wider than a phone held upright, so it gives way on the left
+ * (the blossom and the pool) and keeps the dancers, the band and the
+ * couple at their table; on a screen wider than the drawing it gives way a
+ * little at the top, under the ceiling, and keeps the room's people.
+ */
+const BALLROOM = "/invite-ballroom.jpg";
+const BALLROOM_AT = "78% 60%";
 
 /**
  * three.js for the mark, served from this site (public/3d/vendor, r184) —
@@ -257,7 +277,14 @@ ${THREE_IMPORT_MAP}
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; background: ${PAPER}; color: ${INK}; }
+  html, body { margin: 0; min-height: 100%; color: ${INK}; }
+  /* The paper is the page's own; the body is clear, so the drawing laid under it shows through. */
+  html { background: ${PAPER}; }
+  /* The drawing, under everything: the screen's size whatever the toolbars do, so it never rescales as Safari's bars come and go. */
+  .ballroom {
+    position: fixed; z-index: -1; left: 0; top: 0; width: 100%; height: 100vh; height: 100lvh;
+    background: ${PAPER} url("${BALLROOM}") ${BALLROOM_AT} / cover no-repeat; pointer-events: none;
+  }
   body { font: 400 17px/1.6 ${SERIF}; -webkit-font-smoothing: antialiased; }
   /* The landing page's wordmark at 36% — every measure scaled the same; the rule hangs from the T itself. */
   .brand {
@@ -273,7 +300,8 @@ ${THREE_IMPORT_MAP}
   /* Said quietly beneath the name: thin, italic, faint, left-aligned with it. */
   .brand em { display: block; margin-top: 6px; font: italic 300 7px/1 ${SERIF}; letter-spacing: .3px; text-indent: 0; color: ${INK_FAINT}; }
   vintage-stage:not(:defined) { visibility: hidden; }
-  vintage-stage { --stage-bg: ${PAPER}; --stage-ink: ${INK}; display: block; width: 100vw; height: 48vh; }
+  /* Clear, not paper: the drawing shows through around the V, which turns over the ballroom. */
+  vintage-stage { --stage-bg: transparent; --stage-ink: ${INK}; display: block; width: 100vw; height: 48vh; }
   main { max-width: 430px; margin: 0 auto; padding: 0 40px max(32px, env(safe-area-inset-bottom)); text-align: center; }
   .eyebrow { font: 400 10px/1 ${MONO}; letter-spacing: 3px; text-transform: uppercase; color: ${INK_FAINT}; }
   h1 { font-weight: 400; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.45; margin: 14px 0 22px; text-wrap: pretty; color: ${INK}; }
@@ -311,6 +339,7 @@ ${THREE_IMPORT_MAP}
 </style>
 </head>
 <body>
+  <div class="ballroom" aria-hidden="true"></div>
   <a class="brand" href="/">VIN<span class="t">T</span>AGE<em>Members only</em></a>
   <vintage-stage minimal aria-label="The VINTAGE mark, a serif V, turning"></vintage-stage>
   <main>
