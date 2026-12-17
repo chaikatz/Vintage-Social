@@ -50,7 +50,15 @@ the Account Holder or an Admin:
    key.
 4. Export the certificate **with its private key** from Keychain Access
    (login → My Certificates → the Pass Type ID certificate → Export) as
-   `pass.p12`, with a password of its own.
+   `pass.p12`, with a password of its own. Make the password plain ASCII:
+   letters, digits and ordinary punctuation, with no accented letters,
+   emoji or other symbols. It must not be blank: a blank secret counts as
+   missing, so a `.p12` exported without a password leaves Wallet "not
+   ready"; export it again with a password. Export the certificate named
+   "Pass Type ID: pass.com.vintage.social.key", not an "Apple Development"
+   or "Apple Distribution" one: the functions sign only with a certificate
+   Apple's WWDR intermediate issued for `WALLET_PASS_TYPE_ID` and
+   `WALLET_TEAM_ID`, in date, and answer "not ready" for any other.
 
 Apple's intermediate, "Worldwide Developer Relations - G4", is built into
 the functions (wallet-pass/logic.ts, checked against Apple's root and its
@@ -111,7 +119,7 @@ unset P12_PASS AUTH_SECRET
 | `WALLET_PASS_TYPE_ID` | The Pass Type ID (step 1) |
 | `WALLET_TEAM_ID` | The Team ID (step 1) |
 | `WALLET_SIGNER_P12_BASE64` | `pass.p12`, the certificate with its private key, as base64 (section 2) |
-| `WALLET_SIGNER_P12_PASSWORD` | The password `pass.p12` was exported with |
+| `WALLET_SIGNER_P12_PASSWORD` | The password `pass.p12` was exported with: plain ASCII (letters, digits, ordinary punctuation), and not blank. A blank secret counts as missing; if `pass.p12` was exported without a password, export it again with one (section 1, step 4) |
 | `WALLET_AUTH_SECRET` | A random secret, made once and kept in the password manager: each card's token for Wallet's web service is worked out from it. **Never change it, unset it or make it again** once cards exist, not even to roll back: every card already in Wallet would fail the check for good, could never be updated or voided, and every member would have to add theirs again. |
 | `WALLET_CONTACT` (optional) | The contact line on the back of the card |
 | `WALLET_WWDR_CERT_PEM` (optional) | Only if Apple ever replaces the G4 intermediate before the functions are updated |

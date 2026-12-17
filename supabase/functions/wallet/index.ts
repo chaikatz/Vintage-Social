@@ -27,7 +27,11 @@
 // The function reads no table itself; it calls 0057's service-role
 // functions. It never logs a device id, a push token, a door code or a
 // name. Until the five WALLET_* secrets, the database key and 0057 are all
-// there, it answers 503 with nothing in the body.
+// there, it answers 503 with nothing in the body. A card asked for while
+// the signer is not the club's Pass Type ID identity (sign.ts: issued by
+// the WWDR certificate in use, naming WALLET_PASS_TYPE_ID and
+// WALLET_TEAM_ID, in date) is a 503 too; signManifest is handed the
+// config, which carries both ids.
 //
 // Order: 0057, then this function, then wallet-pass:
 //   npx supabase functions deploy wallet --project-ref <ref> --no-verify-jwt
@@ -179,6 +183,7 @@ Deno.serve(async (req) => {
     }
   } catch (err) {
     if (err instanceof SignerError) {
+      // Unreadable, or not the club's Pass Type ID identity (sign.ts); the line is fixed.
       console.error("wallet: the signer certificate or key could not be read");
       return empty(503);
     }

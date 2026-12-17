@@ -19,7 +19,11 @@
 //
 // Until the owner has set all five WALLET_* secrets (KEYS.md), the
 // database key is there and 0057 is applied, every call is answered 503
-// {"error":"wallet_not_ready"}, and the app shows no Wallet button. The
+// {"error":"wallet_not_ready"}, and the app shows no Wallet button. So is
+// a call whose signer is not the club's Pass Type ID identity: sign.ts
+// takes only a certificate issued by the WWDR certificate in use, naming
+// WALLET_PASS_TYPE_ID (UID) and WALLET_TEAM_ID (OU), in date, with its own
+// key; signManifest is handed the config, which carries both ids. The
 // secrets are read by name; their values are never logged, and neither is
 // a session token, a door code or a name.
 //
@@ -123,6 +127,7 @@ Deno.serve(async (req) => {
     return json(200, { pass: base64(pkpass), serial: key.id });
   } catch (err) {
     if (err instanceof SignerError) {
+      // Unreadable, or not the club's Pass Type ID identity (sign.ts); the line is fixed.
       console.error("wallet-pass: the signer certificate or key could not be read");
       return json(503, NOT_READY);
     }
