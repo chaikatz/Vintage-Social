@@ -37,6 +37,7 @@ import {
   DEMO_REPORTS,
 } from "./fixtures";
 import { groupEras } from "@/utils/memories";
+import { yearsAgoOn, type CalendarDay } from "@/utils/feedMemories";
 import { SEARCH_LIMIT, SEARCH_MIN_LENGTH, matchTier, orderMatches, searchNeedle } from "@/utils/memberSearch";
 import type { EraEdits } from "@/utils/eraEdits";
 import type { RedeemResult } from "@/utils/invitationReasons";
@@ -288,6 +289,27 @@ export function demoFetchFeedPage(
     .filter((p) => !before || p.created_at < before.at || (p.created_at === before.at && p.id < before.id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
   return feed.slice(0, pageSize).map(withAuthor);
+}
+
+/**
+ * Today's memories, as feed_memories (0059) gives them: the posts the feed
+ * shows (the member's own and those they follow, live, none they reported)
+ * that went up on `today`'s date in an earlier year, newest first, at most
+ * `max`. The day is read as the app reads it (src/utils/feedMemories.ts).
+ */
+export function demoFetchFeedMemories(userId: string, today: CalendarDay, utc: boolean, max: number): PostWithAuthor[] {
+  const followees = new Set(
+    state.follows
+      .filter((f) => f.follower_id === userId && f.status === "accepted")
+      .map((f) => f.followee_id),
+  );
+  followees.add(userId);
+  return state.posts
+    .filter((p) => followees.has(p.author_id) && !p.removed_at && !reportedBy(userId, p))
+    .filter((p) => yearsAgoOn(p.created_at, today, utc) != null)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+    .slice(0, max)
+    .map(withAuthor);
 }
 
 export function demoFetchUserPosts(authorId: string): PostRow[] {

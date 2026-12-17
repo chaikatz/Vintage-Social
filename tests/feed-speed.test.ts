@@ -59,8 +59,9 @@ describe("Home fetching ahead", () => {
   const home = code("app/(tabs)/index.tsx");
 
   it("fetches the next posts' pictures from the card on screen, only while Home is in front", () => {
+    // From the rows Home draws, today's memories first (tests/feed-memories.test.ts), where the reader's place is counted.
     expect(home).toMatch(
-      /useEffect\(\(\) => \{\s*if \(focused\) prefetchAhead\(posts, Math\.max\(seenIndex, FIRST_SCREEN - 1\)\);\s*\}, \[posts, seenIndex, focused\]\);/,
+      /useEffect\(\(\) => \{\s*if \(focused\) prefetchAhead\(rows, Math\.max\(seenIndex, FIRST_SCREEN - 1\)\);\s*\}, \[rows, seenIndex, focused\]\);/,
     );
   });
 

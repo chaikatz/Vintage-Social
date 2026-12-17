@@ -19,10 +19,12 @@ import { PostSkeleton } from "@/components/Skeleton";
 import { fetchFeedPage, nextFeedCursor, type FeedCursor } from "@/api/posts";
 import { usePostActions } from "@/hooks/usePostActions";
 import { useNewPosts } from "@/hooks/useNewPosts";
+import { useFeedMemories } from "@/hooks/useFeedMemories";
 import { useSession } from "@/providers/SessionProvider";
 import { onHomeAgain } from "@/utils/homeRefresh";
 import { useFeedLayout } from "@/utils/feedLayout";
 import { useFeedBackground } from "@/utils/feedPaper";
+import { memoriesToPlace, memoryRows } from "@/utils/feedMemories";
 import { notePostsInFeed, setOutboxProfileRefresher, usePendingPosts, type PendingState } from "@/uploads";
 import { pendingNeedsTop } from "@/uploads/store";
 import { idsAround } from "@/media/cardWindow";
@@ -57,9 +59,12 @@ function flattenPages(pages: PostWithAuthor[][] | undefined): PostWithAuthor[] {
 }
 
 /**
- * The home feed: the members you follow, newest first, and nothing else on
- * top of it. On This Day lives on the Create tab and the Memories screen,
- * where looking back is the point; the feed is for what is new.
+ * The home feed: the members you follow, newest first. Above the newest,
+ * on the day itself, the posts of this feed that went up on this date in
+ * an earlier year ("One year ago today"), each on a slightly warmer sheet,
+ * and each once: a memory the feed also holds is drawn as the memory
+ * (src/utils/feedMemories.ts). They are rows of the list like any post, so
+ * they are liked, commented on, opened and played as any post is.
  *
  * Above it, the member's own posts that are still on their way up. They
  * are a header, never rows of the feed: a row the server does not know
@@ -116,6 +121,23 @@ export default function Home() {
   const posts = useMemo(() => flattenPages(feed.data?.pages), [feed.data]);
   const postIds = useMemo(() => posts.map((p) => p.id), [posts]);
 
+  // The rows drawn: today's memories, then the feed without them. Read
+  // once a day (src/hooks/useFeedMemories.ts), and drawn only once the
+  // feed itself has been, so a feed still loading, or one that could not
+  // load, shows what it always has. Where there are none, or none can be
+  // read, the rows are the feed itself. What the reader has reached, and
+  // what is read and fetched around them, is counted in these rows; what
+  // the outbox and the new posts' look are told of is the feed's alone.
+  // The memories drawn are the ones put in (placedMemories, below).
+  const memories = useFeedMemories(userId);
+  const hasFeed = feed.data != null;
+  const [placedMemories, setPlacedMemories] = useState<readonly PostWithAuthor[] | undefined>(undefined);
+  const { rows, years } = useMemo(
+    () => memoryRows(hasFeed ? placedMemories : undefined, posts, memories.day),
+    [hasFeed, placedMemories, memories.day, posts],
+  );
+  const rowIds = useMemo(() => rows.map((p) => p.id), [rows]);
+
   // A post hands over to the feed's row the moment that row is there, so
   // the two are never on screen together. Whatever the card's state: a
   // row in the feed is the server saying the post exists, even when the
@@ -134,10 +156,10 @@ export default function Home() {
   // draw, which it keeps however far down the reader goes: without them
   // those cards lost their previews and grew shorter above the reader.
   const [seenId, setSeenId] = useState<string | null>(null);
-  const seenIndex = useMemo(() => (seenId ? postIds.indexOf(seenId) : -1), [postIds, seenId]);
+  const seenIndex = useMemo(() => (seenId ? rowIds.indexOf(seenId) : -1), [rowIds, seenId]);
   const actionIds = useMemo(
-    () => idsAround(postIds, Math.max(0, seenIndex), { keepFirst: HOME_FIRST_DRAW }),
-    [postIds, seenIndex],
+    () => idsAround(rowIds, Math.max(0, seenIndex), { keepFirst: HOME_FIRST_DRAW }),
+    [rowIds, seenIndex],
   );
   const { isLiked, likeCountFor, toggleLike, onMore, onShare, onOpenComments, onCommentLongPress, onOpenLikes, commentsFor, rereadActions } =
     usePostActions(userId, actionIds);
@@ -276,6 +298,22 @@ export default function Home() {
   const atTop = useCallback(() => where.atTop(Date.now()), [where]);
   const toTop = useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), []);
 
+  // Today's memories, put in above the newest posts only where nothing the
+  // reader is looking at moves: before the feed is drawn, or with the reader
+  // at the very top, still and untouched. Fewer, or the same ones changed,
+  // at once (src/utils/feedMemories.ts, memoriesToPlace). Ones that would
+  // move the list under the reader wait for their next time at the top:
+  // looked again for as the read lands, as the feed is read again (a pull,
+  // Home tapped again, new posts put in), as the reader comes back to Home
+  // and as the cards they reach change.
+  const memoryPostsRef = useRef(memories.posts);
+  memoryPostsRef.current = memories.posts;
+  const feedDrawn = posts.length > 0;
+  useEffect(() => {
+    const free = !feedDrawn || atTop();
+    setPlacedMemories((held) => memoriesToPlace(held, memoryPostsRef.current, free));
+  }, [memories.posts, feedDrawn, focused, feed.dataUpdatedAt, seenIndex, atTop]);
+
   // New posts from the members followed, as they are posted: put in at
   // once for a reader at the very top with no finger on the list, and
   // otherwise waiting behind the "New posts" tag, which takes the reader
@@ -288,8 +326,8 @@ export default function Home() {
   // first screen, before any card is reported), so a card is never paper
   // while its picture comes (src/media/prefetch.ts). Each address once.
   useEffect(() => {
-    if (focused) prefetchAhead(posts, Math.max(seenIndex, FIRST_SCREEN - 1));
-  }, [posts, seenIndex, focused]);
+    if (focused) prefetchAhead(rows, Math.max(seenIndex, FIRST_SCREEN - 1));
+  }, [rows, seenIndex, focused]);
 
   // Only the card actually on screen plays its video — see PostMedia for why
   // letting them all autoplay leaves some of them stuck on a black frame.
@@ -339,9 +377,11 @@ export default function Home() {
         // The photographs on the first screen are fetched ahead of the
         // ones drawn below it, waiting for the reader.
         priority={index < FIRST_SCREEN ? "high" : "normal"}
+        // A memory: how many years ago today it went up, for its words and its sheet.
+        yearsAgo={years.get(item.id)}
       />
     ),
-    [FeedCard, counted, userId, likeCountFor, isLiked, toggleLike, onOpenComments, onShare, onOpenLikes, commentsFor, onCommentLongPress, more, openProfile, visibleId, focused],
+    [FeedCard, counted, userId, likeCountFor, isLiked, toggleLike, onOpenComments, onShare, onOpenLikes, commentsFor, onCommentLongPress, more, openProfile, visibleId, focused, years],
   );
 
   // At most one note to the member, under the posts on their way up.
@@ -377,7 +417,7 @@ export default function Home() {
       {/* Stands still while a photograph in it is pinched (src/components/FeedScroll.tsx). */}
       <FeedFlatList
         ref={listRef}
-        data={posts}
+        data={rows}
         keyExtractor={(p) => p.id}
         contentContainerStyle={styles.list}
         refreshing={pulled}

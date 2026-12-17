@@ -250,9 +250,11 @@ function code(file: string): string {
 describe("Home and the gallery", () => {
   it("read likes and comment previews for the cards around the reader only", () => {
     const home = code("app/(tabs)/index.tsx");
+    // Around the reader in the rows Home draws: today's memories, then the feed (tests/feed-memories.test.ts).
     expect(home).toMatch(
-      /const actionIds = useMemo\(\s*\(\) => idsAround\(postIds, Math\.max\(0, seenIndex\), \{ keepFirst: HOME_FIRST_DRAW \}\),\s*\[postIds, seenIndex\],\s*\);/,
+      /const actionIds = useMemo\(\s*\(\) => idsAround\(rowIds, Math\.max\(0, seenIndex\), \{ keepFirst: HOME_FIRST_DRAW \}\),\s*\[rowIds, seenIndex\],\s*\);/,
     );
+    expect(home).toMatch(/const seenIndex = useMemo\(\(\) => \(seenId \? rowIds\.indexOf\(seenId\) : -1\), \[rowIds, seenId\]\);/);
     // The cards the list keeps for good are the ones its likes are kept for.
     expect(home).toMatch(/initialNumToRender=\{HOME_FIRST_DRAW\}/);
     expect(home).toMatch(/usePostActions\(userId, actionIds\)/);

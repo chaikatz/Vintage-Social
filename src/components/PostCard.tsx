@@ -9,6 +9,7 @@ import { useMinute } from "@/utils/useMinute";
 import { mentionedUsernames } from "@/utils/mentions";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { LIKES_HINT, LIKES_SLOP, likesLine } from "@/utils/ownLikes";
+import { yearsAgoWords } from "@/utils/feedMemories";
 import { Avatar } from "./Avatar";
 import { MentionText, NameLink } from "./MemberText";
 import { PostMedia } from "./PostMedia";
@@ -57,6 +58,13 @@ interface Props {
   priority?: "high" | "normal";
   /** Where the card is, for the development build's start-up timings only. */
   surface?: ClipSurface;
+  /**
+   * A memory, on Home alone (src/utils/feedMemories.ts): how many years ago
+   * today the post went up. The card then says so, "One year ago today",
+   * just over the photograph's top right corner, and lies on a slightly
+   * warmer sheet between two hairlines of gold. Every other card has none.
+   */
+  yearsAgo?: number;
 }
 
 /**
@@ -87,6 +95,7 @@ export const PostCard = React.memo(function PostCard({
   standIn = false,
   priority = "normal",
   surface = "feed",
+  yearsAgo,
 }: Props) {
   // A post whose author the reader may not see comes back naming nobody
   // (src/components/hiddenAuthors.ts). The card draws nothing for it: not
@@ -107,7 +116,7 @@ export const PostCard = React.memo(function PostCard({
   const hidden = post.comment_count - preview.length;
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, yearsAgo != null && styles.memory]}>
       {/* The name, and under it where and when: `NYC · Jan 23, 2003`, the
           way a place and a date are written on the back of a print. With no
           place the date simply starts the line. Nothing else — the film
@@ -127,6 +136,9 @@ export const PostCard = React.memo(function PostCard({
           <Byline post={post} />
         </Pressable>
       </View>
+
+      {/* A memory's words on a line of their own, just over the photograph's top right corner, so the byline keeps its room. */}
+      {yearsAgo != null ? <MemoryWords years={yearsAgo} /> : null}
 
       <PostMedia
         post={post}
@@ -259,6 +271,21 @@ export function PostedTime({ at }: { at: string }) {
 }
 
 /**
+ * `ONE YEAR AGO TODAY` — a memory's words, in the byline's type: the same
+ * face, size and colour, in capitals, on a line of their own set against
+ * the right edge, just over the photograph. Read aloud as they are
+ * written, not letter by letter.
+ */
+function MemoryWords({ years }: { years: number }) {
+  const words = yearsAgoWords(years);
+  return (
+    <Text style={[styles.meta, styles.memoryWords]} numberOfLines={1} accessibilityLabel={words}>
+      {words}
+    </Text>
+  );
+}
+
+/**
  * `NYC · JAN 23, 2003` — the one metadata row under a name: where, then
  * when the shutter fired (the posting date only when the file carried no
  * capture date). One face, one size, one colour for both, so they read as
@@ -299,6 +326,21 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     marginBottom: spacing.md,
     backgroundColor: colors.paper,
+  },
+  // A memory: the same card on the wash, a shade warmer than the paper (on
+  // black only just lifted), between two hairlines of the receded gold.
+  memory: {
+    backgroundColor: colors.wash,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldSoft,
+  },
+  // Under the name's row, closer to the photograph than to the name, ending where the "…" does.
+  memoryWords: {
+    textAlign: "right",
+    paddingHorizontal: spacing.lg,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm - 2,
   },
   header: {
     flexDirection: "row",
