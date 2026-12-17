@@ -18,7 +18,8 @@ vi.mock("react-native", async () => (await import("./helpers/rnStandIns")).rn);
 vi.mock("@/components/Avatar", async () => ({ Avatar: (await import("./helpers/rnStandIns")).standIn("Avatar") }));
 vi.mock("@expo/vector-icons/Feather", async () => ({ default: (await import("./helpers/rnStandIns")).standIn("Feather") }));
 
-const { colors, type } = await import("@/theme");
+const theme = await import("@/theme");
+const { colors, type } = theme;
 const { KEY_AMBER } = await import("@/components/keys/palette");
 const { KeyButton } = await import("@/components/keys/KeyButton");
 const { AdmissionCard } = await import("@/components/keys/AdmissionCard");
@@ -90,8 +91,39 @@ describe("your key on Invitations", () => {
     expect(invites.slice(invites.indexOf(row) + row.length).trimStart().startsWith("<View style={styles.card}>")).toBe(true);
     // At the right, on the card's own edge (the page's padding), as tall as the button's target.
     expect(invites).toContain(
-      'keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.sm, marginBottom: spacing.xs },',
+      'keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.md, marginBottom: spacing.md },',
     );
+  });
+
+  it("stands clear above the card (build 79: it sat too low): its target 12 points above the card's edge, the key and its words 16", () => {
+    // The row's style as the page sets it, its tokens read from the theme, and the button's own target as it is drawn.
+    const { spacing } = theme;
+    const literal = /keyRow: (\{[^}]*\}),/.exec(invites)?.[1] ?? "";
+    const keyRow = new Function("spacing", `return (${literal});`)(spacing) as Record<string, number | string>;
+    const scroll = new Function("spacing", `return (${/scroll: (\{[^}]*\}),/.exec(invites)?.[1] ?? ""});`)(spacing) as Record<string, number>;
+    clearDrawn();
+    renderToStaticMarkup(React.createElement(KeyButton, { keyNo: 14, onPress: () => undefined }));
+    const target = drawnOf("Pressable")[0].style as Record<string, number | string>;
+    expect(keyRow.justifyContent).toBe("flex-end");
+    expect(keyRow.minHeight).toBe(44);
+    expect(target.minHeight).toBe(44);
+    expect(target.justifyContent).toBe("flex-end");
+    // Between the button and the card's top edge: a clear gap, its target 12 to 16 points off, the key and its words too.
+    const targetGap = keyRow.marginBottom as number;
+    const markGap = targetGap + (target.paddingBottom as number);
+    expect(targetGap).toBeGreaterThanOrEqual(12);
+    expect(markGap).toBeGreaterThanOrEqual(12);
+    expect(markGap).toBeLessThanOrEqual(16);
+    // Higher than build 78's: the key and its words were 8 points off the card (spacing.xs, under spacing.xs).
+    expect(markGap).toBeGreaterThan(spacing.xs + spacing.xs);
+    // Raised into the page's own top padding, never above the page's top edge, so nothing reaches the header's title.
+    expect(scroll.padding + (keyRow.marginTop as number)).toBeGreaterThanOrEqual(0);
+    expect(keyRow.marginTop as number).toBeLessThanOrEqual(-spacing.sm);
+    // Its right edge stays on the card's: no margin or padding of its own on the right, the words' trailing space taken back.
+    expect(keyRow.marginRight ?? 0).toBe(0);
+    expect(keyRow.paddingRight ?? 0).toBe(0);
+    expect(target.paddingRight ?? 0).toBe(0);
+    expect(textNamed("Your key")?.style).toMatchObject({ letterSpacing: 2.4, marginRight: -2.4 });
   });
 
   it("draws a key and YOUR KEY in the accent, a 44-point button that VoiceOver says as a number, and opens your key", () => {
@@ -135,8 +167,74 @@ describe("your key's page", () => {
     expect(page).toMatch(RECOVER_WITH_BACK);
     expect(page).toMatch(/export default function OwnKey\(\)/);
     expect(code("app/_layout.tsx")).toMatch(
-      /<Stack\.Screen name="username" options=\{\{ title: "Username" \}\} \/>\s*<Stack\.Screen name="key" options=\{\{ title: "Your key" \}\} \/>/,
+      /<Stack\.Screen name="username" options=\{\{ title: "Username" \}\} \/>\s*<Stack\.Screen name="key" options=\{\{ title: "Your key", gestureEnabled: false, fullScreenGestureEnabled: false \}\} \/>/,
     );
+  });
+
+  it("cannot be swiped away (build 79): a sideways drag on the key only turns it, and the header's back button is the way back", () => {
+    const layout = code("app/_layout.tsx");
+    const screens = layout.match(/<Stack\.Screen name="key"[^\n]*\/>/g) ?? [];
+    expect(screens).toEqual(['<Stack.Screen name="key" options={{ title: "Your key", gestureEnabled: false, fullScreenGestureEnabled: false }} />']);
+    // The stack's own default is a swipe from anywhere, which is what took the page away mid-turn.
+    expect(layout).toMatch(/screenOptions=\{\{[\s\S]*gestureEnabled: true,\s*fullScreenGestureEnabled: true,[\s\S]*\}\}\s*>/);
+    // The header and its back button stay: not hidden, not replaced, and the screen turns no gesture back on.
+    expect(screens[0]).not.toMatch(/headerShown|headerBackVisible|headerLeft/);
+    expect(page).not.toMatch(/setOptions|gestureEnabled|headerShown|headerLeft/);
+    // Nothing on the page holds a pop, so the system's back button cannot stick as New post's did on iOS 26
+    // (src/navigation/composeBack.tsx): no guard on leaving, and the page goes back only when told to.
+    expect(page).not.toMatch(/usePreventRemove|beforeRemove|preventDefault|BackHandler/);
+    // The web view on the page cannot take a swipe as "back" either.
+    expect(code("src/components/keys/Key3D.tsx")).toContain("allowsBackForwardNavigationGestures={false}");
+  });
+
+  it("sets the key at the page's centre and its words at the foot, above the home indicator (build 79)", () => {
+    expect(page).toMatch(/^import \{ useSafeAreaInsets \} from "react-native-safe-area-context";$/m);
+    expect(page).toMatch(/^import \{ KEY_PAGE_GAP, KEY_PAGE_TOP, keyPageBottom, keyPageTop \} from "@\/components\/keys\/keyPageLayout";$/m);
+    // The page, the key's box and its words are measured as drawn, and the key placed from them.
+    expect(page).toContain('const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0 });');
+    expect(page).toContain("setDrawn((was) => (was[part] === height ? was : { ...was, [part]: height }));");
+    expect(page).toContain("const bottom = keyPageBottom(insets.bottom);");
+    expect(page).toContain("const top = keyPageTop({ ...drawn, bottom });");
+    // Every hook above the first return, the measuring ones included.
+    expect(hooksAfterFirstReturn(page)).toEqual([]);
+    const body = page.slice(page.indexOf("<ScrollView\n"));
+    const at = (s: string) => {
+      const i = body.indexOf(s);
+      expect(i, s).toBeGreaterThan(0);
+      return i;
+    };
+    expect(body).toMatch(/^<ScrollView\s+onLayout=\{measure\("page"\)\}\s+contentContainerStyle=\{\[styles\.content, \{ paddingBottom: bottom \}\]\}\s+alwaysBounceVertical=\{false\}\s*>/);
+    // In order: the key (unseen until placed), the room between, then the words, all of them, Report lost last.
+    const hero = at('<View style={[styles.hero, { marginTop: top ?? KEY_PAGE_TOP, opacity: top === null ? 0 : 1 }]} onLayout={measure("hero")}>');
+    const key = at("<Key3D keyNo={key.key_no} />");
+    const between = at("<View style={styles.between} />");
+    const words = at('<View style={styles.words} onLayout={measure("words")}>');
+    const number = at("{keyNumberText(key.key_no)}");
+    const wallet = at("<AddToWalletButton ");
+    const lost = at('<Button title="Report lost"');
+    const end = at("</ScrollView>");
+    expect([hero, key, between, words, number, wallet, lost, end]).toEqual([...[hero, key, between, words, number, wallet, lost, end]].sort((a, b) => a - b));
+    expect(body.slice(lost, end).match(/<\/View>/g)).toHaveLength(1);
+    // The room fills the page, never under the gap, so the words sit at the foot whatever their height.
+    expect(page).toContain("content: { flexGrow: 1, alignItems: \"center\", paddingHorizontal: spacing.lg },");
+    expect(page).toContain("hero: { alignSelf: \"stretch\" },");
+    expect(page).toContain("between: { flexGrow: 1, minHeight: KEY_PAGE_GAP },");
+    expect(page).toContain('words: { alignSelf: "stretch", alignItems: "center" },');
+    // The Nº sits on the room above it, not a margin of its own.
+    expect(page).toMatch(/number: \{ fontFamily: type\.serif, fontSize: 34, letterSpacing: 2, color: colors\.ink, textAlign: "center" \},/);
+  });
+
+  it("keeps every word to the app's cap on Dynamic Type", () => {
+    expect(page).toContain("const TYPE_CAP = 2;");
+    const texts = page.match(/<Text\b[^>]*>/g) ?? [];
+    expect(texts.length).toBe(5);
+    for (const t of texts) expect(t, t).toContain("maxFontSizeMultiplier={TYPE_CAP}");
+  });
+
+  it("says no key, a failed read, or the key on its way at the page's centre, where the key would be", () => {
+    expect(page).toContain("<Screen padded={false} style={styles.centred}>");
+    expect(page).toContain('centred: { justifyContent: "center" },');
+    expect(page).toMatch(/<LoadFailed what="your key" onRetry=\{\(\) => myKey\.refetch\(\)\} \/>\s*\) : \(\s*<ActivityIndicator color=\{colors\.inkFaint\} \/>\s*\)\}/);
   });
 
   it("reads your key, and the card only on an iPhone that can add one, once, never tried again on this visit", () => {
@@ -151,7 +249,7 @@ describe("your key's page", () => {
 
   it("shows your own gold key in 3D first, cut and engraved for your Nº, then the Nº, since when, and one of the first hundred only for Nº 1 to 100", () => {
     expect(page).toMatch(/^import \{ Key3D \} from "@\/components\/keys\/Key3D";$/m);
-    expect(page).toContain("<Key3D keyNo={key.key_no} style={styles.hero} />");
+    expect(page).toContain("<Key3D keyNo={key.key_no} />");
     expect(page.match(/<Key3D /g)).toHaveLength(1);
     expect(page).not.toMatch(/KEY_PICTURE|assets\/brand\/key\.png|<Image /);
     expect(page.indexOf("<Key3D ")).toBeLessThan(page.indexOf("{keyNumberText(key.key_no)}"));
@@ -159,7 +257,9 @@ describe("your key's page", () => {
     expect(page).toMatch(/number: \{ fontFamily: type\.serif, fontSize: 34, letterSpacing: 2,/);
     expect(page).toContain("`Since ${signatureDate(key.issued_at)}`");
     expect(page).not.toContain("Keyholder since");
-    expect(page).toContain("{isFirstHundred(key.key_no) ? <Text style={styles.hundred}>One of the first hundred.</Text> : null}");
+    expect(page).toMatch(
+      /\{isFirstHundred\(key\.key_no\) \? \(\s*<Text style=\{styles\.hundred\} maxFontSizeMultiplier=\{TYPE_CAP\}>\s*One of the first hundred\.\s*<\/Text>\s*\) : null\}/,
+    );
     expect(page.match(/One of the first hundred\./g)).toHaveLength(1);
     expect(page).toMatch(/hundred: \{ \.\.\.type\.caption, color: colors\.inkFaint,/);
   });
@@ -189,7 +289,7 @@ describe("your key's page", () => {
     expect(page).toContain('const isMemberNo = typeof profile?.member_no === "number" && profile.member_no === key.key_no;');
     expect(page).toMatch(/\{isMemberNo\s*\?\s*"Your Nº is your member number\. It shows on the card to anyone who sees it\."\s*:\s*"Your Nº shows on the card to anyone who sees it\."\}/);
     // In Wallet already: said, with no button.
-    expect(page).toMatch(/\{inWallet\.data === true \? \(\s*<View style=\{styles\.inWallet\}[^>]*>\s*<Feather name="check" size=\{16\} color=\{colors\.inkSoft\} \/>\s*<Text style=\{styles\.inWalletText\}>In Wallet<\/Text>/);
+    expect(page).toMatch(/\{inWallet\.data === true \? \(\s*<View style=\{styles\.inWallet\}[^>]*>\s*<Feather name="check" size=\{16\} color=\{colors\.inkSoft\} \/>\s*<Text style=\{styles\.inWalletText\} maxFontSizeMultiplier=\{TYPE_CAP\}>\s*In Wallet\s*<\/Text>/);
   });
 
   it("adds the card with Apple's sheet, once a tap, and says when Wallet could not open", () => {

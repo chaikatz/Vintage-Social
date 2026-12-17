@@ -298,9 +298,10 @@ export default function Invitations() {
 const styles = StyleSheet.create({
   scroll: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
-  // Your key (KeyButton): right above the card's top-right corner, its right edge on the card's, the row as tall as
-  // its 44-point target.
-  keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.sm, marginBottom: spacing.xs },
+  // Your key (KeyButton): above the card's top-right corner, its right edge on the card's, the row as tall as its
+  // 44-point target. Raised into the page's top padding, and clear of the card: its target ends 12 points above the
+  // card's edge, the key and its words 16.
+  keyRow: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginTop: -spacing.md, marginBottom: spacing.md },
 
   // The card a member hands over, printed like the door: the name small in
   // the corner, the V, and who it is for beneath. It is a card, the thing

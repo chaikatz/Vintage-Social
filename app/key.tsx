@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen } from "@/components/Screen";
@@ -8,6 +9,7 @@ import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { Key3D } from "@/components/keys/Key3D";
+import { KEY_PAGE_GAP, KEY_PAGE_TOP, keyPageBottom, keyPageTop } from "@/components/keys/keyPageLayout";
 import { fetchMyKey, fetchWalletPass, reportMyKeyLost } from "@/api/keys";
 import { AddToWalletButton } from "@/wallet/AddToWalletButton";
 import { addToWallet, canAddToWallet, isInWallet } from "@/wallet/wallet";
@@ -41,7 +43,24 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  *
  * A key reported lost stops working at once, card and all, and the club
  * issues a new one; the key on Invitations goes until it does.
+ *
+ * The key sits at the centre of the page, its words at the foot, above the
+ * home indicator (src/components/keys/keyPageLayout.ts); where they would
+ * meet, the key rises to keep its gap, and past that the page scrolls. A
+ * finger turns the key from side to side, so the back swipe is off on this
+ * page (app/_layout.tsx): the header's back button is the way back.
  */
+
+/** The page's words stop growing here, as the app's other small type does. */
+const TYPE_CAP = 2;
+
+/** The page's three parts, as last drawn (0 until drawn): the page under the header, the key's box, the words under it. */
+interface Drawn {
+  page: number;
+  hero: number;
+  words: number;
+}
+
 export default function OwnKey() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -72,6 +91,13 @@ export default function OwnKey() {
   const [adding, setAdding] = useState(false);
   // Checked and set in the tap itself: a second tap while Apple's sheet is coming asks for no second sheet.
   const opening = useRef(false);
+  // Where the key goes is read from the page as drawn: the words under it change with the type size and the card.
+  const insets = useSafeAreaInsets();
+  const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0 });
+  const measure = (part: keyof Drawn) => (e: LayoutChangeEvent) => {
+    const height = e.nativeEvent.layout.height;
+    setDrawn((was) => (was[part] === height ? was : { ...was, [part]: height }));
+  };
 
   const report = useMutation({
     mutationFn: reportMyKeyLost,
@@ -110,14 +136,17 @@ export default function OwnKey() {
     }
   };
 
+  // Every state of the page sits where the key does, at its centre.
   if (!key) {
     return (
-      <Screen padded={false}>
+      <Screen padded={false} style={styles.centred}>
         {myKey.data === null ? (
           <EmptyState title="No key" body="Every member receives their key when they’re accepted. A key reported lost is issued again by the club." />
         ) : myKey.isError ? (
           <LoadFailed what="your key" onRetry={() => myKey.refetch()} />
-        ) : null}
+        ) : (
+          <ActivityIndicator color={colors.inkFaint} />
+        )}
       </Screen>
     );
   }
@@ -126,47 +155,75 @@ export default function OwnKey() {
   // about their number in Settings (0041).
   const isMemberNo = typeof profile?.member_no === "number" && profile.member_no === key.key_no;
 
+  const bottom = keyPageBottom(insets.bottom);
+  // Null until all three are drawn: the key waits unseen for its place rather than being seen to move into it.
+  const top = keyPageTop({ ...drawn, bottom });
+
   return (
     <Screen padded={false}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Key3D keyNo={key.key_no} style={styles.hero} />
-        <Text style={styles.number} accessibilityLabel={`Number ${key.key_no}`}>
-          {keyNumberText(key.key_no)}
-        </Text>
-        {key.issued_at ? <Text style={styles.since}>{`Since ${signatureDate(key.issued_at)}`}</Text> : null}
-        {isFirstHundred(key.key_no) ? <Text style={styles.hundred}>One of the first hundred.</Text> : null}
+      <ScrollView
+        onLayout={measure("page")}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
+        // Still when it all fits, so a drag on the key turns only the key.
+        alwaysBounceVertical={false}
+      >
+        <View style={[styles.hero, { marginTop: top ?? KEY_PAGE_TOP, opacity: top === null ? 0 : 1 }]} onLayout={measure("hero")}>
+          <Key3D keyNo={key.key_no} />
+        </View>
+        <View style={styles.between} />
+        <View style={styles.words} onLayout={measure("words")}>
+          <Text style={styles.number} accessibilityLabel={`Number ${key.key_no}`} maxFontSizeMultiplier={TYPE_CAP}>
+            {keyNumberText(key.key_no)}
+          </Text>
+          {key.issued_at ? (
+            <Text style={styles.since} maxFontSizeMultiplier={TYPE_CAP}>{`Since ${signatureDate(key.issued_at)}`}</Text>
+          ) : null}
+          {isFirstHundred(key.key_no) ? (
+            <Text style={styles.hundred} maxFontSizeMultiplier={TYPE_CAP}>
+              One of the first hundred.
+            </Text>
+          ) : null}
 
-        {walletHere && card.data?.kind === "ready" ? (
-          <View style={styles.wallet}>
-            {inWallet.data === true ? (
-              <View style={styles.inWallet} accessible accessibilityLabel="In Wallet">
-                <Feather name="check" size={16} color={colors.inkSoft} />
-                <Text style={styles.inWalletText}>In Wallet</Text>
-              </View>
-            ) : (
-              <>
-                <Text style={styles.note}>
-                  {isMemberNo
-                    ? "Your Nº is your member number. It shows on the card to anyone who sees it."
-                    : "Your Nº shows on the card to anyone who sees it."}
-                </Text>
-                <AddToWalletButton onPress={() => void add()} disabled={adding} style={styles.addButton} />
-              </>
-            )}
-          </View>
-        ) : null}
+          {walletHere && card.data?.kind === "ready" ? (
+            <View style={styles.wallet}>
+              {inWallet.data === true ? (
+                <View style={styles.inWallet} accessible accessibilityLabel="In Wallet">
+                  <Feather name="check" size={16} color={colors.inkSoft} />
+                  <Text style={styles.inWalletText} maxFontSizeMultiplier={TYPE_CAP}>
+                    In Wallet
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.note} maxFontSizeMultiplier={TYPE_CAP}>
+                    {isMemberNo
+                      ? "Your Nº is your member number. It shows on the card to anyone who sees it."
+                      : "Your Nº shows on the card to anyone who sees it."}
+                  </Text>
+                  <AddToWalletButton onPress={() => void add()} disabled={adding} style={styles.addButton} />
+                </>
+              )}
+            </View>
+          ) : null}
 
-        <Button title="Report lost" variant="quiet" small disabled={report.isPending} onPress={() => askReport(key.key_no)} style={styles.lost} />
+          <Button title="Report lost" variant="quiet" small disabled={report.isPending} onPress={() => askReport(key.key_no)} style={styles.lost} />
+        </View>
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { alignItems: "center", padding: spacing.lg, paddingBottom: spacing.xxl },
+  // At least the page's height, so the words can sit at its foot; taller only when they and the key need it.
+  content: { flexGrow: 1, alignItems: "center", paddingHorizontal: spacing.lg },
   // The key at the page's full width, framed by Key3D at its full turning length, with its shadow under it on paper.
-  hero: { marginTop: spacing.sm },
-  number: { fontFamily: type.serif, fontSize: 34, letterSpacing: 2, color: colors.ink, marginTop: spacing.lg, textAlign: "center" },
+  hero: { alignSelf: "stretch" },
+  // The room between the key and its words: whatever the page leaves, and never less than the gap.
+  between: { flexGrow: 1, minHeight: KEY_PAGE_GAP },
+  words: { alignSelf: "stretch", alignItems: "center" },
+  // No key, no connection, or the key on its way: said at the page's centre, where the key would be.
+  centred: { justifyContent: "center" },
+  number: { fontFamily: type.serif, fontSize: 34, letterSpacing: 2, color: colors.ink, textAlign: "center" },
   since: { ...type.caption, marginTop: spacing.sm, textAlign: "center" },
   hundred: { ...type.caption, color: colors.inkFaint, marginTop: spacing.xs, textAlign: "center" },
   wallet: { alignSelf: "stretch", alignItems: "center", marginTop: spacing.xxl },
