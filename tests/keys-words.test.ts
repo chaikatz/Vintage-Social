@@ -1,43 +1,40 @@
 import { describe, expect, it } from "vitest";
-import type { Admission, KeyRecord, KeySlot } from "@/types/keys";
+import type { Admission, KeyRecord, KeyRow } from "@/types/keys";
 import {
   DOOR_CODE,
-  KEY_COUNT,
+  FIRST_HUNDRED,
+  KEY_NO_MAX,
   admissionNameLine,
   admissionWords,
   clockTime,
   eveningDate,
   eveningDay,
   eveningLine,
-  foundingAskWords,
-  foundingDoneWords,
-  foundingIssued,
-  foundingIssues,
   holderName,
   isDoorCode,
-  keyLineLabel,
-  keyLineText,
+  isFirstHundred,
+  keyLabel,
   keyNumberText,
-  keySlots,
+  keyRowWords,
+  keyRows,
   keysDashboardLine,
   keysSummary,
+  memberKeyWords,
   nameParts,
-  nothingToIssueWords,
   notOurCard,
-  slotWords,
   suggestedKeyNo,
   todayIso,
-  type FoundingMember,
-  type FoundingPlan,
+  typedKeyNo,
   type ShownAdmission,
 } from "@/utils/keys";
 import { signatureDate } from "@/utils/time";
 
 /**
- * The words of the first hundred keys (src/utils/keys.ts): the Nº as
- * every surface writes it, the profile line, the hundred slots of Admin
- * → Keys, the evenings' days, and Reception's quiet lines, never a
- * "denied" among them.
+ * The words of the members' keys (src/utils/keys.ts): the Nº as every
+ * surface writes it, any whole number from 1 (0058), the first hundred,
+ * the key to VoiceOver, the keys an admin sees in Admin → Keys and what is
+ * said of a member found there, the evenings' days, and Reception's quiet
+ * lines, never a "denied" among them.
  */
 
 /** An ISO time for a local wall-clock time, so the tests read the same in any time zone. */
@@ -74,21 +71,42 @@ function admission(over: Partial<Admission> = {}): Admission {
   };
 }
 
-const slot = (over: Partial<KeySlot>): KeySlot => ({ key_no: 14, live: null, last: null, ...over });
+const row = (over: Partial<KeyRow>): KeyRow => ({ key_no: 14, live: null, last: null, ...over });
 
 describe("the key's number", () => {
-  it("is Nº and three digits, everywhere", () => {
+  it("is Nº and three digits at least, everywhere, never cut short past the hundred", () => {
     expect(keyNumberText(1)).toBe("Nº 001");
     expect(keyNumberText(14)).toBe("Nº 014");
     expect(keyNumberText(100)).toBe("Nº 100");
+    expect(keyNumberText(250)).toBe("Nº 250");
+    expect(keyNumberText(1204)).toBe("Nº 1204");
+    expect(keyNumberText(123456)).toBe("Nº 123456");
     // The numero sign, not a letter o or a degree sign.
     expect(keyNumberText(7).charCodeAt(1)).toBe(0x00ba);
-    expect(KEY_COUNT).toBe(100);
   });
 
-  it("is the profile's line, and said to VoiceOver as a number", () => {
-    expect(keyLineText(14)).toBe("YOUR KEY · Nº 014 ›");
-    expect(keyLineLabel(14)).toBe("Your key, number 14");
+  it("is said to VoiceOver as a number, which reads Nº badly", () => {
+    expect(keyLabel(14)).toBe("Your key, number 14");
+    expect(keyLabel(1204)).toBe("Your key, number 1204");
+    expect(keyLabel(14)).not.toContain("Nº");
+  });
+
+  it("marks the first hundred, Nº 1 to 100, and no other", () => {
+    expect(FIRST_HUNDRED).toBe(100);
+    for (const n of [1, 14, 99, 100]) expect(isFirstHundred(n), String(n)).toBe(true);
+    for (const n of [0, -1, 101, 250, 1204, 14.5, Number.NaN]) expect(isFirstHundred(n), String(n)).toBe(false);
+  });
+
+  it("is typed by an admin as digits alone, a whole number from 1 the database can hold", () => {
+    expect(typedKeyNo("14")).toBe(14);
+    expect(typedKeyNo(" 014 ")).toBe(14);
+    expect(typedKeyNo("1204")).toBe(1204);
+    expect(typedKeyNo("123456")).toBe(123456);
+    expect(KEY_NO_MAX).toBe(2_147_483_647);
+    expect(typedKeyNo(String(KEY_NO_MAX))).toBe(KEY_NO_MAX);
+    for (const typed of ["", " ", "0", "000", "-3", "+3", "1.5", "1e3", "14a", "Nº 014", "0x10", String(KEY_NO_MAX + 1), "9".repeat(30)]) {
+      expect(typedKeyNo(typed), typed).toBeNull();
+    }
   });
 });
 
@@ -154,76 +172,104 @@ describe("times and days", () => {
   });
 });
 
-describe("the hundred slots", () => {
-  it("are a hundred, by Nº, each with its live key, else the newest it lost", () => {
+describe("the keys in Admin → Keys", () => {
+  it("are every Nº on record, in order, any number, each with its live key, else the newest it lost", () => {
     const lostOld = record({ id: "a", key_no: 14, status: "lost", status_changed_at: at(2026, 12, 1) });
     const revokedNew = record({ id: "b", key_no: 14, status: "revoked", status_changed_at: at(2026, 12, 5) });
     const live = record({ id: "c", key_no: 14, status: "issued" });
     const onlyLost = record({ id: "d", key_no: 4, status: "lost", status_changed_at: at(2026, 12, 9) });
-    const slots = keySlots([lostOld, live, revokedNew, onlyLost, record({ id: "x", key_no: 0 }), record({ id: "y", key_no: 101 })]);
-    expect(slots).toHaveLength(100);
-    expect(slots.map((s) => s.key_no)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
-    expect(slots[13]).toEqual({ key_no: 14, live, last: null });
-    expect(slots[3]).toEqual({ key_no: 4, live: null, last: onlyLost });
+    const past = record({ id: "e", key_no: 1204, status: "issued", holder: BEN });
+    const rows = keyRows([past, lostOld, live, revokedNew, onlyLost, record({ id: "x", key_no: 0 }), record({ id: "y", key_no: -2 }), record({ id: "z", key_no: 2.5 })]);
+    // Only the Nº that exist: no hundred empty places, and nothing that is not a whole number from 1.
+    expect(rows.map((r) => r.key_no)).toEqual([4, 14, 1204]);
+    expect(rows[1]).toEqual({ key_no: 14, live, last: null });
+    expect(rows[0]).toEqual({ key_no: 4, live: null, last: onlyLost });
+    expect(rows[2]).toEqual({ key_no: 1204, live: past, last: null });
     // Without a live key, the newest of those it lost.
-    expect(keySlots([lostOld, revokedNew])[13].last).toBe(revokedNew);
-    expect(keySlots(null).every((s) => !s.live && !s.last)).toBe(true);
+    expect(keyRows([lostOld, revokedNew])[0].last).toBe(revokedNew);
+    expect(keyRows(null)).toEqual([]);
+    expect(keyRows([])).toEqual([]);
   });
 
-  it("say who holds a key and since when, or why nobody does", () => {
+  it("say who holds a key and since when, or why nobody does now", () => {
     const issued = record();
-    expect(slotWords(slot({ live: issued }))).toEqual({ title: "Ana Duarte", line: `Since ${signatureDate(issued.issued_at ?? "")}` });
-    expect(slotWords(slot({ live: record({ holder: null }) }))).toEqual({ title: "No holder", line: "Their account was deleted" });
-    expect(slotWords(slot({ live: record({ status: "made", holder: null, issued_at: null }) }))).toEqual({ title: "Made", line: "Not issued yet" });
+    expect(keyRowWords(row({ live: issued }))).toEqual({ title: "Ana Duarte", line: `Since ${signatureDate(issued.issued_at ?? "")}` });
+    // A key the club gave (0058) has no issuing admin, and reads the same.
+    expect(keyRowWords(row({ live: record({ issued_by: null }) }))).toEqual({ title: "Ana Duarte", line: `Since ${signatureDate(issued.issued_at ?? "")}` });
+    expect(keyRowWords(row({ live: record({ holder: null }) }))).toEqual({ title: "No holder", line: "Their account was deleted" });
+    expect(keyRowWords(row({ live: record({ status: "made", holder: null, issued_at: null }) }))).toEqual({ title: "Made", line: "Not issued yet" });
     const lost = record({ status: "lost", status_changed_at: at(2026, 12, 9) });
-    expect(slotWords(slot({ last: lost }))).toEqual({ title: "Not issued", line: `Lost on ${signatureDate(lost.status_changed_at)} · was Ana Duarte` });
+    expect(keyRowWords(row({ last: lost }))).toEqual({ title: "Not issued", line: `Lost on ${signatureDate(lost.status_changed_at)} · was Ana Duarte` });
     const revoked = record({ status: "revoked", holder: null, status_changed_at: at(2026, 12, 10) });
-    expect(slotWords(slot({ last: revoked }))).toEqual({ title: "Not issued", line: `Revoked on ${signatureDate(revoked.status_changed_at)}` });
-    expect(slotWords(slot({ last: record({ status: "revoked", holder: BEN }) })).line).toMatch(/ · was ben$/);
-    expect(slotWords(slot({}))).toEqual({ title: "Not issued", line: "" });
+    expect(keyRowWords(row({ last: revoked }))).toEqual({ title: "Not issued", line: `Revoked on ${signatureDate(revoked.status_changed_at)}` });
+    expect(keyRowWords(row({ last: record({ status: "revoked", holder: BEN }) })).line).toMatch(/ · was ben$/);
+    expect(keyRowWords(row({}))).toEqual({ title: "Not issued", line: "" });
   });
 
-  it("are summed up: issued, not issued, and lost when any", () => {
-    const slots = keySlots([
+  it("are summed up: issued, and lost or revoked only where no key is live under that Nº", () => {
+    const rows = keyRows([
       record({ key_no: 1 }),
       record({ key_no: 2 }),
+      record({ key_no: 1204 }),
       record({ key_no: 3, status: "made", holder: null }),
       record({ key_no: 4, status: "lost" }),
       record({ key_no: 5, status: "revoked" }),
+      // Lost, then issued again under the same Nº: issued.
+      record({ key_no: 6, status: "lost" }),
+      record({ key_no: 6 }),
     ]);
-    expect(keysSummary(slots)).toBe("2 issued · 97 not issued · 1 lost");
-    expect(keysSummary(keySlots([record({ key_no: 1 })]))).toBe("1 issued · 99 not issued");
-    expect(keysSummary(keySlots([]))).toBe("0 issued · 100 not issued");
+    expect(keysSummary(rows)).toBe("4 issued · 1 lost · 1 revoked");
+    expect(keysSummary(keyRows([record({ key_no: 1 })]))).toBe("1 issued");
+    expect(keysSummary(keyRows([]))).toBe("0 issued");
+    expect(keysSummary(keyRows([record({ key_no: 1, status: "lost" }), record({ key_no: 2, status: "lost" })]))).toBe("0 issued · 2 lost");
   });
 
-  it("are counted on the dashboard, which says what 0057 needs, and never a count it could not read", () => {
+  it("are counted on the dashboard, any number of them, which says what 0057 needs, and never a count it could not read", () => {
     expect(keysDashboardLine(null, false)).toBe("Keys needs migration 0057");
-    expect(keysDashboardLine([record({ key_no: 1 }), record({ key_no: 2, status: "lost" })], false)).toBe("1 of 100 issued");
-    expect(keysDashboardLine([], true)).toBe("0 of 100 issued");
+    expect(keysDashboardLine([record({ key_no: 1 }), record({ key_no: 2, status: "lost" })], false)).toBe("1 key issued");
+    expect(keysDashboardLine([record({ key_no: 1 }), record({ key_no: 120 }), record({ key_no: 1204 })], false)).toBe("3 keys issued");
+    expect(keysDashboardLine([], true)).toBe("0 keys issued");
     expect(keysDashboardLine(undefined, true)).toBe("Couldn’t read it just now");
     expect(keysDashboardLine(undefined, false)).toBe("\u00a0");
+    expect(keysDashboardLine([], false)).not.toMatch(/of 100|hundred/);
   });
 
-  it("offer a member their own number, while it is one of the hundred and free", () => {
-    const slots = keySlots([record({ key_no: 14 }), record({ key_no: 15, status: "lost" })]);
-    const shown = (member_no: number | null) => ({ member_no, show_member_no: true });
-    expect(suggestedKeyNo(shown(7), slots)).toBe(7);
-    expect(suggestedKeyNo(shown(14), slots)).toBeNull();
-    expect(suggestedKeyNo(shown(15), slots)).toBe(15);
-    expect(suggestedKeyNo(shown(100), slots)).toBe(100);
-    expect(suggestedKeyNo(shown(101), slots)).toBeNull();
-    expect(suggestedKeyNo(shown(0), slots)).toBeNull();
-    expect(suggestedKeyNo(shown(null), slots)).toBeNull();
-    expect(suggestedKeyNo(shown(3), keySlots([record({ key_no: 3, status: "made", holder: null })]))).toBeNull();
+  it("write in a member's own number, any number, while no live key holds that Nº", () => {
+    const records = [record({ key_no: 14 }), record({ key_no: 15, status: "lost" }), record({ key_no: 16, status: "revoked" })];
+    expect(suggestedKeyNo({ member_no: 7 }, records)).toBe(7);
+    expect(suggestedKeyNo({ member_no: 14 }, records)).toBeNull();
+    // A Nº lost or revoked is free again: the member whose key it was is offered it back.
+    expect(suggestedKeyNo({ member_no: 15 }, records)).toBe(15);
+    expect(suggestedKeyNo({ member_no: 16 }, records)).toBe(16);
+    expect(suggestedKeyNo({ member_no: 100 }, records)).toBe(100);
+    expect(suggestedKeyNo({ member_no: 101 }, records)).toBe(101);
+    expect(suggestedKeyNo({ member_no: 1204 }, records)).toBe(1204);
+    expect(suggestedKeyNo({ member_no: 1204 }, [record({ key_no: 1204 })])).toBeNull();
+    // A Nº made and not yet issued is not offered.
+    expect(suggestedKeyNo({ member_no: 3 }, [record({ key_no: 3, status: "made", holder: null })])).toBeNull();
+    expect(suggestedKeyNo({ member_no: 7 }, null)).toBe(7);
   });
 
-  it("offer it only to a member who chose to show it (0041): the card shows the Nº to anyone", () => {
-    const slots = keySlots([]);
-    expect(suggestedKeyNo({ member_no: 7, show_member_no: false }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: 7, show_member_no: null }, slots)).toBeNull();
-    // A profile read from a database before 0041 has no such column: hidden.
-    expect(suggestedKeyNo({ member_no: 7 }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: 7, show_member_no: true }, slots)).toBe(7);
+  it("write in nothing for a member without a number (the App Review account), or one that cannot be a Nº", () => {
+    for (const member_no of [null, 0, -4, 2.5, KEY_NO_MAX + 1]) expect(suggestedKeyNo({ member_no }, []), String(member_no)).toBeNull();
+  });
+
+  it("whatever the member chose about showing their number (0041): every key's Nº is its member's number (0058)", () => {
+    const hidden = { member_no: 7, show_member_no: false };
+    expect(suggestedKeyNo(hidden, [])).toBe(7);
+  });
+
+  it("say of a member found by name the key they hold, else the last they lost or had revoked", () => {
+    const anaLostOld = record({ id: "a1", key_no: 14, status: "lost", status_changed_at: at(2026, 12, 1) });
+    const anaRevoked = record({ id: "a2", key_no: 30, status: "revoked", status_changed_at: at(2026, 12, 5) });
+    const anaNow = record({ id: "a3", key_no: 31, status: "issued" });
+    const ben = record({ id: "b1", key_no: 120, holder: BEN });
+    expect(memberKeyWords("u1", [anaLostOld, anaRevoked, anaNow, ben])).toEqual({ holds: 31, line: "holds Nº 031" });
+    expect(memberKeyWords("u1", [anaLostOld, anaRevoked, ben])).toEqual({ holds: null, line: "Nº 030 revoked" });
+    expect(memberKeyWords("u1", [anaLostOld, ben])).toEqual({ holds: null, line: "Nº 014 lost" });
+    expect(memberKeyWords("u2", [anaLostOld, ben])).toEqual({ holds: 120, line: "holds Nº 120" });
+    expect(memberKeyWords("u3", [anaLostOld, ben])).toEqual({ holds: null, line: null });
+    expect(memberKeyWords("u1", null)).toEqual({ holds: null, line: null });
   });
 });
 
@@ -275,154 +321,13 @@ describe("Reception's lines", () => {
       }
     }
     lines.push(admissionWords(notOurCard(0) as ShownAdmission).line);
-    for (const s of keySlots([record(), record({ key_no: 2, status: "lost" }), record({ key_no: 3, status: "made" })])) {
-      const w = slotWords(s);
+    for (const r of keyRows([record(), record({ key_no: 2, status: "lost" }), record({ key_no: 3, status: "made" }), record({ key_no: 4, status: "revoked" })])) {
+      const w = keyRowWords(r);
       lines.push(w.title, w.line);
     }
-    lines.push(keysDashboardLine(null, false), keysDashboardLine(undefined, true), keyLineText(1));
+    lines.push(keysDashboardLine(null, false), keysDashboardLine(undefined, true), keysDashboardLine([record()], false), keyLabel(1));
+    lines.push(keysSummary(keyRows([record({ status: "lost" }), record({ key_no: 2, status: "revoked" })])));
+    lines.push(memberKeyWords("u1", [record({ status: "revoked" })]).line ?? "");
     for (const line of lines) expect(line).not.toMatch(/denied|rejected|invalid/i);
-  });
-});
-
-describe("issuing the first hundred at once", () => {
-  const key = (key_no: number, holder: string | null, status: KeyRecord["status"] = "issued") =>
-    record({
-      id: `k${key_no}-${status}`,
-      key_no,
-      status,
-      holder: holder ? { id: holder, username: holder, full_name: null, avatar_url: null, member_no: key_no, status: "approved" } : null,
-    });
-  const member = (id: string, member_no: number | null, over: Partial<FoundingMember> = {}): FoundingMember => ({
-    id,
-    member_no,
-    status: "approved",
-    ...over,
-  });
-
-  it("gives each approved member numbered 1 to 100 without a key their own number, in order", () => {
-    const records = [key(2, "b"), key(5, "z")];
-    const members = [
-      member("c", 3),
-      member("a", 1),
-      member("b", 2), // already holds Nº 002
-      member("h", 4, { is_house: true }), // a house account
-      member("s", 6, { status: "suspended" }),
-      member("x", 101),
-      member("n", null),
-    ];
-    expect(foundingIssues(members, records)).toEqual({
-      issues: [
-        { keyNo: 1, memberId: "a" },
-        { keyNo: 3, memberId: "c" },
-      ],
-      taken: [],
-      revoked: [],
-      holding: 1,
-    });
-    expect(foundingIssues([], records)).toEqual({ issues: [], taken: [], revoked: [], holding: 0 });
-    // Before anything is on record: everyone their own number.
-    expect(foundingIssues([member("a", 1)], null).issues).toEqual([{ keyNo: 1, memberId: "a" }]);
-  });
-
-  it("never gives a key back to a member whose key an admin revoked, and says who", () => {
-    const records = [key(7, "g", "revoked"), key(8, "r", "revoked")];
-    const plan = foundingIssues([member("g", 7), member("a", 1), member("r", 12)], records);
-    // Nº 007 is free again, but not for the member it was taken from; nor any other Nº for one revoked.
-    expect(plan.issues).toEqual([{ keyNo: 1, memberId: "a" }]);
-    expect(plan.revoked.map((m) => m.id)).toEqual(["g", "r"]);
-    expect(plan.taken).toEqual([]);
-    // A revoked key with no holder on record (their account was deleted) holds nobody back.
-    expect(foundingIssues([member("g", 7)], [key(7, null, "revoked")]).issues).toEqual([{ keyNo: 7, memberId: "g" }]);
-    // One who holds a key now is counted as holding, whatever was revoked before.
-    expect(foundingIssues([member("g", 7)], [key(7, "g", "revoked"), key(9, "g")])).toEqual({ issues: [], taken: [], revoked: [], holding: 1 });
-  });
-
-  it("says who it leaves out because their own Nº is already another member's key", () => {
-    const records = [key(5, "z"), key(9, "y")];
-    const plan = foundingIssues([member("i", 9), member("e", 5), member("a", 1)], records);
-    expect(plan.issues).toEqual([{ keyNo: 1, memberId: "a" }]);
-    expect(plan.taken.map((m) => m.id)).toEqual(["e", "i"]);
-    expect(plan.revoked).toEqual([]);
-    // Two read with the same number: the first has it, the second is left out.
-    const twice = foundingIssues([member("p", 3), member("q", 3)], []);
-    expect(twice.issues).toEqual([{ keyNo: 3, memberId: "p" }]);
-    expect(twice.taken.map((m) => m.id)).toEqual(["q"]);
-  });
-
-  it("gives a member who reported their key lost their Nº again, and a Nº made but not issued to its member", () => {
-    const plan = foundingIssues([member("l", 4), member("m", 6)], [key(4, "l", "lost"), key(6, null, "made")]);
-    expect(plan.issues).toEqual([
-      { keyNo: 4, memberId: "l" },
-      { keyNo: 6, memberId: "m" },
-    ]);
-    expect(plan.taken).toEqual([]);
-    expect(plan.revoked).toEqual([]);
-  });
-
-  it("counts the keys issued as the keys read again show them: that Nº, live, to that member", () => {
-    const todo = [
-      { keyNo: 1, memberId: "a" },
-      { keyNo: 3, memberId: "c" },
-      { keyNo: 4, memberId: "d" },
-    ];
-    expect(foundingIssued([key(1, "a"), key(3, "someone else"), key(4, "d", "lost")], todo)).toBe(1);
-    expect(foundingIssued([key(1, "a"), key(3, "c"), key(4, "d")], todo)).toBe(3);
-    expect(foundingIssued(null, todo)).toBe(0);
-  });
-
-  const plan = (issues: number, taken: number, revoked: number, holding: number): FoundingPlan => ({
-    issues: Array.from({ length: issues }, (_, i) => ({ keyNo: i + 1, memberId: `m${i}` })),
-    taken: Array.from({ length: taken }, (_, i) => member(`t${i}`, 50 + i)),
-    revoked: Array.from({ length: revoked }, (_, i) => member(`r${i}`, 70 + i)),
-    holding,
-  });
-  const EACH =
-    "Each approved member numbered 1 to 100 without a key gets their own number as their Nº. It shows on their profile and on their Wallet card.";
-
-  it("asks first, saying how many and who can't have theirs", () => {
-    expect(foundingAskWords(plan(12, 0, 0, 3))).toEqual({ title: "Issue 12 keys?", message: EACH });
-    expect(foundingAskWords(plan(1, 0, 0, 0)).title).toBe("Issue 1 key?");
-    expect(foundingAskWords(plan(12, 1, 2, 0)).message).toBe(
-      `${EACH} 3 can’t: their number is already another member’s key, or their key was revoked. Issue theirs by hand below.`,
-    );
-    expect(foundingAskWords(plan(12, 2, 0, 0)).message).toBe(`${EACH} 2 can’t: their number is already another member’s key. Issue theirs by hand below.`);
-    expect(foundingAskWords(plan(12, 0, 1, 0)).message).toBe(`${EACH} 1 can’t: their key was revoked. Issue theirs by hand below.`);
-  });
-
-  it("says why there is nothing to issue, true whoever was left out", () => {
-    expect(nothingToIssueWords(plan(0, 0, 0, 0))).toBe("No approved member is numbered 1 to 100 yet.");
-    expect(nothingToIssueWords(plan(0, 0, 0, 40))).toBe("Every approved member numbered 1 to 100 already holds a key.");
-    expect(nothingToIssueWords(plan(0, 1, 1, 40))).toBe(
-      "Every other approved member numbered 1 to 100 already holds a key. 2 can’t: their number is already another member’s key, or their key was revoked. Issue theirs by hand below.",
-    );
-    expect(nothingToIssueWords(plan(0, 0, 1, 0))).toBe("None can be issued at once. 1 can’t: their key was revoked. Issue theirs by hand below.");
-  });
-
-  it("says at the end how many were issued, how many weren't, and why the first wasn't", () => {
-    expect(foundingDoneWords(40, 0, "")).toEqual({
-      title: "Keys issued",
-      message: "40 keys issued. Each shows on its member’s profile, ready for Apple Wallet.",
-    });
-    expect(foundingDoneWords(1, 0, "").message).toBe("1 key issued. Each shows on its member’s profile, ready for Apple Wallet.");
-    expect(foundingDoneWords(38, 1, "Nº 007 is already issued.")).toEqual({
-      title: "Keys issued",
-      message: "38 issued. 1 couldn’t be, and still shows as not issued below. Nº 007 is already issued.",
-    });
-    expect(foundingDoneWords(37, 3, "Nº 007 is already issued.").message).toBe(
-      "37 issued. 3 couldn’t be, and still show as not issued below. The first: Nº 007 is already issued.",
-    );
-    expect(foundingDoneWords(0, 40, "")).toEqual({
-      title: "No key was issued",
-      message: "0 issued. 40 couldn’t be, and still show as not issued below. Try those again in a moment.",
-    });
-  });
-
-  it("never denies, rejects or calls anything invalid", () => {
-    const lines = [
-      ...[plan(3, 1, 1, 1), plan(3, 0, 0, 0)].flatMap((p) => Object.values(foundingAskWords(p))),
-      ...[plan(0, 0, 0, 0), plan(0, 0, 0, 1), plan(0, 1, 1, 0), plan(0, 1, 1, 1)].map(nothingToIssueWords),
-      ...Object.values(foundingDoneWords(2, 1, "")),
-    ];
-    for (const line of lines) expect(line).not.toMatch(/denied|rejected|invalid|in person|handed|physical/i);
   });
 });

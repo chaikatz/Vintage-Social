@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The first hundred keys, the app's side (src/api/keys.ts, migration
- * 0057): each call's database function and arguments; what each does
+ * The members' keys, the app's side (src/api/keys.ts, migrations 0057 and
+ * 0058): each call's database function and arguments; what each does
  * where the server has no 0057 yet (a read answers null and is not asked
  * again for a while, a change says the server isn't ready); any other
  * refusal passed on as it came, for the screen's own words; what the
  * Wallet card's function answers, as the key screen takes it; and the
  * demo, which keeps the database's rules in its words. The rules
  * themselves are tested against PostgreSQL (supabase/tests/37_keys_0057.sql).
+ * The app gives no key itself: every member receives theirs from the
+ * database when they're accepted (0058), and nothing here issues keys
+ * all at once.
  */
 
 const h = vi.hoisted(() => ({
@@ -47,26 +50,20 @@ vi.mock("@/lib/supabase", () => ({
 
 const api = await import("@/api/keys");
 const {
-  FOUNDING_REREAD_EVERY,
   KEYS_NOT_READY,
   admitByCode,
   admitMember,
   createEvent,
   demoDoorCode,
-  endFoundingRun,
   fetchEvents,
   fetchKeys,
   fetchMyKey,
   fetchWalletPass,
-  foundingRunNow,
-  issueFoundingKeys,
   issueKey,
   reportMyKeyLost,
   resetDemoKeys,
   setKeyStatus,
-  startFoundingRun,
   walletAnswer,
-  watchFoundingRun,
 } = api;
 const { forgetRpcMissing } = await import("@/api/rpcMissing");
 const { errorMessage } = await import("@/utils/errorMessage");
@@ -106,7 +103,6 @@ beforeEach(() => {
   h.invoked = [];
   h.invokeAnswer = { data: null, error: null };
   forgetRpcMissing();
-  endFoundingRun();
   resetDemoKeys();
   demo.demoReset();
 });
@@ -269,74 +265,11 @@ describe("any other refusal", () => {
   });
 });
 
-describe("issuing the first hundred at once, while it is under way", () => {
-  it("is taken at the first tap, before anything is read, and a second tap starts nothing until it is over", () => {
-    let told = 0;
-    const stop = watchFoundingRun(() => (told += 1));
-    expect(foundingRunNow()).toBeNull();
-    expect(startFoundingRun()).toBe(true);
-    expect(foundingRunNow()).toEqual({ phase: "reading" });
-    // A second tap, or Admin → Keys opened again: nothing new, and the run is as it was.
-    const reading = foundingRunNow();
-    expect(startFoundingRun()).toBe(false);
-    expect(foundingRunNow()).toBe(reading);
-    expect(told).toBe(1);
-    endFoundingRun();
-    expect(foundingRunNow()).toBeNull();
-    expect(told).toBe(2);
-    expect(startFoundingRun()).toBe(true);
-    expect(told).toBe(3);
-    // No longer told once it has stopped asking.
-    stop();
-    endFoundingRun();
-    expect(told).toBe(3);
-  });
-
-  it("issues each key in turn through admin_issue_key, counting how far it has come, keeping the first refusal", async () => {
-    const taken = { code: "P0001", message: "Nº 005 is already issued." };
-    const holds = { code: "P0001", message: "They already hold Nº 002." };
-    h.answer = (fn, args) => {
-      if (fn !== "admin_issue_key") return undefined;
-      const keyNo = (args as { p_key_no: number }).p_key_no;
-      if (keyNo === 5) return { data: null, error: taken };
-      if (keyNo === 17) return { data: null, error: holds };
-      return { data: { ...RECORD, key_no: keyNo }, error: null };
-    };
-    const todo = Array.from({ length: 23 }, (_, i) => ({ keyNo: i + 1, memberId: `m${i + 1}` }));
-    expect(startFoundingRun()).toBe(true);
-    const seen: unknown[] = [];
-    const stop = watchFoundingRun(() => seen.push(foundingRunNow()));
-    const rereadAt: unknown[] = [];
-    const tally = await issueFoundingKeys(todo, () => rereadAt.push(foundingRunNow()));
-    stop();
-
-    expect(tally).toEqual({ issued: 21, refused: 2, first: { error: taken } });
-    expect(errorMessage(tally.first?.error, "")).toBe("Nº 005 is already issued.");
-    expect(h.calls).toEqual(todo.map((t) => ["admin_issue_key", { p_key_no: t.keyNo, p_member: t.memberId }]));
-    expect(seen[0]).toEqual({ phase: "issuing", done: 0, total: 23 });
-    expect(seen.slice(1)).toEqual(todo.map((_, i) => ({ phase: "issuing", done: i + 1, total: 23 })));
-    // Read again after every ten, but not after the last: the page reads them itself at the end.
-    expect(FOUNDING_REREAD_EVERY).toBe(10);
-    expect(rereadAt).toEqual([
-      { phase: "issuing", done: 10, total: 23 },
-      { phase: "issuing", done: 20, total: 23 },
-    ]);
-    // Still under way until the page has read the keys and said so.
-    expect(foundingRunNow()).toEqual({ phase: "issuing", done: 23, total: 23 });
-    expect(startFoundingRun()).toBe(false);
-    endFoundingRun();
-    expect(foundingRunNow()).toBeNull();
-  });
-
-  it("goes on when a re-read cannot start, and with no re-read at all", async () => {
-    h.answers.admin_issue_key = { data: RECORD, error: null };
-    const todo = Array.from({ length: 12 }, (_, i) => ({ keyNo: i + 1, memberId: `m${i + 1}` }));
-    const tally = await issueFoundingKeys(todo, () => {
-      throw new Error("no");
-    });
-    expect(tally).toEqual({ issued: 12, refused: 0, first: null });
-    expect(h.calls).toHaveLength(12);
-    expect(await issueFoundingKeys(todo.slice(0, 2))).toEqual({ issued: 2, refused: 0, first: null });
+describe("no keys issued all at once", () => {
+  it("is gone from the app: the database gives each member theirs (0058)", () => {
+    for (const gone of ["startFoundingRun", "endFoundingRun", "foundingRunNow", "watchFoundingRun", "issueFoundingKeys", "fetchFoundingMembers", "FOUNDING_REREAD_EVERY"]) {
+      expect(api, gone).not.toHaveProperty(gone);
+    }
   });
 });
 
@@ -447,8 +380,9 @@ describe("the demo", () => {
 
   it("issues as the database does, and refuses in its words", async () => {
     signIn("admin");
-    await expect(issueKey(0, DEMO_IDS.arthur)).rejects.toThrow("A key’s number is from 1 to 100.");
-    await expect(issueKey(101, DEMO_IDS.arthur)).rejects.toThrow("A key’s number is from 1 to 100.");
+    for (const keyNo of [0, -1, 1.5, Number.NaN, 2_147_483_648]) {
+      await expect(issueKey(keyNo, DEMO_IDS.arthur), String(keyNo)).rejects.toThrow("A key’s number is a whole number from 1.");
+    }
     await expect(issueKey(2, DEMO_IDS.arthur)).rejects.toThrow("Nº 002 is already issued.");
     await expect(issueKey(9, DEMO_IDS.elena)).rejects.toThrow("They already hold Nº 002.");
     await expect(issueKey(9, DEMO_IDS.ruby)).rejects.toThrow("Only an approved member can hold a key.");
@@ -462,6 +396,16 @@ describe("the demo", () => {
     const keys = (await fetchKeys()) ?? [];
     expect(keys.filter((k) => k.key_no === 4).map((k) => k.status)).toEqual(["issued", "lost"]);
     expect(new Set(keys.map((k) => k.id)).size).toBe(keys.length);
+  });
+
+  it("issues any Nº from 1, past the first hundred too, written whole in its refusals", async () => {
+    signIn("admin");
+    expect(await issueKey(1204, DEMO_IDS.arthur)).toMatchObject({ key_no: 1204, status: "issued", holder: { id: DEMO_IDS.arthur } });
+    await expect(issueKey(1204, DEMO_IDS.clara)).rejects.toThrow("Nº 1204 is already issued.");
+    await expect(issueKey(9, DEMO_IDS.arthur)).rejects.toThrow("They already hold Nº 1204.");
+    await expect(setKeyStatus(1205, "lost")).rejects.toThrow("Nº 1205 isn’t issued.");
+    expect(await setKeyStatus(1204, "lost")).toMatchObject({ key_no: 1204, status: "lost" });
+    await expect(setKeyStatus(0, "lost")).rejects.toThrow("A key’s number is a whole number from 1.");
   });
 
   it("marks a live key lost or revoked, and only a live one", async () => {

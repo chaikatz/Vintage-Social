@@ -1,20 +1,20 @@
 import React, { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Image } from "expo-image";
 import Feather from "@expo/vector-icons/Feather";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen } from "@/components/Screen";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
+import { Key3D } from "@/components/keys/Key3D";
 import { fetchMyKey, fetchWalletPass, reportMyKeyLost } from "@/api/keys";
 import { AddToWalletButton } from "@/wallet/AddToWalletButton";
 import { addToWallet, canAddToWallet, isInWallet } from "@/wallet/wallet";
 import { useSession } from "@/providers/SessionProvider";
 import { showAlert } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
-import { keyNumberText } from "@/utils/keys";
+import { isFirstHundred, keyNumberText } from "@/utils/keys";
 import { signatureDate } from "@/utils/time";
 import { colors, spacing, type } from "@/theme";
 
@@ -22,14 +22,15 @@ import { colors, spacing, type } from "@/theme";
 // page as well as in its header (src/navigation/Recover.tsx).
 export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 
-/** The gold key, the club's emblem for a key it issues in the app: the bow with its V, the stem, the bit. */
-const KEY_PICTURE = require("../assets/brand/key.png");
-
 /**
- * Your key (migration 0057), from the line on your own profile: the gold
- * key's picture, its Nº, the day it was issued to you, and its card in
- * Apple Wallet. Keys are digital: the club issues them in the app, and
- * there is no physical key to hand over.
+ * Your key (migrations 0057 and 0058), from the key above your invitation
+ * card on Invitations, or from the note that told you it was yours: the
+ * gold key itself, turning slowly, its bit cut from your number and the
+ * number engraved on its back (Key3D); its Nº, the day it became yours,
+ * and its card in Apple Wallet. Every member receives their key when
+ * they're accepted, their own member number its Nº. Keys are digital: the
+ * club gives them in the app, and there is no physical key to hand over.
+ * The first hundred say so: "One of the first hundred."
  *
  * The card is made and signed on the server (wallet-pass) for you alone,
  * and carries a code that only Reception reads, never your member number.
@@ -39,7 +40,7 @@ const KEY_PICTURE = require("../assets/brand/key.png");
  * is nothing about Wallet here at all, never anything that looks broken.
  *
  * A key reported lost stops working at once, card and all, and the club
- * issues a new one; the line on your profile goes until it does.
+ * issues a new one; the key on Invitations goes until it does.
  */
 export default function OwnKey() {
   const router = useRouter();
@@ -113,7 +114,7 @@ export default function OwnKey() {
     return (
       <Screen padded={false}>
         {myKey.data === null ? (
-          <EmptyState title="No key" body="The club issues the first hundred keys in the app." />
+          <EmptyState title="No key" body="Every member receives their key when they’re accepted. A key reported lost is issued again by the club." />
         ) : myKey.isError ? (
           <LoadFailed what="your key" onRetry={() => myKey.refetch()} />
         ) : null}
@@ -128,12 +129,12 @@ export default function OwnKey() {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Image source={KEY_PICTURE} style={styles.picture} contentFit="contain" accessibilityLabel="The gold key" />
+        <Key3D keyNo={key.key_no} style={styles.hero} />
         <Text style={styles.number} accessibilityLabel={`Number ${key.key_no}`}>
           {keyNumberText(key.key_no)}
         </Text>
-        {key.issued_at ? <Text style={styles.since}>{`Keyholder since ${signatureDate(key.issued_at)}`}</Text> : null}
-        <Text style={styles.hundred}>One of the first hundred.</Text>
+        {key.issued_at ? <Text style={styles.since}>{`Since ${signatureDate(key.issued_at)}`}</Text> : null}
+        {isFirstHundred(key.key_no) ? <Text style={styles.hundred}>One of the first hundred.</Text> : null}
 
         {walletHere && card.data?.kind === "ready" ? (
           <View style={styles.wallet}>
@@ -163,8 +164,9 @@ export default function OwnKey() {
 
 const styles = StyleSheet.create({
   content: { alignItems: "center", padding: spacing.lg, paddingBottom: spacing.xxl },
-  picture: { width: "100%", aspectRatio: 1320 / 400, marginTop: spacing.lg },
-  number: { fontFamily: type.serif, fontSize: 34, letterSpacing: 2, color: colors.ink, marginTop: spacing.xl, textAlign: "center" },
+  // The key at the page's full width, framed by Key3D at its full turning length, with its shadow under it on paper.
+  hero: { marginTop: spacing.sm },
+  number: { fontFamily: type.serif, fontSize: 34, letterSpacing: 2, color: colors.ink, marginTop: spacing.lg, textAlign: "center" },
   since: { ...type.caption, marginTop: spacing.sm, textAlign: "center" },
   hundred: { ...type.caption, color: colors.inkFaint, marginTop: spacing.xs, textAlign: "center" },
   wallet: { alignSelf: "stretch", alignItems: "center", marginTop: spacing.xxl },

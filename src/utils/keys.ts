@@ -1,12 +1,15 @@
-import type { Admission, ClubEvent, KeyHolder, KeyRecord, KeySlot } from "@/types/keys";
-import { showsMemberNumber } from "@/utils/membership";
+import type { Admission, ClubEvent, KeyHolder, KeyRecord, KeyRow } from "@/types/keys";
 import { signatureDate } from "@/utils/time";
 
 /**
- * The words of the first hundred keys (migration 0057): the key's Nº as
- * the key screen, the profile line, the Wallet card, Admin → Keys and
- * Reception all write it, the hundred slots an admin sees, and what
- * Reception says after a card is read or a member is found by name.
+ * The words of the members' keys (migrations 0057 and 0058): the key's Nº
+ * as the key screen, the key on Invitations, the Wallet card, Admin → Keys
+ * and Reception all write it, the keys an admin sees, and what Reception
+ * says after a card is read or a member is found by name.
+ *
+ * Every member receives their key when they're accepted (0058), its Nº
+ * their own member number, any whole number from 1. The first hundred keep
+ * their line: "One of the first hundred."
  *
  * Reception's lines are quiet: a host reads them to themselves with a
  * guest in front of them. Nothing here is ever "denied" or "rejected": a
@@ -14,8 +17,19 @@ import { signatureDate } from "@/utils/time";
  * the list (src/components/keys/AdmissionCard.tsx).
  */
 
-/** The first hundred: keys are numbered 1 to 100. */
-export const KEY_COUNT = 100;
+/** The first hundred keys, Nº 1 to 100: the club's first members, said so on their key. */
+export const FIRST_HUNDRED = 100;
+
+/** Whether a key is one of the first hundred: Nº 1 to 100. */
+export function isFirstHundred(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= FIRST_HUNDRED;
+}
+
+/**
+ * The largest Nº the database can hold (member_keys.key_no is a PostgreSQL
+ * integer). Anything larger is refused on the phone, before asking.
+ */
+export const KEY_NO_MAX = 2_147_483_647;
 
 /**
  * A door code, the QR on a member's Wallet card: VK1 and 64 upper-case
@@ -29,19 +43,29 @@ export function isDoorCode(text: string): boolean {
   return DOOR_CODE.test(text.trim().toUpperCase());
 }
 
-/** `Nº 014`: the key's number, three digits (the Wallet card writes it the same way). */
+/**
+ * `Nº 014`: the key's number, three digits at least and never cut short
+ * (`Nº 1204`). The Wallet card and the database's refusals (0058) write
+ * it the same way.
+ */
 export function keyNumberText(n: number): string {
   return "Nº " + String(n).padStart(3, "0");
 }
 
-/** The line on the member's own profile: `YOUR KEY · Nº 014 ›`. */
-export function keyLineText(n: number): string {
-  return `YOUR KEY · ${keyNumberText(n)} ›`;
+/** The key to VoiceOver, which reads "Nº" badly: `Your key, number 14`. */
+export function keyLabel(n: number): string {
+  return `Your key, number ${n}`;
 }
 
-/** The same line to VoiceOver, which reads "Nº" badly. */
-export function keyLineLabel(n: number): string {
-  return `Your key, number ${n}`;
+/**
+ * A key's number as an admin types it: a whole number from 1, in digits
+ * alone (`14`, or `014` as the Nº is written), or null for anything else.
+ */
+export function typedKeyNo(value: string): number | null {
+  const typed = value.trim();
+  if (!/^\d+$/.test(typed)) return null;
+  const n = Number(typed);
+  return Number.isSafeInteger(n) && n >= 1 && n <= KEY_NO_MAX ? n : null;
 }
 
 /** A holder's name: their full name, else their username; "No holder" for none. */
@@ -109,212 +133,102 @@ export function eveningDate(typed: string): string | null {
 const isLive = (k: KeyRecord) => k.status === "made" || k.status === "issued";
 
 /**
- * The hundred Nº, each with its live key (made or issued), and, where
- * there is none, the newest key that was lost or revoked: what Admin →
- * Keys lists.
+ * Every Nº on record, in order, each with its live key (made or issued),
+ * and, where there is none, the newest key under it that was lost or
+ * revoked: what Admin → Keys lists. Only the keys that exist, any Nº: a
+ * Nº nobody was ever given is not listed.
  */
-export function keySlots(records: readonly KeyRecord[] | null | undefined): KeySlot[] {
-  const slots: KeySlot[] = Array.from({ length: KEY_COUNT }, (_, i) => ({ key_no: i + 1, live: null, last: null }));
+export function keyRows(records: readonly KeyRecord[] | null | undefined): KeyRow[] {
+  const rows = new Map<number, KeyRow>();
   for (const k of records ?? []) {
-    if (!Number.isInteger(k.key_no) || k.key_no < 1 || k.key_no > KEY_COUNT) continue;
-    const slot = slots[k.key_no - 1];
+    if (!Number.isSafeInteger(k.key_no) || k.key_no < 1) continue;
+    let row = rows.get(k.key_no);
+    if (!row) {
+      row = { key_no: k.key_no, live: null, last: null };
+      rows.set(k.key_no, row);
+    }
     if (isLive(k)) {
-      if (!slot.live) slot.live = k;
-    } else if (!slot.last || Date.parse(k.status_changed_at) > Date.parse(slot.last.status_changed_at)) {
-      slot.last = k;
+      if (!row.live) row.live = k;
+    } else if (!row.last || Date.parse(k.status_changed_at) > Date.parse(row.last.status_changed_at)) {
+      row.last = k;
     }
   }
-  for (const slot of slots) if (slot.live) slot.last = null;
-  return slots;
+  const out = [...rows.values()].sort((a, b) => a.key_no - b.key_no);
+  for (const row of out) if (row.live) row.last = null;
+  return out;
 }
 
-/** A slot's two lines in Admin → Keys: who holds it, or that nobody does, and since when or why not. */
-export function slotWords(slot: KeySlot): { title: string; line: string } {
-  const live = slot.live;
+/** A row's two lines in Admin → Keys: who holds it and since when, or that nobody does now, and why. */
+export function keyRowWords(row: KeyRow): { title: string; line: string } {
+  const live = row.live;
   if (live) {
     // A key on record as made, which nobody has been issued yet.
     if (live.status === "made") return { title: "Made", line: "Not issued yet" };
     if (!live.holder) return { title: "No holder", line: "Their account was deleted" };
     return { title: holderName(live.holder), line: `Since ${signatureDate(live.issued_at ?? live.status_changed_at)}` };
   }
-  const last = slot.last;
+  const last = row.last;
   if (!last) return { title: "Not issued", line: "" };
   const was = last.holder ? ` · was ${holderName(last.holder)}` : "";
   const date = signatureDate(last.status_changed_at);
   return { title: "Not issued", line: `${last.status === "lost" ? "Lost" : "Revoked"} on ${date}${was}` };
 }
 
-/** `14 issued · 85 not issued · 1 lost`: the hundred, at a glance. */
-export function keysSummary(slots: readonly KeySlot[]): string {
-  const issued = slots.filter((s) => s.live?.status === "issued").length;
-  const live = slots.filter((s) => s.live).length;
-  const lost = slots.filter((s) => !s.live && s.last?.status === "lost").length;
-  return `${issued} issued · ${KEY_COUNT - live} not issued${lost > 0 ? ` · ${lost} lost` : ""}`;
+/** `120 issued · 2 lost · 1 revoked`: the keys, at a glance; lost and revoked only where no key is live under that Nº. */
+export function keysSummary(rows: readonly KeyRow[]): string {
+  const issued = rows.filter((r) => r.live?.status === "issued").length;
+  const lost = rows.filter((r) => !r.live && r.last?.status === "lost").length;
+  const revoked = rows.filter((r) => !r.live && r.last?.status === "revoked").length;
+  return [`${issued} issued`, lost > 0 ? `${lost} lost` : null, revoked > 0 ? `${revoked} revoked` : null].filter(Boolean).join(" · ");
 }
 
-/** The Keys row on the admin dashboard: how many are issued; null before 0057. */
+/** The Keys row on the admin dashboard: how many keys are issued; what it needs before 0057. */
 export function keysDashboardLine(data: readonly KeyRecord[] | null | undefined, isError: boolean): string {
   if (data === null) return "Keys needs migration 0057";
-  if (data) return `${data.filter((k) => k.status === "issued").length} of ${KEY_COUNT} issued`;
+  if (data) {
+    const issued = data.filter((k) => k.status === "issued").length;
+    return `${issued} ${issued === 1 ? "key" : "keys"} issued`;
+  }
   return isError ? "Couldn’t read it just now" : "\u00a0";
 }
 
 /**
- * The Nº to write in for a member: their own member number, only when they
- * chose to show it (0041), while it is one of the hundred and that Nº is
- * free. A member who keeps their number hidden is offered none: the Nº is
- * on their Wallet card, beside their name, for anyone who sees it. Only
- * ever written in: the admin can give any free Nº instead.
+ * What Admin → Keys says of a member found by name: the Nº they hold, or,
+ * holding none, the last key of theirs that was lost or revoked (why they
+ * may need one by hand: 0058 never gives a member a key twice), or nothing.
  */
-export function suggestedKeyNo(
-  member: { member_no: number | null; show_member_no?: boolean | null },
-  slots: readonly KeySlot[],
-): number | null {
-  if (!showsMemberNumber(member)) return null;
-  const n = member.member_no;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > KEY_COUNT) return null;
-  return slots[n - 1]?.live ? null : n;
-}
-
-/** A member as the first hundred are read for issuing at once. */
-export interface FoundingMember {
-  id: string;
-  member_no: number | null;
-  status: string;
-  is_house?: boolean | null;
-}
-
-/** One key "Issue keys to the first hundred" gives: Nº `keyNo` to the member `memberId`. */
-export interface FoundingIssue {
-  keyNo: number;
-  memberId: string;
-}
-
-/** What "Issue keys to the first hundred" would do now, and who it leaves for an admin to see to by hand. */
-export interface FoundingPlan {
-  /** The keys it gives, in Nº order. */
-  issues: FoundingIssue[];
-  /** Members whose own number is already another member's key, in number order. */
-  taken: FoundingMember[];
-  /** Members whose key an admin revoked, in number order: never given one back at once. */
-  revoked: FoundingMember[];
-  /** How many of the first hundred already hold a key. */
-  holding: number;
-}
-
-const byNumber = (a: FoundingMember, b: FoundingMember) => (a.member_no ?? 0) - (b.member_no ?? 0);
-
-/**
- * What "Issue keys to the first hundred" gives: each approved member
- * numbered 1 to 100 (never a house account) who holds no key, their own
- * number as their Nº, in Nº order. The owner chose this (key Nº = member
- * Nº, 17 December 2026); the key screen tells the member their Nº is on
- * their card. Keys are digital: issued in the app, nothing handed over.
- *
- * Read from every key on record (admin_list_keys). Left out, and said so
- * on screen: a member whose key an admin revoked (a revoked key with them
- * as its holder), who is never given one back at once, only by hand; and
- * a member whose own Nº is already issued to someone else. A member who
- * reported their key lost is given their Nº again, on a new key.
- */
-export function foundingIssues(
-  members: readonly FoundingMember[],
+export function memberKeyWords(
+  memberId: string,
   records: readonly KeyRecord[] | null | undefined,
-): FoundingPlan {
-  const slots = keySlots(records);
-  const holders = new Set<string>();
-  const wasRevoked = new Set<string>();
+): { holds: number | null; line: string | null } {
+  let last: KeyRecord | null = null;
   for (const k of records ?? []) {
-    if (!k.holder) continue;
-    if (k.status === "issued") holders.add(k.holder.id);
-    else if (k.status === "revoked") wasRevoked.add(k.holder.id);
+    if (k.holder?.id !== memberId) continue;
+    if (k.status === "issued") return { holds: k.key_no, line: `holds ${keyNumberText(k.key_no)}` };
+    if (k.status !== "lost" && k.status !== "revoked") continue;
+    if (!last || Date.parse(k.status_changed_at) > Date.parse(last.status_changed_at)) last = k;
   }
-  const plan: FoundingPlan = { issues: [], taken: [], revoked: [], holding: 0 };
-  const given = new Set<number>();
-  for (const m of members) {
-    const n = m.member_no;
-    if (m.status !== "approved" || m.is_house === true) continue;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > KEY_COUNT) continue;
-    if (holders.has(m.id)) plan.holding += 1;
-    else if (wasRevoked.has(m.id)) plan.revoked.push(m);
-    else if (slots[n - 1]?.live?.status === "issued" || given.has(n)) plan.taken.push(m);
-    else {
-      given.add(n);
-      plan.issues.push({ keyNo: n, memberId: m.id });
-    }
-  }
-  plan.issues.sort((a, b) => a.keyNo - b.keyNo);
-  plan.taken.sort(byNumber);
-  plan.revoked.sort(byNumber);
-  return plan;
-}
-
-/** How many of `issues` the keys on record show issued: Nº `keyNo`, live, to its member. */
-export function foundingIssued(records: readonly KeyRecord[] | null | undefined, issues: readonly FoundingIssue[]): number {
-  const live = new Set<string>();
-  for (const k of records ?? []) if (k.status === "issued" && k.holder) live.add(`${k.key_no}:${k.holder.id}`);
-  return issues.filter((t) => live.has(`${t.keyNo}:${t.memberId}`)).length;
-}
-
-const keysWord = (n: number) => `${n} ${n === 1 ? "key" : "keys"}`;
-
-/** Who "Issue keys to the first hundred" leaves out, and why, for the admin to see to by hand; "" for nobody. */
-function foundingLeftOut(plan: FoundingPlan): string {
-  const taken = plan.taken.length;
-  const revoked = plan.revoked.length;
-  if (taken + revoked === 0) return "";
-  const why =
-    taken > 0 && revoked > 0
-      ? "their number is already another member’s key, or their key was revoked"
-      : taken > 0
-        ? "their number is already another member’s key"
-        : "their key was revoked";
-  return `${taken + revoked} can’t: ${why}. Issue theirs by hand below.`;
-}
-
-/** The confirmation before the keys are issued: how many, what each member gets, and who can't have theirs. */
-export function foundingAskWords(plan: FoundingPlan): { title: string; message: string } {
-  const each =
-    "Each approved member numbered 1 to 100 without a key gets their own number as their Nº. It shows on their profile and on their Wallet card.";
-  return {
-    title: `Issue ${keysWord(plan.issues.length)}?`,
-    message: [each, foundingLeftOut(plan)].filter(Boolean).join(" "),
-  };
-}
-
-/** Said when there is no key to issue at once, and why, true whoever was left out. */
-export function nothingToIssueWords(plan: FoundingPlan): string {
-  const leftOut = foundingLeftOut(plan);
-  if (!leftOut) {
-    return plan.holding === 0
-      ? "No approved member is numbered 1 to 100 yet."
-      : "Every approved member numbered 1 to 100 already holds a key.";
-  }
-  const lead = plan.holding === 0 ? "None can be issued at once." : "Every other approved member numbered 1 to 100 already holds a key.";
-  return `${lead} ${leftOut}`;
+  if (!last) return { holds: null, line: null };
+  return { holds: null, line: `${keyNumberText(last.key_no)} ${last.status === "lost" ? "lost" : "revoked"}` };
 }
 
 /**
- * What the admin is told once the run is over: how many were issued (as
- * the keys read again say, where they could be read), how many weren't,
- * and why the first of those wasn't, in the app's words (`reason`, from
- * errorMessage; "" when it gave none fit to show).
+ * The Nº to write in when an admin issues a member a key by hand: their
+ * own member number, as every member's key has it (0058), while no live
+ * key holds that Nº. Only ever written in: the admin can give any free Nº
+ * instead. None for a member without a number.
  */
-export function foundingDoneWords(issued: number, notIssued: number, reason: string): { title: string; message: string } {
-  if (notIssued === 0) {
-    return { title: "Keys issued", message: `${keysWord(issued)} issued. Each shows on its member’s profile, ready for Apple Wallet.` };
-  }
-  const why = reason ? (notIssued === 1 ? reason : `The first: ${reason}`) : "Try those again in a moment.";
-  return {
-    title: issued === 0 ? "No key was issued" : "Keys issued",
-    message: `${issued} issued. ${notIssued} couldn’t be, and still ${notIssued === 1 ? "shows" : "show"} as not issued below. ${why}`,
-  };
+export function suggestedKeyNo(member: { member_no: number | null }, records: readonly KeyRecord[] | null | undefined): number | null {
+  const n = member.member_no;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1 || n > KEY_NO_MAX) return null;
+  return (records ?? []).some((k) => k.key_no === n && isLive(k)) ? null : n;
 }
 
 /**
- * The Activity note a member is sent when the club issues them a key, in
- * the owner's words. The push function (supabase/functions/push/logic.ts)
- * and 0057's admin_issue_key carry the same text; a test holds all three.
+ * The Activity note a member is sent when they receive their key, in the
+ * owner's words: given at once when they're accepted (0058), or issued by
+ * hand by an admin. The push function (supabase/functions/push/logic.ts),
+ * 0057's admin_issue_key and 0058 carry the same text; tests hold them.
  */
 export const KEY_NOTE = "You’ve received your Vintage Key.";
 

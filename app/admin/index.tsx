@@ -63,7 +63,7 @@ export default function AdminHome() {
     queryFn: fetchLaunch,
     enabled: isAdmin,
   });
-  // How many of the hundred keys are issued, from the Keys screen's own read (the same key).
+  // How many keys are issued, from the Keys screen's own read (the same key).
   const keys = useQuery({
     queryKey: ["admin-keys"],
     queryFn: fetchKeys,

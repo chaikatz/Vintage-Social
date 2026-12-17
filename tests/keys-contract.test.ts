@@ -3,8 +3,9 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * Build 76's four parts agree (the first hundred keys): the app's calls
- * and 0057's functions (supabase/migrations/0057_the_first_hundred_keys.sql),
+ * Build 76's four parts agree (the members' keys): the app's calls
+ * and 0057's functions (supabase/migrations/0057_the_first_hundred_keys.sql,
+ * with 0058's two admin functions, which take any Nº from 1),
  * the app's types and the database's JSON, the door code's pattern on
  * both sides, the Nº as the app and the Wallet card write it
  * (supabase/functions/wallet-pass/logic.ts), what wallet-pass answers and
@@ -44,6 +45,8 @@ const tsCode = (file: string) =>
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 /** SQL without its comments. */
 const sql = read("supabase/migrations/0057_the_first_hundred_keys.sql").replace(/--.*$/gm, "");
+/** 0058 (every member a key) without its comments: admin_issue_key and admin_set_key_status as they are now. */
+const sql58 = read("supabase/migrations/0058_every_member_a_key.sql").replace(/--.*$/gm, "");
 const api = tsCode("src/api/keys.ts");
 const types = tsCode("src/types/keys.ts");
 
@@ -192,15 +195,23 @@ describe("the door code", () => {
 });
 
 describe("the Nº", () => {
-  it("is written the same by the app and the Wallet card, 1 to 100", () => {
-    for (let n = 1; n <= 100; n++) expect(server.keyNumberText(n)).toBe(keyNumberText(n));
+  it("is written the same by the app and the Wallet card, any number from 1", () => {
+    for (let n = 1; n <= 1000; n++) expect(server.keyNumberText(n)).toBe(keyNumberText(n));
+    for (const n of [1204, 9999, 12345, 123456]) expect(server.keyNumberText(n)).toBe(keyNumberText(n));
   });
 
-  it("and by the database's refusals, in the same words as the demo's", () => {
-    expect(sql).toContain("'Nº ' || lpad(p_key_no::text, 3, '0')");
+  it("and by the database's refusals (0058), whole past 999, in the same words as the demo's", () => {
+    // 0058's two admin functions write the Nº at least three digits and never cut short, as keyNumberText does.
+    expect(sql58).toContain("'Nº ' || lpad(p_key_no::text, greatest(3, char_length(p_key_no::text)), '0')");
+    expect(sql58).toContain("'Nº ' || lpad(v_held::text, greatest(3, char_length(v_held::text)), '0')");
+    expect(keyNumberText(1204)).toBe("Nº 1204");
+    // A key's number: a whole number from 1, in 0058's words, which the demo says too; 0057's 1 to 100 is no longer the app's.
+    expect(sql58).toContain("'A key’s number is a whole number from 1.'");
+    expect(api).toContain('"A key’s number is a whole number from 1."');
+    expect(api).not.toContain("A key’s number is from 1 to 100.");
+    expect(sql58).toMatch(/add constraint member_keys_key_no_check check \(key_no >= 1\)/);
     for (const sentence of [
       "You don’t hold a key.",
-      "A key’s number is from 1 to 100.",
       "Only an approved member can hold a key.",
       "A key is marked lost or revoked.",
       "An evening’s name is 1 to 60 characters.",

@@ -1,5 +1,5 @@
 /**
- * The first hundred keys (migration 0057), as the app reads them: the
+ * The members' keys (migrations 0057 and 0058), as the app reads them: the
  * member's own key, the admins' list of every key, the evenings, and what
  * Reception is told after a card is read or a member is found by name.
  * The database's JSON, key for key (src/api/keys.ts reads it).
@@ -42,8 +42,12 @@ export interface KeyRecord {
   has_chip: boolean;
 }
 
-/** One of the hundred Nº: live = made|issued; last = newest lost|revoked when no live. */
-export interface KeySlot {
+/**
+ * One Nº on record, as Admin → Keys lists it: its live key (made or
+ * issued), or, where there is none, the newest key under it that was lost
+ * or revoked.
+ */
+export interface KeyRow {
   key_no: number;
   live: KeyRecord | null;
   last: KeyRecord | null;
