@@ -668,7 +668,8 @@ describe("the owner's checks read 0053", () => {
       expect(rewrite, fn).toContain(fn);
     }
     expect(read("supabase/tests/10_rollback_0023.sql")).toContain(
-      "invitation_by_code,invitations_held,new_invitation_code,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock,shared_link_kept,shared_link_open,take_up_invitation",
+      // (0057's key_record and new_door_code, by name, among them.)
+      "invitation_by_code,invitations_held,key_record,new_door_code,new_invitation_code,notify_message,post_across_a_block,push_hook_keeps_a_secret,report_takes_the_clock,shared_link_kept,shared_link_open,take_up_invitation",
     );
   });
 

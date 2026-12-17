@@ -510,6 +510,13 @@ insert into tests.results (name, expected, actual) values
                -- and after 1.3, a member's own username (0056, each for its caller): the one way
                -- to change it, what Settings shows of it, and an old name followed while held.
                and p.oid::regprocedure::text not in ('change_username(text)', 'my_username()', 'username_now(text)')
+               -- and build 76's, the first hundred keys (0057): a member's own key and its report
+               -- (each for its caller), and the admins' keys, evenings and Reception (admins only).
+               -- Its five for the Wallet are the service role's alone, so not asked here.
+               and p.oid::regprocedure::text not in ('my_key()', 'report_my_key_lost()', 'admin_list_keys()',
+                                                     'admin_issue_key(integer,uuid)', 'admin_set_key_status(integer,text)',
+                                                     'admin_create_event(text,date)', 'admin_list_events()',
+                                                     'reception_admit(uuid,text)', 'reception_admit_member(uuid,uuid)')
                and (has_function_privilege('authenticated', p.oid, 'execute')
                     or has_function_privilege('anon', p.oid, 'execute'))), '<none>')),
   ('its three helpers live in private, run as their owner, members only', '3',

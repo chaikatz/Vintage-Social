@@ -86,7 +86,9 @@ describe("Movie on a member's profile", () => {
   });
 
   it("asks the server for nothing more on either page", () => {
-    expect(own.match(/useQuery\(\{/g)).toHaveLength(2);
+    // Your photographs, the ones you were tagged in, and your key's line (0057): none of them Movie's.
+    expect(own.match(/useQuery\(\{/g)).toHaveLength(3);
+    expect(own).toMatch(/useQuery\(\{ queryKey: \["my-key", userId\], queryFn: fetchMyKey,/);
     // Five, and the two a name its member has left asks (0056), each only when the name opens nobody or is
     // someone else's now (tests/change-username.test.ts): none of them Movie's.
     expect(member.match(/useQuery\(\{/g)).toHaveLength(7);

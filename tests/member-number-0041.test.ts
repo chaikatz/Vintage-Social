@@ -118,6 +118,12 @@ describe("the number on a profile and a print", () => {
       "app/year-share.tsx",
       "app/settings.tsx",
       "app/admin/members.tsx",
+      // The first hundred keys (0057): Admin → Keys offers a member their own number as their key's Nº and says it
+      // beside their name, as Members does; a key's holder carries it, read by admins alone.
+      "app/admin/keys.tsx",
+      "src/api/keys.ts",
+      "src/types/keys.ts",
+      "src/utils/keys.ts",
       "src/demo/store.ts",
       "src/demo/fixtures.ts",
     ]);
