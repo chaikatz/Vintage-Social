@@ -4,10 +4,12 @@ import { readDiskCache, writeDiskCache } from "@/utils/diskCache";
 /**
  * Editorial (Preview): how a feed sets out each post, a trial.
  *
- * Original is the feed as it has always been. Editorial is the same posts
+ * Editorial is the default (the owner's call for build 79): the same posts
  * and the same buttons, each set out as a print, the way a photograph is
  * shared from VINTAGE (see src/components/feed/EditorialPostCard.tsx), on
- * the paper chosen with it (src/utils/feedPaper.ts). Home reads it, and
+ * the paper chosen with it (src/utils/feedPaper.ts). Original is the feed
+ * as it was before, kept for a member who picks it in Settings: a phone
+ * that has stored "original" keeps it. Home reads it, and
  * so does the gallery, the feed a profile opens into; a post's own page
  * and every other screen keep the original card.
  *
@@ -25,16 +27,16 @@ export type FeedLayout = "original" | "editorial";
 
 /** The choices, in the order Settings offers them. The first is the default. */
 export const FEED_LAYOUTS: readonly { value: FeedLayout; label: string }[] = [
-  { value: "original", label: "Original" },
   { value: "editorial", label: "Editorial" },
+  { value: "original", label: "Original" },
 ];
 
 const FILE = "feed-layout.json";
 const KEY = "vintage.feed-layout";
 
-/** Anything but a stored "editorial" is the original feed. */
+/** Anything but a stored "original" is the editorial feed, the default. */
 export function parseFeedLayout(raw: unknown): FeedLayout {
-  return raw === "editorial" ? "editorial" : "original";
+  return raw === "original" ? "original" : "editorial";
 }
 
 let layout: FeedLayout | null = null;
@@ -42,7 +44,7 @@ const listeners = new Set<() => void>();
 
 /** The layout in effect, read from the phone the first time it is asked for. */
 export function getFeedLayout(): FeedLayout {
-  if (layout === null) layout = readDiskCache(FILE, KEY, parseFeedLayout) ?? "original";
+  if (layout === null) layout = readDiskCache(FILE, KEY, parseFeedLayout) ?? "editorial";
   return layout;
 }
 
