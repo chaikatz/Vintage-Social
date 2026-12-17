@@ -139,11 +139,57 @@ export async function cancelDayNotices(): Promise<void> {
 }
 
 /**
+ * The identifiers of the reminders to post, which this phone also
+ * schedules for itself (src/memories/postReminders.ts): `vintage.post.`
+ * and the day. Apart from On this day's: neither prefix begins the other,
+ * so what takes back the one never touches the other, nor anything else
+ * on the phone.
+ */
+export const POST_REMINDER_PREFIX = "vintage.post.";
+
+/** How many times this launch has taken the reminders to post back. */
+let postRemindersTakenBack = 0;
+
+/**
+ * How many times this launch has taken the reminders to post back, counted
+ * as each taking back begins. A run that was reading when the number moved
+ * (the member signed out, or turned the switch off) schedules nothing.
+ */
+export function postReminderGeneration(): number {
+  return postRemindersTakenBack;
+}
+
+/**
+ * Take back every reminder to post scheduled on this phone, and no other:
+ * when the member turns them off, when what they need is no longer there,
+ * and on every sign-out. Never throws.
+ */
+export async function cancelPostReminders(): Promise<void> {
+  // Before anything is awaited, so a run under way sees it at once.
+  postRemindersTakenBack += 1;
+  if (Platform.OS === "web") return;
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const request of scheduled) {
+      if (!request.identifier.startsWith(POST_REMINDER_PREFIX)) continue;
+      try {
+        await Notifications.cancelScheduledNotificationAsync(request.identifier);
+      } catch {
+        // The next one is still worth taking back.
+      }
+    }
+  } catch {
+    // Nothing this phone can say about its notices now.
+  }
+}
+
+/**
  * The session has left this phone: signed out on it, or without a
  * sign-out made on it (a refresh token the server refused: a sign-out or
  * a password change on another device). The member's On this day notices
  * go first, whichever it was, and with them the counts they were made
- * from, every member's on this phone (src/memories/dayCounts.ts). Then,
+ * from, every member's on this phone (src/memories/dayCounts.ts); then
+ * their reminders to post. Then,
  * as there is no session to remove the token's row with, if this phone
  * filed a token that sign-out did not take away, the phone stops
  * receiving.
@@ -156,6 +202,7 @@ export async function cancelDayNotices(): Promise<void> {
 export async function pushAfterSignedOut(): Promise<void> {
   await cancelDayNotices();
   forgetDayCounts();
+  await cancelPostReminders();
   currentToken = null;
   if (keptToken() == null) return;
   await stopReceiving(true);
