@@ -24,6 +24,9 @@ import type { ComposePhase, DevelopInput, ShareGuard, ShareState } from "@/utils
  * sets up), with the screen's header drawn over React Native stand-ins
  * (tests/helpers/rnStandIns.ts): it leaves at once with nothing written,
  * asks with words written, and goes on asking after "Keep editing"; it
+ * asks once for the taps a busy JS thread hands over together, never
+ * keeps an unanswered question in the way, and Discard takes away New post
+ * alone, never a post Share has already taken; it
  * returns to the screen New post was opened over, the Darkroom among them;
  * it is hidden only while the film develops, which always ends, and no
  * state of the Share guard can keep the member on the screen. The rest of
@@ -92,7 +95,7 @@ const core = await import("@react-navigation/core");
 const { StackRouter, StackActions } = await import("@react-navigation/routers");
 const { clearDrawn, drawnOf } = await import("./helpers/rnStandIns");
 const { colors } = await import("@/theme");
-const { composeHeaderLeft, useComposeBack } = await import("@/navigation/composeBack");
+const { ONE_QUESTION_MS, composeHeaderLeft, useComposeBack } = await import("@/navigation/composeBack");
 const { DEVELOP_WAIT_MS, backOffered, createShareGuard, developForPost, hasWritten, leaving } = await import("@/utils/composeDraft");
 const { BAKE_TIMEOUT_MS } = await import("@/filters/bakeSize");
 
@@ -403,6 +406,79 @@ describe("New post's back button", () => {
     // The second tap lands on a screen already on its way out (the header is still drawn as it goes).
     await act(async () => (back!.props.onPress as () => void)());
     expect(app.routes()).toEqual(["(tabs)", "darkroom"]);
+    await app.unmount();
+  });
+
+  it("asks once however many taps reach it before the question shows, and Discard takes away New post alone", async () => {
+    const app = await openApp("(tabs)");
+    await app.now(() => app.navRef.dispatch(StackActions.push("darkroom")));
+    await app.open({ from: "darkroom" });
+    await app.now(() => screen!.setWritten(true));
+    const { back } = app.header();
+    // A busy JS thread hands over every tap made while it was busy, one after another, before the question is drawn.
+    await act(async () => {
+      (back!.props.onPress as () => void)();
+      (back!.props.onPress as () => void)();
+      (back!.props.onPress as () => void)();
+    });
+    expect(sent.alerts).toHaveLength(1);
+    await answer("Keep editing");
+    expect(app.routes()).toEqual(["(tabs)", "darkroom", "compose"]);
+    // Answered, so the next tap asks again.
+    await app.tapBack();
+    expect(sent.alerts).toHaveLength(2);
+    await answer("Discard");
+    expect(app.routes()).toEqual(["(tabs)", "darkroom"]);
+    await app.unmount();
+  });
+
+  it("asks again once a question has gone unanswered for long enough, and a late answer to it takes nothing else away", async () => {
+    let clock = 1_000_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      const app = await openApp("(tabs)");
+      await app.now(() => app.navRef.dispatch(StackActions.push("library-picker")));
+      await app.open();
+      await app.now(() => screen!.setWritten(true));
+      await app.tapBack();
+      // Its dialog went without an answer reaching the screen.
+      const unanswered = sent.alerts[0];
+      clock += ONE_QUESTION_MS - 1;
+      await app.tapBack();
+      expect(sent.alerts).toHaveLength(1);
+      clock += 1;
+      await app.tapBack();
+      expect(sent.alerts).toHaveLength(2);
+      await answer("Discard");
+      expect(app.routes()).toEqual(["(tabs)", "library-picker"]);
+      await act(async () => unanswered.buttons.find((b) => b.text === "Discard")!.onPress?.());
+      expect(app.routes()).toEqual(["(tabs)", "library-picker"]);
+      await app.unmount();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("does not leave on Discard once Share has taken the post: it goes out, and the screen goes Home with it", async () => {
+    const app = await openApp("(tabs)");
+    await app.now(() => app.navRef.dispatch(StackActions.push("darkroom")));
+    await app.open({ from: "darkroom" });
+    await app.now(() => screen!.setWritten(true));
+    await app.tapBack();
+    expect(sent.alerts).toHaveLength(1);
+    // Share's tap reached JS before the question was answered.
+    await app.now(() => {
+      screen!.guard.begin();
+      screen!.setPhase("developing");
+    });
+    await answer("Discard");
+    expect(app.routes()).toEqual(["(tabs)", "darkroom", "compose"]);
+    await app.now(() => {
+      screen!.guard.succeed();
+      screen!.setPhase("posted");
+    });
+    await answer("Discard");
+    expect(app.routes()).toEqual(["(tabs)", "darkroom", "compose"]);
     await app.unmount();
   });
 

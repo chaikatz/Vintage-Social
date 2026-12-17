@@ -1,8 +1,8 @@
-import React, { useLayoutEffect } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { HeaderBackButton } from "@react-navigation/elements";
-import { useNavigation, usePreventRemove } from "@react-navigation/native";
+import { useNavigation, usePreventRemove, useRoute, type NavigationAction } from "@react-navigation/native";
 import { colors } from "@/theme";
 import { showAlert } from "@/utils/alert";
 import { backOffered, leaving, type ComposePhase, type ShareGuard } from "@/utils/composeDraft";
@@ -96,10 +96,19 @@ export function noHeaderLeft() {
   return null;
 }
 
+/**
+ * How long a question already asked answers for any other way out tried:
+ * the taps a busy JS thread hands over together, all of them landed before
+ * the first question was on screen. Past it, leaving asks again, so a
+ * question that closed without its answer reaching here (Android can
+ * rebuild its dialog without one) never holds the way back.
+ */
+export const ONE_QUESTION_MS = 1000;
+
 /** Discard this post? Asked only when there are words to lose. */
-function askToDiscard(discard: () => void): void {
+function askToDiscard({ keep, discard }: { keep: () => void; discard: () => void }): void {
   showAlert("Discard this post?", "Your caption and location will be lost.", [
-    { text: "Keep editing", style: "cancel" },
+    { text: "Keep editing", style: "cancel", onPress: keep },
     { text: "Discard", style: "destructive", onPress: discard },
   ]);
 }
@@ -111,13 +120,51 @@ function askToDiscard(discard: () => void): void {
  */
 export function useComposeBack({ phase, written, guard }: { phase: ComposePhase; written: boolean; guard: ShareGuard }): void {
   const navigation = useNavigation();
+  const { key } = useRoute();
+  // The question on screen, if one is: the way out it answers for (the latest tried), and when it was asked.
+  const asked = useRef<{ action: NavigationAction; at: number } | null>(null);
+  // The phase as last drawn, for an answer given after it has changed.
+  const drawn = useRef(phase);
+  useLayoutEffect(() => {
+    drawn.current = phase;
+  }, [phase]);
   usePreventRemove(leaving({ phase, share: guard.state, written }) !== "leave", ({ data }) => {
     // Read again at the moment of leaving: the guard changes in Share's tap, before React renders.
     const now = leaving({ phase, share: guard.state, written });
-    if (now === "leave") navigation.dispatch(data.action);
-    else if (now === "ask") askToDiscard(() => navigation.dispatch(data.action));
+    if (now === "leave") {
+      navigation.dispatch(data.action);
+      return;
+    }
     // "hold": the film is being developed. The screen goes by itself once
     // the outbox has the post, or the header's button comes back with Share.
+    if (now === "hold") return;
+    // One question at a time. Two taps that reached JS before the first
+    // question showed would each ask, and Discard on both took away the
+    // screen under New post too (the Darkroom, the picker).
+    const open = asked.current;
+    if (open && Date.now() - open.at < ONE_QUESTION_MS) {
+      open.action = data.action;
+      return;
+    }
+    const question = { action: data.action, at: Date.now() };
+    asked.current = question;
+    const closed = () => {
+      if (asked.current === question) asked.current = null;
+    };
+    askToDiscard({
+      keep: closed,
+      discard: () => {
+        closed();
+        // Only a post still being edited: one Share has taken since the
+        // question was asked (Share's tap sets it developing) goes out, and
+        // the screen goes Home with it, rather than leaving as though it
+        // were thrown away. And only a screen still there: a late answer
+        // finds nothing to take away.
+        if (drawn.current !== "editing" || guard.state === "shared") return;
+        if (!navigation.getState()?.routes.some((r) => r.key === key)) return;
+        navigation.dispatch(question.action);
+      },
+    });
   });
   // Before the screen is drawn, so the header never shows a frame without its way back, or with the system's.
   useLayoutEffect(() => {
