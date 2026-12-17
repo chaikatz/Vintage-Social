@@ -11,6 +11,7 @@ import { PostMap } from "@/components/PostMap";
 import { PlaceGroups } from "@/components/PlaceGroups";
 import { EraList } from "@/components/EraList";
 import { OnThisDayLine } from "@/components/OnThisDayLine";
+import { KeyLine } from "@/components/keys/KeyLine";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { FirstThree, useFirstThree } from "@/components/FirstThree";
@@ -25,6 +26,7 @@ import { YearInFilm } from "@/components/movie/YearInFilm";
 import { colors, spacing } from "@/theme";
 import { fetchUserPosts } from "@/api/posts";
 import { fetchTaggedPosts } from "@/api/tags";
+import { fetchMyKey } from "@/api/keys";
 import { seedAuthor, seedPost } from "@/utils/profileSeed";
 import { opensGallery } from "@/utils/profileViews";
 import { onThisDay } from "@/utils/memories";
@@ -119,6 +121,9 @@ export default function OwnProfile() {
   );
   // A new member's first three, in place of "No photographs yet" while it is due.
   const firstThree = useFirstThree(userId, profile);
+  // Your key, once one has been handed to you (0057): one quiet line under your header. Null before 0057,
+  // and for a member who holds none: no line at all.
+  const myKey = useQuery({ queryKey: ["my-key", userId], queryFn: fetchMyKey, enabled: Boolean(userId), staleTime: 5 * 60_000 });
 
   if (!profile) {
     return (
@@ -170,6 +175,7 @@ export default function OwnProfile() {
           </View>
         }
       />
+      {myKey.data ? <KeyLine keyNo={myKey.data.key_no} onPress={() => router.push("/key")} /> : null}
       {memories.length > 0 ? <OnThisDayLine memory={memories[0]} count={memories.length} onPress={() => router.push("/memories")} /> : null}
       {rows.length > 0 ? <GridSortToggle value={view} onChange={setView} /> : null}
     </View>

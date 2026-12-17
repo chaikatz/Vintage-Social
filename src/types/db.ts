@@ -547,6 +547,19 @@ export type Database = {
       change_username: { Args: { p_username: string }; Returns: unknown };
       /** 0056: the name a member has now, asked by one they left while it is held (any, for an admin). */
       username_now: { Args: { p_username: string }; Returns: string | null };
+      /** 0057: the member's own live key (MyKey, src/types/keys.ts), or null; never its door code. */
+      my_key: { Args: Record<string, never>; Returns: unknown };
+      /** 0057: the member's own key reported lost; its Nº. */
+      report_my_key_lost: { Args: Record<string, never>; Returns: number };
+      /** 0057: Admin → Keys (src/api/keys.ts), for admins only. */
+      admin_list_keys: { Args: Record<string, never>; Returns: unknown };
+      admin_issue_key: { Args: { p_key_no: number; p_member: string }; Returns: unknown };
+      admin_set_key_status: { Args: { p_key_no: number; p_status: string }; Returns: unknown };
+      /** 0057: Reception's evenings and admissions, for admins only. */
+      admin_create_event: { Args: { p_name: string; p_held_on: string }; Returns: unknown };
+      admin_list_events: { Args: Record<string, never>; Returns: unknown };
+      reception_admit: { Args: { p_event: string; p_code: string }; Returns: unknown };
+      reception_admit_member: { Args: { p_event: string; p_member: string }; Returns: unknown };
       /** 0053: cancel one of the member's own unused invitations; true when it was. */
       cancel_invitation: { Args: { p_id: string }; Returns: boolean };
       /** 0053: take up an invitation (a one-person code, or an old shared link's ending), with every answer. */

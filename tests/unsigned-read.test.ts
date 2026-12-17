@@ -171,6 +171,9 @@ describe("a read that goes out without the member's token", () => {
       "my_invitations",
       "my_username",
       "username_now",
+      "my_key",
+      "admin_list_keys",
+      "admin_list_events",
     ]);
     expect(isScreenRead("POST", `${URL_}/rest/v1/rpc/unread_message_counts`)).toBe(true);
     // Filing a phone's push token writes: it goes out.
@@ -182,7 +185,7 @@ describe("a read that goes out without the member's token", () => {
     // A name that only begins like one is another function.
     expect(isScreenRead("POST", `${URL_}/rest/v1/rpc/feed_page_write`)).toBe(false);
     // Writes, and functions whose answer is the same for anyone, go out.
-    for (const fn of ["block_member", "ensure_invite_link", "redeem_invite_link", "redeem_invitation", "create_invitation", "cancel_invitation", "delete_my_account", "username_available", "invite_link_owner", "change_username"]) {
+    for (const fn of ["block_member", "ensure_invite_link", "redeem_invite_link", "redeem_invitation", "create_invitation", "cancel_invitation", "delete_my_account", "username_available", "invite_link_owner", "change_username", "report_my_key_lost", "admin_issue_key", "admin_set_key_status", "admin_create_event", "reception_admit", "reception_admit_member"]) {
       expect(isScreenRead("POST", `${URL_}/rest/v1/rpc/${fn}`)).toBe(false);
     }
     expect(isScreenRead("POST", `${URL_}/rest/v1/comments`)).toBe(false);
@@ -233,6 +236,17 @@ describe("a read that goes out without the member's token", () => {
       change_username: "writes",
       my_username: "member read",
       username_now: "member read",
+      // The first hundred keys (0057): the member's own key, and the admins' keys and evenings, read as the member;
+      // reporting a key lost, issuing and marking keys, making an evening and admitting at Reception write.
+      my_key: "member read",
+      admin_list_keys: "member read",
+      admin_list_events: "member read",
+      report_my_key_lost: "writes",
+      admin_issue_key: "writes",
+      admin_set_key_status: "writes",
+      admin_create_event: "writes",
+      reception_admit: "writes",
+      reception_admit_member: "writes",
     };
     const called = new Set<string>();
     for (const file of readdirSync(path.resolve(import.meta.dirname, "..", "src/api"))) {

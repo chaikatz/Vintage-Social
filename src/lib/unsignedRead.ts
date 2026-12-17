@@ -68,6 +68,12 @@ export const READ_ONLY_RPCS: readonly string[] = Object.freeze([
   // A member's page asked for by a name its member has left (migration
   // 0056): their name now, for a member only.
   "username_now",
+  // The member's own key (migration 0057), nothing for a visitor.
+  "my_key",
+  // Admin: every key (migration 0057), refused to anyone but an admin.
+  "admin_list_keys",
+  // Admin: Reception's evenings (migration 0057), refused to anyone but an admin.
+  "admin_list_events",
 ]);
 
 /** The database function a request calls, or null for any other request. */

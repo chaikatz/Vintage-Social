@@ -9,7 +9,9 @@ import { colors, radii, spacing, type } from "@/theme";
 import { countApplications, countReports, fetchDefaultInviteQuota, setDefaultInviteQuota } from "@/api/moderation";
 import { fetchGrowth } from "@/api/growth";
 import { fetchLaunch } from "@/api/launch";
+import { fetchKeys } from "@/api/keys";
 import { launchDashboardLine } from "@/utils/launchWords";
+import { keysDashboardLine } from "@/utils/keys";
 import { useSession } from "@/providers/SessionProvider";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -59,6 +61,12 @@ export default function AdminHome() {
   const launch = useQuery({
     queryKey: ["admin-launch"],
     queryFn: fetchLaunch,
+    enabled: isAdmin,
+  });
+  // How many of the hundred keys are issued, from the Keys screen's own read (the same key).
+  const keys = useQuery({
+    queryKey: ["admin-keys"],
+    queryFn: fetchKeys,
     enabled: isAdmin,
   });
   const queryClient = useQueryClient();
@@ -131,6 +139,8 @@ export default function AdminHome() {
     },
     { icon: "trending-up" as const, title: "Growth", sub: growthLine, href: "/admin/growth" },
     { icon: "target" as const, title: "Launch", sub: launchLine, href: "/admin/launch" },
+    { icon: "key" as const, title: "Keys", sub: keysDashboardLine(keys.data, keys.isError), href: "/admin/keys" },
+    { icon: "user-check" as const, title: "Reception", sub: "Admit members at an evening", href: "/admin/reception" },
   ];
 
   return (
