@@ -24,7 +24,7 @@ import { useSession } from "@/providers/SessionProvider";
 import { onHomeAgain } from "@/utils/homeRefresh";
 import { useFeedLayout } from "@/utils/feedLayout";
 import { useFeedBackground } from "@/utils/feedPaper";
-import { memoriesToPlace, memoryRows } from "@/utils/feedMemories";
+import { memoryRows, placeMemories, type PlacedMemories } from "@/utils/feedMemories";
 import { notePostsInFeed, setOutboxProfileRefresher, usePendingPosts, type PendingState } from "@/uploads";
 import { pendingNeedsTop } from "@/uploads/store";
 import { idsAround } from "@/media/cardWindow";
@@ -121,20 +121,24 @@ export default function Home() {
   const posts = useMemo(() => flattenPages(feed.data?.pages), [feed.data]);
   const postIds = useMemo(() => posts.map((p) => p.id), [posts]);
 
-  // The rows drawn: today's memories, then the feed without them. Read
-  // once a day (src/hooks/useFeedMemories.ts), and drawn only once the
-  // feed itself has been, so a feed still loading, or one that could not
-  // load, shows what it always has. Where there are none, or none can be
-  // read, the rows are the feed itself. What the reader has reached, and
-  // what is read and fetched around them, is counted in these rows; what
-  // the outbox and the new posts' look are told of is the feed's alone.
-  // The memories drawn are the ones put in (placedMemories, below).
-  const memories = useFeedMemories(userId);
+  // The rows drawn: the feed, with today's memories put in as one run
+  // above the post that was its newest when they were (so a post that
+  // comes to the top later, the member's own or new ones, goes in above
+  // them), and without the memories it also holds. Read once a day
+  // (src/hooks/useFeedMemories.ts), and drawn only once the feed itself
+  // has been, so a feed still loading, or one that could not load, shows
+  // what it always has. Where there are none, or none can be read, the
+  // rows are the feed itself. What the reader has reached, and what is
+  // read and fetched around them, is counted in these rows; what the
+  // outbox and the new posts' look are told of is the feed's alone. The
+  // memories drawn are the ones put in (placedMemories, below), with the
+  // day they are for, which their words are read against.
   const hasFeed = feed.data != null;
-  const [placedMemories, setPlacedMemories] = useState<readonly PostWithAuthor[] | undefined>(undefined);
+  const [placedMemories, setPlacedMemories] = useState<PlacedMemories<PostWithAuthor> | undefined>(undefined);
+  const memories = useFeedMemories(userId, placedMemories?.day);
   const { rows, years } = useMemo(
-    () => memoryRows(hasFeed ? placedMemories : undefined, posts, memories.day),
-    [hasFeed, placedMemories, memories.day, posts],
+    () => memoryRows(hasFeed ? placedMemories : undefined, posts),
+    [hasFeed, placedMemories, posts],
   );
   const rowIds = useMemo(() => rows.map((p) => p.id), [rows]);
 
@@ -171,12 +175,21 @@ export default function Home() {
   // their groups keep their keys, so nothing else would, and a friend's
   // new comment stayed out of the preview while the count beside it went
   // up (src/utils/postCache.ts).
+  // And today's memories with them, so a memory deleted by its author on
+  // their own phone, taken down, or hidden since (a block, a private
+  // account) goes from the top too, as it goes from the feed under it:
+  // one read (none while the database has no 0059, src/api/memories.ts),
+  // what it no longer has taken out at once, and anything new put in once
+  // the reader is at the top (src/utils/feedMemories.ts). A day that has
+  // ended and is still drawn is never asked again
+  // (src/hooks/useFeedMemories.ts).
   // With no signal nothing is let go and nothing asked for: the reader
   // keeps every page, and the signal's return refreshes a reader at the
   // top (below).
   const refreshFromTop = useCallback(() => {
     if (!onlineManager.isOnline()) return Promise.resolve(null);
     void rereadActions();
+    void queryClient.invalidateQueries({ queryKey: ["feed", userId, "memories"] });
     return refreshFromFirstPage(queryClient, ["feed", userId], feedRefetch);
   }, [queryClient, userId, feedRefetch, rereadActions]);
 
@@ -301,18 +314,26 @@ export default function Home() {
   // Today's memories, put in above the newest posts only where nothing the
   // reader is looking at moves: before the feed is drawn, or with the reader
   // at the very top, still and untouched. Fewer, or the same ones changed,
-  // at once (src/utils/feedMemories.ts, memoriesToPlace). Ones that would
-  // move the list under the reader wait for their next time at the top:
-  // looked again for as the read lands, as the feed is read again (a pull,
-  // Home tapped again, new posts put in), as the reader comes back to Home
-  // and as the cards they reach change.
-  const memoryPostsRef = useRef(memories.posts);
-  memoryPostsRef.current = memories.posts;
+  // at once, even when the same read brings another (src/utils/feedMemories.ts,
+  // placeMemories). Ones that would move the list under the reader wait for
+  // their next time at the top, and so does a new day: at midnight the
+  // day's memories stay, with their own words, until then. Looked again for
+  // as the read lands, as the day changes, as the feed is read again (a
+  // pull, Home tapped again, new posts put in, the member's own post), as
+  // the reader comes back to Home and as the cards they reach change. Where
+  // they stand is set when the day's are put in afresh, above the feed's
+  // newest post then, and kept.
+  const memoriesRef = useRef(memories);
+  memoriesRef.current = memories;
+  const topRef = useRef<PostWithAuthor | undefined>(posts[0]);
+  topRef.current = posts[0];
   const feedDrawn = posts.length > 0;
   useEffect(() => {
     const free = !feedDrawn || atTop();
-    setPlacedMemories((held) => memoriesToPlace(held, memoryPostsRef.current, free));
-  }, [memories.posts, feedDrawn, focused, feed.dataUpdatedAt, seenIndex, atTop]);
+    const { day, posts: read, heldDayPosts } = memoriesRef.current;
+    const top = topRef.current;
+    setPlacedMemories((held) => placeMemories(held, { day, posts: read }, heldDayPosts, top, free));
+  }, [memories.posts, memories.day, memories.heldDayPosts, feedDrawn, focused, feed.dataUpdatedAt, seenIndex, atTop]);
 
   // New posts from the members followed, as they are posted: put in at
   // once for a reader at the very top with no finger on the list, and
