@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", async () => (await import("./helpers/rnStandIns")).rn);
 
-const { KEY_PAGE_GAP, KEY_PAGE_TOP, keyPageBottom, keyPageTop } = await import("@/components/keys/keyPageLayout");
+const { KEY_PAGE_GAP, KEY_PAGE_TOP, KEY_WAIT_MS, keyMayShow, keyPageBottom, keyPageTop, keyWordsSettled, keyWordsWallet } = await import(
+  "@/components/keys/keyPageLayout"
+);
 const { spacing } = await import("@/theme");
 
 /** The key's box, width to height, as Key3D draws it (KEY3D_ASPECT, pinned in tests/key3d.test.ts). */
@@ -194,5 +196,113 @@ describe("before the page is drawn", () => {
   it("keeps its top margin and gap on the theme's own spacing", () => {
     expect(KEY_PAGE_TOP).toBe(spacing.lg);
     expect(KEY_PAGE_GAP).toBe(spacing.xl);
+  });
+});
+
+describe("while the Wallet card is on its way (build 79)", () => {
+  /** The words with "In Wallet" in place of the note and Apple's button. */
+  const WORDS_IN_WALLET = 188;
+
+  /** What the page's reads say at one moment. */
+  interface Reads {
+    walletHere: boolean;
+    cardAnswered: boolean;
+    cardReady: boolean;
+    inWalletAnswered: boolean;
+    inWallet: boolean;
+    waited?: boolean;
+  }
+
+  /**
+   * The page as app/key.tsx draws it, moment by moment: each render places
+   * the key from the words as last drawn (one render behind what they now
+   * say), then the words are drawn again and it renders once more. Returns
+   * every place the key was seen in.
+   */
+  function seenTops(phone: Phone, moments: Reads[]): number[] {
+    const page = phone.height - phone.header;
+    const hero = (phone.width - 2 * spacing.lg) / KEY3D_ASPECT;
+    const bottom = keyPageBottom(phone.safeBottom);
+    const heightOf = (wallet: string) => (wallet === "add" ? WORDS_WITH_CARD : wallet === "in" ? WORDS_IN_WALLET : WORDS);
+    let drawn: { words: number; wordsAs: ReturnType<typeof keyWordsWallet> | null } = { words: 0, wordsAs: null };
+    let seen = false;
+    const tops: number[] = [];
+    const render = (r: Reads) => {
+      const wallet = keyWordsWallet({ walletHere: r.walletHere, cardReady: r.cardReady, inWallet: r.inWallet });
+      const settled = keyWordsSettled(r);
+      const top = keyMayShow({ seen, waited: r.waited ?? false, settled, drawnAs: drawn.wordsAs, wallet }) ? keyPageTop({ page, hero, words: drawn.words, bottom }) : null;
+      if (top !== null) {
+        seen = true;
+        tops.push(top);
+      }
+      return wallet;
+    };
+    for (const r of moments) {
+      const wallet = render(r);
+      drawn = { words: heightOf(wallet), wordsAs: wallet };
+      render(r);
+    }
+    return tops;
+  }
+
+  const loading: Reads = { walletHere: true, cardAnswered: false, cardReady: false, inWalletAnswered: false, inWallet: false };
+  const ready: Reads = { ...loading, cardAnswered: true, cardReady: true };
+
+  it("never shows the key in a place it then leaves when the card arrives, on every iPhone", () => {
+    for (const phone of PHONES) {
+      const tops = seenTops(phone, [loading, ready, { ...ready, inWalletAnswered: true }]);
+      expect(tops.length, phone.name).toBeGreaterThan(0);
+      expect(new Set(tops).size, phone.name).toBe(1);
+      expect(tops[0], phone.name).toBe(layOut(phone, WORDS_WITH_CARD).top);
+    }
+  });
+
+  it("nor jumps back down when Wallet already holds the card", () => {
+    for (const phone of PHONES) {
+      const tops = seenTops(phone, [loading, ready, { ...ready, inWalletAnswered: true, inWallet: true }]);
+      expect(new Set(tops).size, phone.name).toBe(1);
+      expect(tops[0], phone.name).toBe(layOut(phone, WORDS_IN_WALLET).top);
+    }
+  });
+
+  it("shows the key where it stays when the card cannot be made, or the phone cannot add one", () => {
+    for (const phone of PHONES) {
+      const notSetUp = seenTops(phone, [loading, { ...loading, cardAnswered: true }]);
+      expect(new Set(notSetUp).size, phone.name).toBe(1);
+      expect(notSetUp[0], phone.name).toBe(layOut(phone, WORDS).top);
+      const noWallet = seenTops(phone, [{ ...loading, walletHere: false }]);
+      // Unseen only until the words are first drawn.
+      expect(noWallet, phone.name).toEqual([layOut(phone, WORDS).top]);
+    }
+  });
+
+  it("waits at most a moment: past it the key is shown all the same, and once seen it is never hidden again", () => {
+    expect(KEY_WAIT_MS).toBeGreaterThan(0);
+    expect(KEY_WAIT_MS).toBeLessThanOrEqual(1500);
+    const tops = seenTops(SE, [loading, { ...loading, waited: true }, { ...ready, waited: true }, { ...ready, inWalletAnswered: true, waited: true }]);
+    // Seen at the place without the card, then (the page glides it: app/key.tsx) at the place with it; never hidden between.
+    expect(tops[0]).toBe(layOut(SE, WORDS).top);
+    expect(tops[tops.length - 1]).toBe(layOut(SE, WORDS_WITH_CARD).top);
+    expect(tops.length).toBe(6);
+  });
+
+  it("counts the words settled only once every read that could change them has answered", () => {
+    const base = { walletHere: true, cardAnswered: true, cardReady: true, inWalletAnswered: true };
+    expect(keyWordsSettled(base)).toBe(true);
+    expect(keyWordsSettled({ ...base, walletHere: false, cardAnswered: false, inWalletAnswered: false })).toBe(true);
+    expect(keyWordsSettled({ ...base, cardAnswered: false })).toBe(false);
+    expect(keyWordsSettled({ ...base, inWalletAnswered: false })).toBe(false);
+    expect(keyWordsSettled({ ...base, cardReady: false, inWalletAnswered: false })).toBe(true);
+    expect(keyWordsWallet({ walletHere: false, cardReady: true, inWallet: true })).toBe("none");
+    expect(keyWordsWallet({ walletHere: true, cardReady: false, inWallet: true })).toBe("none");
+    expect(keyWordsWallet({ walletHere: true, cardReady: true, inWallet: false })).toBe("add");
+    expect(keyWordsWallet({ walletHere: true, cardReady: true, inWallet: true })).toBe("in");
+    // Settled, but the words not yet drawn as they now stand: not yet.
+    expect(keyMayShow({ seen: false, waited: false, settled: true, drawnAs: "none", wallet: "add" })).toBe(false);
+    expect(keyMayShow({ seen: false, waited: false, settled: true, drawnAs: null, wallet: "none" })).toBe(false);
+    expect(keyMayShow({ seen: false, waited: false, settled: true, drawnAs: "add", wallet: "add" })).toBe(true);
+    expect(keyMayShow({ seen: false, waited: false, settled: false, drawnAs: "none", wallet: "none" })).toBe(false);
+    expect(keyMayShow({ seen: true, waited: false, settled: false, drawnAs: "none", wallet: "add" })).toBe(true);
+    expect(keyMayShow({ seen: false, waited: true, settled: false, drawnAs: null, wallet: "none" })).toBe(true);
   });
 });
