@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<!--
+  The member's gold key, turning, for the app's key screen
+  (src/components/keys/Key3D.tsx shows it in a transparent web view).
+
+  The owner's design, as approved: a gold bezel holding a warm black
+  ceramic window with a gold V, satin and polished gold, a turned neck, a
+  quiet collar, and a bit whose three slots are cut from the member's
+  number; the back closes like a watch's caseback engraved with the Nº.
+
+  It is one self-contained page. scripts/key3d-html.mjs inlines three.js
+  r128 (vendor/three/three.min.js, MIT) where the marked script tag stands
+  and writes the result to src/components/keys/key3dHtml.generated.ts.
+  Nothing is fetched: no fonts, no images, no scripts (the policy below
+  forbids it). The canvas and the page are transparent, so the app's own
+  page shows through.
+
+  The app sets, before this page loads:
+    window.KEY_NO      the key's Nº, a whole number from 1 (1 if missing)
+    window.KEY_SHADOW  false on the black page, where the soft shadow under
+                       the key would only be a smudge (shown otherwise)
+  and hears back, through window.ReactNativeWebView.postMessage:
+    'ready'  once the first frame of the key is drawn
+    'nogl'   if WebGL is not there or is lost; the app shows its still
+
+  After changing this page: node scripts/key3d-html.mjs
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+html,body{height:100%;margin:0;padding:0;background:transparent;overflow:hidden}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script id="key-cut">
+// The key's cut, read from the member's number: the Nº on the caseback, the
+// line round the back of the bow, and the bit's three slots, whose depths
+// are the number times 37, mod 125, in base five (37 and 125 share no
+// factor, so every number from 1 to 125 is cut differently).
+window.keyCut = (function (n) {
+  var no = typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 ? n : 1;
+  // (no x 37) mod 125, worked so that it stays exact for any whole number.
+  var code = ((no % 125) * 37) % 125;
+  var steps = [];
+  for (var i = 0; i < 3; i++) {
+    var d = code % 5;
+    steps.push(d);
+    code = (code - d) / 5;
+  }
+  return {
+    no: no,
+    digits: String(no).padStart(3, '0'),
+    steps: steps,
+    depths: steps.map(function (d) { return 0.04 + d * 0.05; }),
+    ring: no <= 100 ? 'ONE OF THE FIRST HUNDRED' : 'VINTAGE \u00b7 MEMBERS ONLY',
+  };
+})(window.KEY_NO);
+</script>
+<script data-inline="vendor/three/three.min.js"></script>
+<script>
+(function () {
+  var told = {};
+  function tell(msg) {
+    if (told[msg]) return;
+    told[msg] = true;
+    try {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(msg);
+    } catch (e) {}
+  }
+
+  var host = document.getElementById('stage');
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  var cut = window.keyCut;
+  var SERIF = "Georgia, 'Times New Roman', serif";
+  var renderer;
+
+  try {
+    if (typeof THREE === 'undefined' || !cut) throw new Error('no three');
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  } catch (e) {
+    tell('nogl');
+    return;
+  }
+
+  try {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    host.appendChild(renderer.domElement);
+    renderer.domElement.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault();
+      tell('nogl');
+    });
+
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+    camera.position.set(0, 0.15, 9);
+
+    // A soft studio for the gold to reflect: a warm room with three softboxes.
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var studio = new THREE.Scene();
+    var roomGeo = new THREE.SphereGeometry(20, 32, 16);
+    var colors = [];
+    var pos = roomGeo.attributes.position;
+    for (var i = 0; i < pos.count; i++) {
+      var t = (pos.getY(i) / 20 + 1) / 2;
+      var c = new THREE.Color().setRGB(0.1 + 0.32 * t * t, 0.085 + 0.27 * t * t, 0.06 + 0.2 * t * t);
+      colors.push(c.r, c.g, c.b);
+    }
+    roomGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    studio.add(new THREE.Mesh(roomGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    var box = function (w, h, x, y, z, k) {
+      var m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      m.color.setScalar(k);
+      var p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+      p.position.set(x, y, z);
+      p.lookAt(0, 0, 0);
+      studio.add(p);
+    };
+    box(10, 4, 0, 10, -3, 6);
+    box(9, 4, 0, 1.5, 10, 2.6);
+    box(4, 10, -10, 2, 2, 6);
+    box(3, 8, 9, 1, -6, 4);
+    box(14, 2, 0, -8, 4, 1.2);
+    box(16, 7, 0, -2.5, 11, 0.6);
+    scene.environment = pmrem.fromScene(studio, 0.035).texture;
+
+    var gold = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(1.0, 0.72, 0.34),
+      metalness: 1,
+      roughness: 0.24,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.15,
+    });
+
+    // The VINTAGE V, as the brand's own path, solid gold.
+    var S = 0.00182, CX = 629, CY = 350;
+    var X = function (x) { return (x - CX) * S; };
+    var Y = function (y) { return -(y - CY) * S; };
+    var vShape = new THREE.Shape();
+    vShape.moveTo(X(333), Y(350));
+    vShape.lineTo(X(560), Y(350));
+    vShape.lineTo(X(560), Y(357));
+    vShape.quadraticCurveTo(X(497), Y(360), X(500), Y(400));
+    vShape.lineTo(X(651), Y(772));
+    vShape.lineTo(X(803), Y(440));
+    vShape.quadraticCurveTo(X(830), Y(362), X(748), Y(357));
+    vShape.lineTo(X(748), Y(350));
+    vShape.lineTo(X(925), Y(350));
+    vShape.lineTo(X(925), Y(357));
+    vShape.quadraticCurveTo(X(880), Y(360), X(852), Y(405));
+    vShape.lineTo(X(627), Y(890));
+    vShape.lineTo(X(601), Y(890));
+    vShape.lineTo(X(405), Y(420));
+    vShape.quadraticCurveTo(X(385), Y(362), X(333), Y(357));
+    vShape.lineTo(X(333), Y(350));
+
+    var key = new THREE.Group();
+    var RING_Y = 1.05, RO = 0.6, RI = 0.465;
+    var satin = gold.clone();
+    satin.roughness = 0.38;
+    satin.clearcoat = 0.1;
+
+    // The bow: a flat ring, its edges rounded and polished, its faces satin.
+    // Closed rings drawn as points with no repeated end point, so the rounded
+    // edge has no seam.
+    var circle = function (r, cw) {
+      var pts = [];
+      for (var k = 0; k < 192; k++) {
+        var a = (k / 192) * Math.PI * 2 * (cw ? -1 : 1);
+        pts.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
+      }
+      return pts;
+    };
+    var band = new THREE.Shape(circle(RO, false));
+    band.holes.push(new THREE.Path(circle(RI, true)));
+    var BT = 0.07, BB = 0.03;
+    var bandGeo = new THREE.ExtrudeGeometry(band, { depth: BT, bevelEnabled: true, bevelThickness: BB, bevelSize: 0.03, bevelSegments: 8, curveSegments: 160 });
+    bandGeo.translate(0, 0, -BT / 2);
+    var bow = new THREE.Mesh(bandGeo, gold);
+    bow.position.y = RING_Y;
+    key.add(bow);
+
+    // The engraving, drawn as a jeweller would cut it: hairlines on the front
+    // face; on the back, the line round the ring.
+    var PX = 512 / RO, RMID = ((RI + RO) / 2) * PX;
+    var arcText = function (g, text, r, top, size, track) {
+      g.font = '600 ' + size + 'px ' + SERIF;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      var chars = Array.from(text);
+      var ws = chars.map(function (ch) { return g.measureText(ch).width + track; });
+      var a = -(ws.reduce(function (x, y) { return x + y; }, 0) - track) / 2 / r;
+      chars.forEach(function (ch, j) {
+        var mid = a + (ws[j] - track) / 2 / r;
+        g.save();
+        if (top) { g.translate(512 + r * Math.sin(mid), 512 - r * Math.cos(mid)); g.rotate(mid); }
+        else { g.translate(512 + r * Math.sin(mid), 512 + r * Math.cos(mid)); g.rotate(-mid); }
+        g.fillText(ch, 0, 0);
+        g.restore();
+        a += ws[j] / r;
+      });
+    };
+    var hairlines = function (g) {
+      g.lineWidth = 2.5;
+      [RI * PX + 12, RO * PX - 12].forEach(function (r) { g.beginPath(); g.arc(512, 512, r, 0, Math.PI * 2); g.stroke(); });
+    };
+    var frontArt = function (g) { hairlines(g); };
+    var backArt = function (g) {
+      hairlines(g);
+      arcText(g, cut.ring, RMID, true, 34, 8);
+      arcText(g, 'MMXXVI', RMID, false, 34, 11);
+    };
+    // The back of the bow closes like a watch's caseback, engraved with the
+    // member's number: private to the holder, seen only when the key is turned.
+    // Three figures as designed; a longer number is set smaller to keep inside
+    // the engraved circle.
+    var casebackArt = function (g) {
+      g.lineWidth = 2.5;
+      g.beginPath(); g.arc(512, 512, 470, 0, Math.PI * 2); g.stroke();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '600 92px ' + SERIF;
+      g.fillText('N\u00ba', 512, 400);
+      g.font = '600 210px ' + SERIF;
+      var wide = g.measureText(cut.digits).width;
+      var size = wide > 640 ? Math.floor(210 * 640 / wide) : 210;
+      g.font = '600 ' + size + 'px ' + SERIF;
+      g.fillText(cut.digits, 512, 590);
+    };
+    var engraved = function (art) {
+      var make = function (ink) {
+        var cv = document.createElement('canvas');
+        cv.width = cv.height = 1024;
+        var g = cv.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, 1024, 1024);
+        g.fillStyle = g.strokeStyle = ink;
+        art(g);
+        var tex = new THREE.CanvasTexture(cv);
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return tex;
+      };
+      var inkTex = make('#8a8a8a'), depthTex = make('#000');
+      inkTex.encoding = THREE.sRGBEncoding;
+      var m = satin.clone();
+      m.map = inkTex;
+      m.bumpMap = depthTex;
+      m.bumpScale = 0.01;
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -2;
+      return m;
+    };
+    var faceGeo = new THREE.RingGeometry(RI, RO, 160, 1, Math.PI, Math.PI * 2);
+    faceGeo.rotateZ(-Math.PI / 2);
+    var FACE_Z = BT / 2 + BB + 0.0006;
+    var frontFace = new THREE.Mesh(faceGeo, engraved(frontArt));
+    frontFace.position.set(0, RING_Y, FACE_Z);
+    key.add(frontFace);
+    var backFace = new THREE.Mesh(faceGeo, engraved(backArt));
+    backFace.rotation.x = Math.PI;
+    backFace.position.set(0, RING_Y, -FACE_Z);
+    key.add(backFace);
+
+    // The dial: warm black ceramic set in the ring like a watch crystal, with
+    // the V laid on it in gold.
+    var DIAL_R = RI - 0.02;
+    var ceramic = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.022, 0.019, 0.016), metalness: 0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 });
+    var dial = new THREE.Mesh(new THREE.CylinderGeometry(DIAL_R, DIAL_R, 0.05, 96), ceramic);
+    dial.rotation.x = Math.PI / 2;
+    dial.position.set(0, RING_Y, 0.02);
+    key.add(dial);
+    var dialV = new THREE.ExtrudeGeometry(vShape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 2, curveSegments: 24 });
+    dialV.center();
+    dialV.computeBoundingBox();
+    var dvs = 0.27 / (dialV.boundingBox.max.y - dialV.boundingBox.min.y);
+    dialV.scale(dvs, dvs, 1);
+    dialV.rotateZ(-Math.PI / 2);
+    var vOnDial = new THREE.Mesh(dialV, gold);
+    vOnDial.position.set(0, RING_Y, 0.02 + 0.025 + 0.006);
+    key.add(vOnDial);
+    var caseback = new THREE.Mesh(new THREE.CylinderGeometry(DIAL_R, DIAL_R, 0.05, 96), satin);
+    caseback.rotation.x = Math.PI / 2;
+    caseback.position.set(0, RING_Y, -0.025);
+    key.add(caseback);
+    var cbGeo = new THREE.CircleGeometry(DIAL_R, 96);
+    cbGeo.rotateZ(-Math.PI / 2);
+    var cbFace = new THREE.Mesh(cbGeo, engraved(casebackArt));
+    cbFace.rotation.x = Math.PI;
+    cbFace.position.set(0, RING_Y, -0.0506);
+    key.add(cbFace);
+
+    // The neck: one turned piece from the bow into the shaft.
+    var lathe = function (pts) {
+      return new THREE.Mesh(new THREE.LatheGeometry(pts.slice().reverse().map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 64), gold);
+    };
+    key.add(lathe([[0.001, 0.5], [0.05, 0.49], [0.058, 0.43], [0.08, 0.38], [0.1, 0.32], [0.098, 0.27], [0.074, 0.23], [0.07, 0.2],
+      [0.094, 0.18], [0.094, 0.15], [0.07, 0.13], [0.062, 0.09], [0.06, 0.06]]));
+
+    // The shaft, plain and polished.
+    var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.06, 48), gold);
+    shaft.position.y = -0.96;
+    key.add(shaft);
+
+    // A quiet collar before the bit.
+    key.add(lathe([[0.06, -1.24], [0.08, -1.27], [0.082, -1.3], [0.066, -1.33], [0.066, -1.37], [0.082, -1.4], [0.082, -1.43], [0.06, -1.46]]));
+
+    // The bit: three slots cut in from its edge, their depths read from the
+    // member's number (keyCut, above), so no two keys are alike.
+    var bit = new THREE.Shape();
+    var TOP = -1.48, LEN = 0.46, OUT = 0.4, SW = 0.042;
+    bit.moveTo(0.03, TOP);
+    bit.lineTo(OUT, TOP);
+    cut.depths.forEach(function (d, j) {
+      var yc = TOP - LEN * (j + 1) / 4;
+      bit.lineTo(OUT, yc + SW / 2);
+      bit.lineTo(OUT - d, yc + SW / 2);
+      bit.lineTo(OUT - d, yc - SW / 2);
+      bit.lineTo(OUT, yc - SW / 2);
+    });
+    bit.lineTo(OUT, TOP - LEN);
+    bit.lineTo(0.03, TOP - LEN);
+    bit.lineTo(0.03, TOP);
+    var bitGeo = new THREE.ExtrudeGeometry(bit, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.01, bevelSegments: 4 });
+    bitGeo.translate(0, 0, -0.04);
+    key.add(new THREE.Mesh(bitGeo, satin));
+
+    // The end of the shaft, rounded off.
+    var end = new THREE.Mesh(new THREE.SphereGeometry(0.064, 32, 16), gold);
+    end.scale.set(1, 0.8, 1);
+    end.position.y = -1.99;
+    key.add(end);
+    key.children.forEach(function (m) { m.position.y += 0.08; });
+
+    // Horizontal, bow to the left: the key turns on its own long axis, as in a lock.
+    var spinner = new THREE.Group();
+    spinner.add(key);
+    key.position.y = 0.1;
+    var holder = new THREE.Group();
+    holder.add(spinner);
+    holder.rotation.z = Math.PI / 2;
+    var tilt = new THREE.Group();
+    tilt.add(holder);
+    tilt.rotation.x = 0.12;
+    spinner.rotation.y = -0.12;
+    scene.add(tilt);
+
+    // A soft shadow on the paper below; on the black page there is none.
+    var shadow = null;
+    if (window.KEY_SHADOW !== false) {
+      var sc = document.createElement('canvas');
+      sc.width = sc.height = 128;
+      var sx = sc.getContext('2d');
+      var grad = sx.createRadialGradient(64, 64, 2, 64, 64, 62);
+      grad.addColorStop(0, 'rgba(43,38,32,0.22)');
+      grad.addColorStop(1, 'rgba(43,38,32,0)');
+      sx.fillStyle = grad;
+      sx.fillRect(0, 0, 128, 128);
+      shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+      shadow.position.set(0, -0.88, -0.4);
+      scene.add(shadow);
+    }
+
+    // Framed to whatever box the app gives it: the camera stays where the
+    // design has it, and the lens narrows until the key, at its full length
+    // as it turns, and its shadow just fill the box (4.9 by 2.9 at the key).
+    var FRAME_W = 4.9, FRAME_H = 2.9, DIST = 9;
+    var width = 0, height = 0;
+    var fit = function () {
+      var w = host.clientWidth, h = host.clientHeight;
+      if (!w || !h || (w === width && h === height)) return;
+      width = w;
+      height = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      var visible = Math.max(FRAME_H, FRAME_W / camera.aspect);
+      camera.fov = (2 * Math.atan(visible / 2 / DIST) * 180) / Math.PI;
+      camera.position.z = DIST;
+      camera.updateProjectionMatrix();
+      if (!running) draw();
+    };
+
+    var angle = -0.3, spin = 0, dragging = false, lastX = 0, t0 = performance.now(), running = false, frame = 0;
+    host.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      lastX = e.clientX;
+      spin = 0;
+      try { host.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    host.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - lastX;
+      lastX = e.clientX;
+      angle += dx * 0.01;
+      spin = dx * 0.01;
+      if (!running) draw();
+    });
+    var up = function () { dragging = false; start(); };
+    host.addEventListener('pointerup', up);
+    host.addEventListener('pointercancel', up);
+
+    function draw() {
+      if (!width || !height) return;
+      var t = (performance.now() - t0) / 1000;
+      var still = reduce.matches;
+      tilt.rotation.y = angle;
+      tilt.position.y = 0.25 + (still ? 0 : Math.sin(t * 0.9) * 0.05);
+      tilt.rotation.z = still ? 0 : Math.sin(t * 0.5) * 0.015;
+      if (shadow) {
+        var s = 1 - (tilt.position.y - 0.25) * 0.8;
+        shadow.scale.set(s * (0.3 + 0.7 * Math.abs(Math.cos(angle))), s, 1);
+      }
+      renderer.render(scene, camera);
+      tell('ready');
+    }
+    function loop() {
+      frame = 0;
+      if (document.hidden || (reduce.matches && !dragging && Math.abs(spin) < 0.0005)) {
+        running = false;
+        draw();
+        return;
+      }
+      running = true;
+      if (!dragging) {
+        spin *= 0.95;
+        angle += reduce.matches ? spin : 0.005 + spin;
+      }
+      draw();
+      frame = requestAnimationFrame(loop);
+    }
+    function start() {
+      if (!running) loop();
+    }
+
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(host);
+    window.addEventListener('resize', fit);
+    // The turntable rests while the page is out of sight, and takes up again when it is back.
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        running = false;
+      } else {
+        start();
+      }
+    });
+    var onMotion = function () { start(); };
+    if (reduce.addEventListener) reduce.addEventListener('change', onMotion);
+    else if (reduce.addListener) reduce.addListener(onMotion);
+    fit();
+    start();
+  } catch (e) {
+    tell('nogl');
+  }
+})();
+</script>
+</body>
+</html>
