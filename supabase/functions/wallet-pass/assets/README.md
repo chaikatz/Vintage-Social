@@ -9,15 +9,28 @@ folder: an edge function is deployed as code.
 |---|---|---|---|
 | `icon.png`, `icon@2x.png`, `icon@3x.png` | 29×29, 58×58, 87×87 | The card's icon on the Lock Screen and in notifications | The app icon, `assets/icon.png`, downscaled |
 | `logo.png`, `logo@2x.png`, `logo@3x.png` | 29×30, 59×60, 88×90 (30 high, width in proportion) | Top left of the card | The V and its rule from `assets/icon.png`, as a mask, in champagne `#E6D3A6` on transparent |
-| `thumbnail.png`, `thumbnail@2x.png`, `thumbnail@3x.png` | 90×90, 180×180, 270×270 | Right of the Nº, on the front | The round V medallion of the gold key, cut from its render (`assets/brand/key.png`, 1320×400, transparent) with an ellipse, on transparent |
+| `thumbnail.png`, `thumbnail@2x.png`, `thumbnail@3x.png` | 90×60, 180×120, 270×180 | Top right of the front, beside the Nº: the whole key, lying flat | The owner's 3D gold key (the model the app's key screen draws), rendered front on and horizontal: the bow with its V on the left, the shaft, the bit on the right; on transparent |
 
 No photograph is used, of a member or from the demo. There is no `strip`
 image: a generic card does not show one.
 
+### Why the thumbnail is 3:2
+
+Wallet gives a generic card's thumbnail a space of 90×90 points and shows
+any image whose sides are between 2:3 and 3:2 without cropping it, scaled
+to fit. Build 77's thumbnail was square and held only the key's round bow,
+so on the card it read as a coin. A key lying flat is long and low, so the
+thumbnail is 3:2 (90×60 points), the widest Wallet shows whole: the key
+spans nearly its full width, and is transparent all round its edges, so
+nothing is cut off. `tests/wallet-pass.test.ts` checks the sizes, the
+transparent edges and that the bow is on the left and the bit on the right.
+
 ## Making them again
 
-From the repository's root, with ImageMagick 6 (`convert`). The commands
-write the same bytes each time: no dates or text chunks go into the PNGs.
+From the repository's root, with ImageMagick 6 (`convert`). No dates or
+text chunks go into the PNGs, so the icon's and the logo's commands write
+the same bytes each time; the thumbnail's start from a render of the key
+(`KEY.png`, below).
 
 ```sh
 T=$(mktemp -d)
@@ -37,26 +50,32 @@ for s in 30:29:logo.png 60:59:logo@2x.png 90:88:logo@3x.png; do
   convert $T/logo.png -filter Lanczos -resize x$h -background none -gravity center -extent ${w}x$h $PNG PNG32:$OUT/${r#*:}
 done
 
-# thumbnail: the bow's medallion, cut from the gold key render with an ellipse
-convert -size 1320x400 xc:black -fill white -draw "ellipse 336.25,222.5 161.5,172.5 0,360" -blur 0x0.6 $T/ellipse.png
-convert assets/brand/key.png \( +clone -alpha extract $T/ellipse.png -compose multiply -composite \) -alpha off -compose CopyOpacity -composite -crop 352x352+162+47 +repage $T/medallion.png
-for s in 90:thumbnail.png 180:thumbnail@2x.png 270:thumbnail@3x.png; do
-  convert $T/medallion.png -filter Lanczos -resize ${s%%:*}x${s%%:*} $PNG PNG32:$OUT/${s#*:}
+# thumbnail: the whole key from KEY.png (below), trimmed, then centred on 3:2
+# with a little transparent margin all round (87, 175 and 262 pixels wide)
+for s in 90x60:87:thumbnail.png 180x120:175:thumbnail@2x.png 270x180:262:thumbnail@3x.png; do
+  box=${s%%:*}; r=${s#*:}
+  convert KEY.png -trim +repage -filter Lanczos -resize ${r%%:*}x -background none -gravity center -extent $box $PNG PNG32:$OUT/${r#*:}
 done
 rm -r $T
 
 node scripts/wallet-pass-images.mjs
 ```
 
-`assets/brand/key.png` is the gold key render the app's key screen shows
-(the transparent 1320×400 still of the key's front).
+`KEY.png` is a large still of the 3D gold key on transparent (the
+committed thumbnails come from one of 2250×738 pixels): the key front on,
+lying flat, the bow with its V on the left and the bit on the right, lit as
+the key screen lights it. It is a render, not a file in the repository:
+take it from the key screen's 3D model with a transparent background. A
+new render gives very nearly the same thumbnails, not the same bytes.
 
 ## Replacing one
 
 The owner may replace any of these PNGs with one of the same name and the
 same size (the logo: the same height, at most 160, 320 or 480 wide), for
-example a photograph of the real key for the thumbnail, on transparent or
-on the card's own dark `rgb(28, 25, 21)`. Then, from the repository's root:
+example another render of the key for the thumbnail: the whole key, lying
+flat with the bow on the left, on transparent with a little clear margin
+all round (the tests check that nothing touches the edges). Then, from the
+repository's root:
 
 ```sh
 node scripts/wallet-pass-images.mjs
@@ -66,5 +85,10 @@ The script checks each PNG's size before it writes `images.ts`, and
 `node scripts/wallet-pass-images.mjs --check` says whether `images.ts`
 still matches this folder (`tests/wallet-pass.test.ts` checks the same).
 Commit the PNGs and `images.ts` together, then deploy `wallet` and
-`wallet-pass` again (KEYS.md). Cards already in Wallet keep their old
-images until they are updated, which comes with build 77.
+`wallet-pass` again (KEYS.md). Every card added after that has the new
+images. A card already in Wallet keeps the ones it was added with: the
+club sends Wallet no pushes yet, and the `wallet` function hands Wallet a
+newer card only once the key itself has changed (lost, revoked). To see
+the new picture, the member removes the card from Wallet (Remove Pass, in
+the card's details) and adds it again from their key screen; its Nº and
+QR are the same as before.

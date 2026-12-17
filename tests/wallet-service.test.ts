@@ -538,6 +538,21 @@ describe("the wallet function, run", () => {
     expect((await ask("GET", `/v1/passes/${TYPE}/${SERIAL}`, { auth: `ApplePass ${token}` })).status).toBe(404);
   });
 
+  it("sends the latest card of a key numbered past the first hundred (0058), with the whole key and the later house line", async () => {
+    reset();
+    answers.wallet_key_by_serial = { data: { ...KEY, key_no: 1234 }, error: null };
+    const res = await ask("GET", `/v1/passes/${TYPE}/${SERIAL}`, { auth: `ApplePass ${token}` });
+    expect(res.status).toBe(200);
+    const zip = new Uint8Array(await res.arrayBuffer());
+    const pass = JSON.parse(zipEntry(zip, "pass.json")!.toString("utf8"));
+    expect(pass.generic.primaryFields).toEqual([{ key: "key", label: "KEY", value: "Nº 1234" }]);
+    expect(pass.generic.backFields.find((f: { key: string }) => f.key === "house").value).toBe(
+      "Your key to VINTAGE. It is yours alone: show this card when you come.",
+    );
+    const thumbnail = zipEntry(zip, "thumbnail@3x.png")!;
+    expect([thumbnail.readUInt32BE(16), thumbnail.readUInt32BE(20)]).toEqual([270, 180]);
+  });
+
   it("answers 404 to another pass type and to paths it does not know, and asks nothing", async () => {
     reset();
     expect((await ask("POST", `/v1/devices/${DEVICE}/registrations/pass.other/${SERIAL}`, { auth: `ApplePass ${token}`, body: { pushToken: "f00d" } })).status).toBe(404);

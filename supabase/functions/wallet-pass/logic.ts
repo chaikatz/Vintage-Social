@@ -241,7 +241,7 @@ export function walletServiceUrl(supabaseUrl: string | null | undefined): string
 // the card
 // ---------------------------------------------------------------------------
 
-/** "Nº 014": the key's number as the card, the app and Reception write it. */
+/** "Nº 014": the key's number as the card, the app and Reception write it. At least three digits; "Nº 1234" past 999. */
 export function keyNumberText(n: number): string {
   return "Nº " + String(n).padStart(3, "0");
 }
@@ -255,17 +255,21 @@ export function passDate(iso: string): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The largest Nº a key can have: member_keys.key_no is a PostgreSQL integer, as the member number is. */
+const KEY_NO_MAX = 2147483647;
+
 /**
  * The database's answer as a PassKey, or null when it is not one: a field
- * missing or of another kind, a number outside 1 to 100, a code that is
- * not a door code. The function then makes no card from it.
+ * missing or of another kind, a Nº that is not a whole number from 1 (since
+ * 0058 every member's key carries their member number, past 100 too), a
+ * code that is not a door code. The function then makes no card from it.
  */
 export function passKeyFrom(data: unknown): PassKey | null {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const r = data as Record<string, unknown>;
   const text = (v: unknown): v is string => typeof v === "string";
   if (!text(r.id) || !UUID.test(r.id)) return null;
-  if (typeof r.key_no !== "number" || !Number.isInteger(r.key_no) || r.key_no < 1 || r.key_no > 100) return null;
+  if (typeof r.key_no !== "number" || !Number.isInteger(r.key_no) || r.key_no < 1 || r.key_no > KEY_NO_MAX) return null;
   if (!text(r.issued_at) || Number.isNaN(Date.parse(r.issued_at))) return null;
   if (!text(r.door_code) || !DOOR_CODE.test(r.door_code)) return null;
   if (r.full_name !== null && r.full_name !== undefined && !text(r.full_name)) return null;
@@ -284,15 +288,32 @@ export function passKeyFrom(data: unknown): PassKey | null {
   };
 }
 
-/** The back of the card's line about the house. Keys are digital only: the card is what a member shows. */
-export const HOUSE_LINE = "One of the first hundred keys. It is yours alone: show this card when you come.";
+/** The first hundred keys: Nº 1 to 100. */
+export const FIRST_HUNDRED = 100;
+
+/** The back of the card's line about the house, for Nº 1 to 100. */
+export const HOUSE_LINE_FIRST_HUNDRED = "One of the first hundred keys. It is yours alone: show this card when you come.";
+
+/** The back of the card's line about the house, for every Nº after the first hundred. */
+export const HOUSE_LINE_LATER = "Your key to VINTAGE. It is yours alone: show this card when you come.";
+
+/**
+ * The back of the card's line about the house, by the key's Nº. Keys are
+ * digital only: the card is what a member shows. Every member let in holds
+ * a key numbered as they are, so a Nº past 100 is not one of the first
+ * hundred.
+ */
+export function houseLine(keyNo: number): string {
+  return keyNo >= 1 && keyNo <= FIRST_HUNDRED ? HOUSE_LINE_FIRST_HUNDRED : HOUSE_LINE_LATER;
+}
 
 /**
  * The card's pass.json. A generic card: the Nº in front, the member's name
- * under it, the QR (the key's door code, never the member number), and on
- * the back the date the key was handed over, the house line and the
- * contact. No expiry, no Share button, no logo text. A key no longer
- * live (lost, revoked, its holder gone) is voided.
+ * under it, the whole key at the top right (the thumbnail, from images.ts),
+ * the QR (the key's door code, never the member number), and on the back
+ * the date the key was handed over, the house line and the contact. No
+ * expiry, no Share button, no logo text. A key no longer live (lost,
+ * revoked, its holder gone) is voided.
  */
 export function passJson(config: WalletConfig, key: PassKey, options: PassOptions): Record<string, unknown> {
   const number = keyNumberText(key.key_no);
@@ -318,7 +339,7 @@ export function passJson(config: WalletConfig, key: PassKey, options: PassOption
           dateStyle: "PKDateStyleLong",
           timeStyle: "PKDateStyleNone",
         },
-        { key: "house", label: "The house", value: HOUSE_LINE },
+        { key: "house", label: "The house", value: houseLine(key.key_no) },
         { key: "contact", label: "Contact", value: config.contact },
       ],
     },
