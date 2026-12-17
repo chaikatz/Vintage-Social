@@ -42,7 +42,7 @@ const KEY_PICTURE = require("../assets/brand/key.png");
 export default function OwnKey() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { session } = useSession();
+  const { session, profile } = useSession();
   const userId = session?.user?.id ?? "";
   const myKey = useQuery({
     queryKey: ["my-key", userId],
@@ -119,6 +119,10 @@ export default function OwnKey() {
     );
   }
 
+  // A key whose Nº is the member's own number says so, to them alone: the card shows it to anyone, whatever they chose
+  // about their number in Settings (0041).
+  const isMemberNo = typeof profile?.member_no === "number" && profile.member_no === key.key_no;
+
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -138,7 +142,11 @@ export default function OwnKey() {
               </View>
             ) : (
               <>
-                <Text style={styles.note}>Your Nº shows on the card to anyone who sees it.</Text>
+                <Text style={styles.note}>
+                  {isMemberNo
+                    ? "Your Nº is your member number. It shows on the card to anyone who sees it."
+                    : "Your Nº shows on the card to anyone who sees it."}
+                </Text>
                 <AddToWalletButton onPress={() => void add()} disabled={adding} style={styles.addButton} />
               </>
             )}

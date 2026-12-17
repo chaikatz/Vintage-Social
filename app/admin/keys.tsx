@@ -37,9 +37,11 @@ const whose = (name: string) => `${name}’s`;
 /**
  * Admin → Keys: the first hundred keys (0057), Nº 1 to 100, each with
  * who holds it and since when, or why nobody does. A key is issued at the
- * handover, with the key in the member's hand: found by name, offered
- * their own member number when it is one of the hundred and free, else a
- * number typed. A live key can be marked lost or revoked; its card stops
+ * handover, with the key in the member's hand: found by name, then the Nº
+ * typed, any that is free. Their own member number is written in for them
+ * only when they chose to show it (0041), it is one of the hundred and it
+ * is free; it is never given without the admin seeing it and keeping it.
+ * A live key can be marked lost or revoked; its card stops
  * working at Reception at once. The database decides each change
  * (admin_issue_key, admin_set_key_status) and refuses one in its own
  * words: a Nº already issued, a member who already holds one.
@@ -107,14 +109,19 @@ export default function AdminKeys() {
       { text: "Issue", onPress: () => issue.mutate({ keyNo, member }) },
       { text: "Cancel", style: "cancel" },
     ]);
+  // Always asked, so any free Nº can be given: the member's own number is only written in, and only for one who shows it.
   const askIssue = (member: ProfileRow) => {
     const suggested = suggestedKeyNo(member, slots);
-    if (suggested !== null) return confirmIssue(suggested, member);
-    showPrompt(`Which key for ${holderName(member)}?`, "A number from 1 to 100 that isn’t issued.", (value) => {
-      const keyNo = keyNoOf(value);
-      if (keyNo === null) return showAlert("Not a number we can use", "Enter a whole number from 1 to 100.");
-      confirmIssue(keyNo, member);
-    });
+    showPrompt(
+      `Which key for ${holderName(member)}?`,
+      "A number from 1 to 100 that isn’t issued.",
+      (value) => {
+        const keyNo = keyNoOf(value);
+        if (keyNo === null) return showAlert("Not a number we can use", "Enter a whole number from 1 to 100.");
+        confirmIssue(keyNo, member);
+      },
+      suggested !== null ? String(suggested) : undefined,
+    );
   };
 
   const askMarkLost = (keyNo: number) =>
@@ -179,7 +186,7 @@ export default function AdminKeys() {
                 right={
                   holds !== undefined ? undefined : (
                     <Button
-                      title={suggested !== null ? `Issue ${keyNumberText(suggested)}` : "Issue…"}
+                      title={suggested !== null ? `Issue ${keyNumberText(suggested)}…` : "Issue…"}
                       small
                       disabled={issue.isPending}
                       onPress={() => askIssue(m)}

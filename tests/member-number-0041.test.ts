@@ -118,9 +118,12 @@ describe("the number on a profile and a print", () => {
       "app/year-share.tsx",
       "app/settings.tsx",
       "app/admin/members.tsx",
-      // The first hundred keys (0057): Admin → Keys offers a member their own number as their key's Nº and says it
-      // beside their name, as Members does; a key's holder carries it, read by admins alone.
+      // The first hundred keys (0057): Admin → Keys writes in a member's own number as their key's Nº only when they
+      // chose to show it (suggestedKeyNo, below), and says it beside their name, as Members does; a key's holder carries
+      // it, read by admins alone.
       "app/admin/keys.tsx",
+      // Your key says, to the member alone, when its Nº is their own number: the card shows it whatever they chose.
+      "app/key.tsx",
       "src/api/keys.ts",
       "src/types/keys.ts",
       "src/utils/keys.ts",
@@ -130,6 +133,16 @@ describe("the number on a profile and a print", () => {
     const readers = [...sourceFiles("app"), ...sourceFiles("src")].filter((f) => /\bmember_no\b/.test(code(f)));
     for (const f of readers) expect(allowed.has(f), `${f} reads member_no: draw it through membershipLine or memberCredit, which ask the member's choice`).toBe(true);
     expect(code("app/admin/members.tsx")).toMatch(/if \(member\.member_no !== null\) parts\.push\(formatMemberNumber\(member\.member_no\)\);/);
+  });
+
+  it("is a key's Nº only when the member chose to show it, and only ever written in for the admin to keep or change", () => {
+    // The Wallet card prints the Nº beside the member's name, for anyone who sees it.
+    const keys = code("src/utils/keys.ts");
+    const suggest = keys.slice(keys.indexOf("export function suggestedKeyNo("), keys.indexOf("export interface ShownAdmission"));
+    expect(suggest).toMatch(/^export function suggestedKeyNo\([\s\S]*?\): number \| null \{\s*if \(!showsMemberNumber\(member\)\) return null;/);
+    const screen = code("app/admin/keys.tsx");
+    expect(screen).toMatch(/suggested !== null \? String\(suggested\) : undefined,/);
+    expect(screen).not.toMatch(/return confirmIssue\(suggested/);
   });
 
   it("never names the column in a read, so a read from a database without it still answers", () => {

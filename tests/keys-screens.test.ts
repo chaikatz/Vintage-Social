@@ -152,7 +152,10 @@ describe("your key's page", () => {
     expect(block.indexOf("<AddToWalletButton ")).toBeGreaterThan(0);
     expect(page.indexOf('{walletHere && card.data?.kind === "ready" ? (')).toBeLessThan(page.indexOf("<AddToWalletButton "));
     expect(page).toContain("<AddToWalletButton onPress={() => void add()} disabled={adding} style={styles.addButton} />");
-    expect(page).toContain(">Your Nº shows on the card to anyone who sees it.<");
+    expect(page).toContain('"Your Nº shows on the card to anyone who sees it."');
+    // A Nº that is the member's own number says so, to them: the card shows it whatever they chose in Settings.
+    expect(page).toContain('const isMemberNo = typeof profile?.member_no === "number" && profile.member_no === key.key_no;');
+    expect(page).toMatch(/\{isMemberNo\s*\?\s*"Your Nº is your member number\. It shows on the card to anyone who sees it\."\s*:\s*"Your Nº shows on the card to anyone who sees it\."\}/);
     // In Wallet already: said, with no button.
     expect(page).toMatch(/\{inWallet\.data === true \? \(\s*<View style=\{styles\.inWallet\}[^>]*>\s*<Feather name="check" size=\{16\} color=\{colors\.inkSoft\} \/>\s*<Text style=\{styles\.inWalletText\}>In Wallet<\/Text>/);
   });
@@ -201,12 +204,20 @@ describe("Admin → Keys", () => {
     expect(keys).toContain("onPress={item.live ? () => openSlot(item) : undefined}");
   });
 
-  it("offers a key only to an approved member who holds none: their own number when it is free, else one typed", () => {
+  it("offers a key only to an approved member who holds none, always asking which Nº: their own written in only when they show it", () => {
     expect(keys).toContain('(members.data ?? []).filter((m) => m.status === "approved" && m.is_house !== true)');
     expect(keys).toContain("holds !== undefined ? undefined : (");
-    expect(keys).toContain('title={suggested !== null ? `Issue ${keyNumberText(suggested)}` : "Issue…"}');
+    expect(keys).toContain('title={suggested !== null ? `Issue ${keyNumberText(suggested)}…` : "Issue…"}');
     expect(keys).toContain("`holds ${keyNumberText(holds)}`");
-    expect(keys).toContain('showPrompt(`Which key for ${holderName(member)}?`, "A number from 1 to 100 that isn’t issued.", (value) => {');
+    // Never issued straight from the suggestion: the prompt always opens, with it written in, so any free Nº can be given.
+    const ask = keys.slice(keys.indexOf("const askIssue = (member: ProfileRow) => {"), keys.indexOf("const askMarkLost"));
+    expect(ask).toMatch(
+      /showPrompt\(\s*`Which key for \$\{holderName\(member\)\}\?`,\s*"A number from 1 to 100 that isn’t issued\.",\s*\(value\) => \{/,
+    );
+    expect(ask).toMatch(/suggested !== null \? String\(suggested\) : undefined,\s*\);\s*\};\s*$/);
+    expect(ask).not.toMatch(/return confirmIssue\(suggested/);
+    expect(ask.match(/confirmIssue\(/g)).toHaveLength(1);
+    expect(ask).toContain("confirmIssue(keyNo, member);");
     expect(keys).toContain('showAlert("Not a number we can use", "Enter a whole number from 1 to 100.")');
     expect(keys).toContain('showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "Only at the handover, with the key in their hand.", [');
     expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. It shows on their profile now.`);');
@@ -252,7 +263,11 @@ describe("Reception", () => {
 
   it("takes tonight's evening when there is one alone, and otherwise lists them, with a way to make one", () => {
     expect(reception).toContain("const tonight = list ? list.filter((e) => e.held_on === today) : [];");
-    expect(reception).toContain("const eventId = chosen !== undefined ? chosen : tonight.length === 1 ? tonight[0].id : null;");
+    // Taken once and kept as chosen, before the redirect (a hook): past midnight it is still the evening on screen.
+    expect(reception).toContain("const taken = chosen === undefined && tonight.length === 1 ? tonight[0].id : null;");
+    expect(reception).toMatch(/useEffect\(\(\) => \{\s*if \(taken !== null\) setChosen\(taken\);\s*\}, \[taken\]\);/);
+    expect(reception.indexOf("if (taken !== null) setChosen(taken);")).toBeLessThan(reception.indexOf("if (profileLoaded && !isAdmin)"));
+    expect(reception).toContain("const eventId = chosen !== undefined ? chosen : taken;");
     expect(reception).toMatch(/accessibilityRole="header">\s*Evenings\s*<\/Text>/);
     for (const words of [">No evenings yet.<", 'title="New evening"', 'title="Change evening"']) expect(reception).toContain(words);
     expect(reception).toContain('showPrompt("A new evening", "Its name, as hosts will see it.", (name) =>');
@@ -273,7 +288,16 @@ describe("Reception", () => {
     expect(scan).toMatch(/if \(!isDoorCode\(text\)\) \{\s*show\(notOurCard\(count\)\);\s*return;\s*\}/);
     expect(scan.indexOf("isDoorCode(text)")).toBeLessThan(scan.indexOf("admitByCode("));
     expect(scan).toContain("admitByCode(event.id, text.trim().toUpperCase())");
-    expect(scan).toContain('showAlert("Couldn’t check the card", errorMessage(err, "Nothing was recorded. Try again in a moment."));');
+    expect(scan).toContain('showAlert("Couldn’t check the card", errorMessage(err, "Nothing was recorded. Try again in a moment."), [');
+  });
+
+  it("keeps the camera off after a failed check until the host has read the alert", () => {
+    const scan = reception.slice(reception.indexOf("const scan = (text: string) => {"), reception.indexOf("const admitByHand"));
+    expect(scan).toMatch(/\.then\(\(a\) => \{\s*setBusy\(false\);\s*return admitted\(a\);\s*\}\)/);
+    expect(scan).toMatch(/\[\s*\{ text: "OK", onPress: \(\) => setBusy\(false\) \},\s*\]\);/);
+    // Never turned back on behind the alert.
+    expect(scan).not.toContain(".finally(");
+    expect(scan.match(/setBusy\(false\)/g)).toHaveLength(2);
   });
 
   it("admits by name only once asked, after the host has compared the face", () => {

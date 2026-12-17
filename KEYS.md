@@ -86,19 +86,29 @@ none, so that an unencrypted key is never the easy path.
 
 Seven are required; with any one missing or blank, there is no Wallet
 button. One is optional. On staging first, then production, with the
-project's ref:
+project's ref.
+
+`WALLET_AUTH_SECRET` is made once for each project, the first time this
+is run for it, and never again. Supabase cannot show a secret's value
+once it is set, so keep it first: make it with `openssl rand -hex 32`,
+and save what that prints in the password manager next to `pass.p12`,
+named for the project (staging or production). Then set it from there,
+pasted at the prompt below. Whenever this section is run again for a
+project (a renewal, turning Wallet back on), paste the saved value: never
+make a new one.
 
 ```sh
+read -rs -p "This project's WALLET_AUTH_SECRET, from the password manager: " AUTH_SECRET; echo; export AUTH_SECRET
 npx supabase secrets set --project-ref <ref> WALLET_PASS_TYPE_ID=pass.com.vintage.social.key
 npx supabase secrets set --project-ref <ref> WALLET_TEAM_ID=<team id>
 npx supabase secrets set --project-ref <ref> WALLET_SIGNER_CERT_PEM="$(cat pass-cert.pem)"
 npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PEM="$(cat pass-key.pem)"
 npx supabase secrets set --project-ref <ref> WALLET_SIGNER_KEY_PASSWORD="$KEY_PASS"
 npx supabase secrets set --project-ref <ref> WALLET_WWDR_CERT_PEM="$(cat wwdr.pem)"
-npx supabase secrets set --project-ref <ref> WALLET_AUTH_SECRET="$(openssl rand -hex 32)"
+npx supabase secrets set --project-ref <ref> WALLET_AUTH_SECRET="$AUTH_SECRET"
 # Optional: the back of the card's contact line (vintagesocial.app when not set)
 npx supabase secrets set --project-ref <ref> WALLET_CONTACT=vintagesocial.app
-unset P12_PASS KEY_PASS
+unset P12_PASS KEY_PASS AUTH_SECRET
 ```
 
 The same values can be pasted into the dashboard instead (Edge Functions →
@@ -112,13 +122,14 @@ Secrets), one name at a time.
 | `WALLET_SIGNER_KEY_PEM` | Its private key, encrypted PEM |
 | `WALLET_SIGNER_KEY_PASSWORD` | That key's password |
 | `WALLET_WWDR_CERT_PEM` | Apple's WWDR G4 intermediate, PEM |
-| `WALLET_AUTH_SECRET` | A random secret, made once: each card's token for Wallet's web service is worked out from it. **Never change it** once cards exist, or Wallet can no longer ask about them. |
+| `WALLET_AUTH_SECRET` | A random secret, made once and kept in the password manager: each card's token for Wallet's web service is worked out from it. **Never change it, unset it or make it again** once cards exist, not even to roll back: every card already in Wallet would fail the check for good, could never be updated or voided, and every member would have to add theirs again. |
 | `WALLET_CONTACT` (optional) | The contact line on the back of the card |
 
 The functions read them by name and never log a value. When one is
 missing, the function's log says which name, and only the name. Delete
 the PEMs from the private folder once the secrets are set, keeping
-`pass.p12` and its password somewhere safe for renewal.
+`pass.p12` and its password somewhere safe for renewal, with each
+project's `WALLET_AUTH_SECRET` beside them.
 
 ## 4. The order
 
@@ -153,8 +164,10 @@ call nothing new.
 
 ## 5. Smoke test (staging, TestFlight)
 
-1. **Admin → Keys.** Find a test member, issue them Nº 014 ("Issue
-   Nº 014"). Their profile now shows **YOUR KEY · Nº 014 ›**.
+1. **Admin → Keys.** Find a test member, tap their Issue button, type
+   14, then Issue. (A member who shows their number in Settings finds it
+   written in, to keep or change.) Their profile now shows
+   **YOUR KEY · Nº 014 ›**.
 2. As that member, open the key. **Add to Apple Wallet**, then Add on
    Apple's sheet. The key screen says **In Wallet**. In Wallet, the card
    shows the Nº, the name and the QR; its back shows "Keyholder since",
@@ -170,11 +183,17 @@ call nothing new.
 
 ## 6. The way back
 
-- **Wallet only:** unset the seven secrets
-  (`npx supabase secrets unset --project-ref <ref> WALLET_PASS_TYPE_ID …`).
-  The Wallet button disappears at once. Cards already added stay in
-  Wallet; their QR still admits at Reception while the key is live, since
-  Reception checks each card's code against the database.
+- **Wallet only:** unset one secret, the Team ID
+  (`npx supabase secrets unset --project-ref <ref> WALLET_TEAM_ID`). With
+  any one of the seven missing, both functions answer "not ready" and the
+  Wallet button disappears at once. Leave the other six as they are. Cards
+  already added stay in Wallet; their QR still admits at Reception while
+  the key is live, since Reception checks each card's code against the
+  database. To turn Wallet back on, set `WALLET_TEAM_ID` again, from
+  Membership details (section 1, step 2).
+- **Never unset or make again `WALLET_AUTH_SECRET`**, even when rolling
+  back: every card already in Wallet is checked against it for good, and
+  a new one would leave them all unable to be updated or voided (build 77).
 - **Everything:** delete both functions
   (`npx supabase functions delete wallet-pass --project-ref <ref>`, then
   `wallet`), then run `supabase/tests/0057_rollback.sql` in the SQL

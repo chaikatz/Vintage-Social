@@ -103,7 +103,12 @@ public class VintageWalletModule: Module {
 /// One Add sheet on screen, and the promise waiting on it. It is its own
 /// delegate's keeper: `current` holds it until the sheet is closed, then it
 /// lets go. Lives on the main thread.
-private final class AddPassSheet: NSObject, PKAddPassesViewControllerDelegate {
+///
+/// The sheet is closed in one of two ways, and either answers: with its own
+/// buttons, which PassKit tells its delegate; or swiped down (a page sheet,
+/// iOS 13 and later), which its presentation controller tells. Answering is
+/// done once, whichever comes.
+private final class AddPassSheet: NSObject, PKAddPassesViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
   /// The sheet on screen, if any.
   static var current: AddPassSheet?
 
@@ -126,6 +131,8 @@ private final class AddPassSheet: NSObject, PKAddPassesViewControllerDelegate {
 
   func present(from presenter: UIViewController) {
     AddPassSheet.current = self
+    // Before presenting, as UIKit asks: a swipe down then says it closed.
+    controller.presentationController?.delegate = self
     presenter.present(controller, animated: true)
     // UIKit declines to present over a screen that is itself on its way
     // in or out, and says so only in the log: then nothing is waiting on
@@ -142,6 +149,12 @@ private final class AddPassSheet: NSObject, PKAddPassesViewControllerDelegate {
     controller.dismiss(animated: true) { [weak self] in
       self?.finish()
     }
+  }
+
+  /// Swiped away. UIKit says so only for a sheet the member closed, never
+  /// for the dismissal above, and `finish` answers once either way.
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    finish()
   }
 
   /// The sheet is closed: answer whether Wallet now holds the card, once.

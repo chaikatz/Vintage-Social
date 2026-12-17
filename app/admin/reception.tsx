@@ -107,13 +107,20 @@ export default function Reception() {
     onError: (err) => showAlert("Couldn’t add the evening", errorMessage(err, "Nothing changed. Try again in a moment.")),
   });
 
-  // After every hook: a member who is not an admin never sees this, even from a link.
-  if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
-
   const list = events.data;
   const today = todayIso();
   const tonight = list ? list.filter((e) => e.held_on === today) : [];
-  const eventId = chosen !== undefined ? chosen : tonight.length === 1 ? tonight[0].id : null;
+  // Tonight's evening, alone today and nothing chosen yet: taken, and kept as chosen, so an evening that runs past
+  // midnight stays on screen when the date turns.
+  const taken = chosen === undefined && tonight.length === 1 ? tonight[0].id : null;
+  useEffect(() => {
+    if (taken !== null) setChosen(taken);
+  }, [taken]);
+
+  // After every hook: a member who is not an admin never sees this, even from a link.
+  if (profileLoaded && !isAdmin) return <Redirect href="/(tabs)" />;
+
+  const eventId = chosen !== undefined ? chosen : taken;
   const event = list?.find((e) => e.id === eventId) ?? null;
   const count = admission?.admitted ?? event?.admitted ?? 0;
 
@@ -148,11 +155,17 @@ export default function Reception() {
     }
     setBusy(true);
     admitByCode(event.id, text.trim().toUpperCase())
-      .then(admitted)
-      .catch((err) => {
-        showAlert("Couldn’t check the card", errorMessage(err, "Nothing was recorded. Try again in a moment."));
+      .then((a) => {
+        setBusy(false);
+        return admitted(a);
       })
-      .finally(() => setBusy(false));
+      .catch((err) => {
+        // The camera stays off until the host has read this: the same card, still in the frame, is not sent again
+        // behind it, and on a poor signal the alerts never pile up.
+        showAlert("Couldn’t check the card", errorMessage(err, "Nothing was recorded. Try again in a moment."), [
+          { text: "OK", onPress: () => setBusy(false) },
+        ]);
+      });
   };
 
   const admitByHand = (member: ProfileRow) => {

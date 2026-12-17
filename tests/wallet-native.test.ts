@@ -165,6 +165,17 @@ describe("the Swift", () => {
     expect(swift).toMatch(/AddPassSheet\.current = nil/);
   });
 
+  it("answers too when the sheet is swiped away, which PassKit may not tell its delegate", () => {
+    expect(swift).toMatch(/private final class AddPassSheet: NSObject, PKAddPassesViewControllerDelegate, UIAdaptivePresentationControllerDelegate \{/);
+    const present = swift.slice(swift.indexOf("func present(from presenter: UIViewController) {"), swift.indexOf("func addPassesViewControllerDidFinish"));
+    // Set before presenting, as UIKit asks.
+    expect(present).toContain("controller.presentationController?.delegate = self");
+    expect(present.indexOf("controller.presentationController?.delegate = self")).toBeLessThan(present.indexOf("presenter.present(controller, animated: true)"));
+    expect(swift).toMatch(/func presentationControllerDidDismiss\(_ presentationController: UIPresentationController\) \{\s*finish\(\)\s*\}/);
+    // finish answers once, whichever way the sheet closed.
+    expect(swift).toMatch(/func finish\(\) \{\s*guard let promise = promise else \{\s*return\s*\}\s*self\.promise = nil/);
+  });
+
   it("asks whether Wallet holds a card, false for one it cannot read", () => {
     expect(swift).toMatch(/AsyncFunction\("containsPass"\) \{ \(pass: String\) -> Bool in/);
     expect(swift).toMatch(/return PKPassLibrary\(\)\.containsPass\(card\)/);

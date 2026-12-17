@@ -1,6 +1,7 @@
 import React, { useCallback, useRef } from "react";
 import { Linking, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
+import { useIsFocused } from "@react-navigation/native";
 import { Button } from "@/components/Button";
 import { colors, hairline, radii, spacing, type } from "@/theme";
 import { isRepeat, type LastScan } from "./scanRepeat";
@@ -27,8 +28,10 @@ const WORDS = {
  * while `active`: while a result is on screen, or a check is on its way,
  * it reads nothing, so one card held up is one guest. The same text is
  * passed on once per SCAN_REPEAT_MS however long the card stays in the
- * frame. It never records: no video mode, no microphone, nothing saved.
- * What a code means is the screen's business: this hands on the text.
+ * frame. While another screen covers it (a member's page, opened from
+ * Reception's By name), the camera is stopped and reads nothing. It never
+ * records: no video mode, no microphone, nothing saved. What a code means
+ * is the screen's business: this hands on the text.
  *
  * The camera is asked for here, from a tap on "Allow the camera", never on
  * its own. Off the iPhone (the browser build) there is no camera at all:
@@ -47,6 +50,8 @@ export function CardScanner(props: CardScannerProps): React.ReactElement {
 
 function CameraOnIPhone({ onCode, active, style }: CardScannerProps): React.ReactElement {
   const [permission, requestPermission] = useCameraPermissions();
+  // Another screen over this one: the Stack keeps it, so the camera is stopped by hand.
+  const focused = useIsFocused();
   // The last text passed on, and when: the camera calls back many times a second.
   const lastScan = useRef<LastScan | null>(null);
 
@@ -99,8 +104,9 @@ function CameraOnIPhone({ onCode, active, style }: CardScannerProps): React.Reac
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"
+        active={focused}
         barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        onBarcodeScanned={active ? handle : undefined}
+        onBarcodeScanned={active && focused ? handle : undefined}
       />
     </View>
   );

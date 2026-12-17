@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   buttons: [] as Record<string, unknown>[],
   camera: null as null | Record<string, unknown>,
   boxes: [] as unknown[],
+  focused: true,
 }));
 
 vi.mock("react-native", () => ({
@@ -71,6 +72,11 @@ vi.mock("expo-camera", () => ({
     h.camera = props;
     return null;
   },
+}));
+
+// Reception on top, or another screen over it (the Stack keeps Reception mounted underneath).
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => h.focused,
 }));
 
 vi.mock("@/components/Button", () => ({
@@ -146,6 +152,7 @@ beforeEach(() => {
   h.buttons = [];
   h.camera = null;
   h.boxes = [];
+  h.focused = true;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -225,7 +232,7 @@ describe("on the iPhone", () => {
     h.permission = { granted: true, canAskAgain: true };
     const { unmount } = await draw(true);
     expect(h.texts).toEqual([]);
-    expect(h.camera).toMatchObject({ facing: "back", barcodeScannerSettings: { barcodeTypes: ["qr"] } });
+    expect(h.camera).toMatchObject({ facing: "back", active: true, barcodeScannerSettings: { barcodeTypes: ["qr"] } });
     expect(typeof h.camera?.onBarcodeScanned).toBe("function");
     expect(h.camera).not.toHaveProperty("mode");
     expect(h.camera).not.toHaveProperty("mute");
@@ -266,6 +273,23 @@ describe("on the iPhone", () => {
     expect(codes).toEqual([CODE]);
     await unmount();
   });
+
+  it("stops the camera and reads nothing while another screen covers Reception, and starts again on its return", async () => {
+    h.permission = { granted: true, canAskAgain: true };
+    const { codes, redraw, unmount } = await draw(true);
+    expect(h.camera?.active).toBe(true);
+    h.focused = false;
+    await redraw(true);
+    expect(h.camera?.active).toBe(false);
+    expect(h.camera?.onBarcodeScanned).toBeUndefined();
+    expect(codes).toEqual([]);
+    h.focused = true;
+    await redraw(true);
+    expect(h.camera?.active).toBe(true);
+    await read(CODE);
+    expect(codes).toEqual([CODE]);
+    await unmount();
+  });
 });
 
 describe("the scanner's source", () => {
@@ -274,7 +298,11 @@ describe("the scanner's source", () => {
 
   it("reads QR codes from the back camera, only while active, and drops repeats", () => {
     expect(src).toMatch(/barcodeTypes: \["qr"\]/);
-    expect(src).toMatch(/onBarcodeScanned=\{active \? handle : undefined\}/);
+    expect(src).toMatch(/onBarcodeScanned=\{active && focused \? handle : undefined\}/);
+    // Covered by another screen: the camera's session stops (expo-camera's own active), and nothing is read.
+    expect(src).toContain('import { useIsFocused } from "@react-navigation/native";');
+    expect(src).toMatch(/const focused = useIsFocused\(\);/);
+    expect(src).toMatch(/active=\{focused\}/);
     expect(src).toMatch(/facing="back"/);
     expect(src).toMatch(/if \(isRepeat\(lastScan\.current, text, now\)\) return;/);
     expect(src).toMatch(/useRef<LastScan \| null>\(null\)/);

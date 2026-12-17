@@ -199,14 +199,24 @@ describe("the hundred slots", () => {
 
   it("offer a member their own number, while it is one of the hundred and free", () => {
     const slots = keySlots([record({ key_no: 14 }), record({ key_no: 15, status: "lost" })]);
-    expect(suggestedKeyNo({ member_no: 7 }, slots)).toBe(7);
-    expect(suggestedKeyNo({ member_no: 14 }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: 15 }, slots)).toBe(15);
-    expect(suggestedKeyNo({ member_no: 100 }, slots)).toBe(100);
-    expect(suggestedKeyNo({ member_no: 101 }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: 0 }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: null }, slots)).toBeNull();
-    expect(suggestedKeyNo({ member_no: 3 }, keySlots([record({ key_no: 3, status: "made", holder: null })]))).toBeNull();
+    const shown = (member_no: number | null) => ({ member_no, show_member_no: true });
+    expect(suggestedKeyNo(shown(7), slots)).toBe(7);
+    expect(suggestedKeyNo(shown(14), slots)).toBeNull();
+    expect(suggestedKeyNo(shown(15), slots)).toBe(15);
+    expect(suggestedKeyNo(shown(100), slots)).toBe(100);
+    expect(suggestedKeyNo(shown(101), slots)).toBeNull();
+    expect(suggestedKeyNo(shown(0), slots)).toBeNull();
+    expect(suggestedKeyNo(shown(null), slots)).toBeNull();
+    expect(suggestedKeyNo(shown(3), keySlots([record({ key_no: 3, status: "made", holder: null })]))).toBeNull();
+  });
+
+  it("offer it only to a member who chose to show it (0041): the card shows the Nº to anyone", () => {
+    const slots = keySlots([]);
+    expect(suggestedKeyNo({ member_no: 7, show_member_no: false }, slots)).toBeNull();
+    expect(suggestedKeyNo({ member_no: 7, show_member_no: null }, slots)).toBeNull();
+    // A profile read from a database before 0041 has no such column: hidden.
+    expect(suggestedKeyNo({ member_no: 7 }, slots)).toBeNull();
+    expect(suggestedKeyNo({ member_no: 7, show_member_no: true }, slots)).toBe(7);
   });
 });
 

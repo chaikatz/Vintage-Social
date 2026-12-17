@@ -1,4 +1,5 @@
 import type { Admission, ClubEvent, KeyHolder, KeyRecord, KeySlot } from "@/types/keys";
+import { showsMemberNumber } from "@/utils/membership";
 import { signatureDate } from "@/utils/time";
 
 /**
@@ -157,8 +158,18 @@ export function keysDashboardLine(data: readonly KeyRecord[] | null | undefined,
   return isError ? "Couldn’t read it just now" : "\u00a0";
 }
 
-/** The Nº to offer a member: their own member number, while it is one of the hundred and that Nº is free. */
-export function suggestedKeyNo(member: { member_no: number | null }, slots: readonly KeySlot[]): number | null {
+/**
+ * The Nº to write in for a member: their own member number, only when they
+ * chose to show it (0041), while it is one of the hundred and that Nº is
+ * free. A member who keeps their number hidden is offered none: the Nº is
+ * on their Wallet card, beside their name, for anyone who sees it. Only
+ * ever written in: the admin can give any free Nº instead.
+ */
+export function suggestedKeyNo(
+  member: { member_no: number | null; show_member_no?: boolean | null },
+  slots: readonly KeySlot[],
+): number | null {
+  if (!showsMemberNumber(member)) return null;
   const n = member.member_no;
   if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > KEY_COUNT) return null;
   return slots[n - 1]?.live ? null : n;
