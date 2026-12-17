@@ -180,7 +180,7 @@ admits only while the member's allowance has room.
 | `app/invites.tsx` | a member's invitations: Send an invitation, Not used yet (copy, cancel), who joined, the old link (1.3) |
 | `src/components/TagPicker.tsx` | an invitation made for someone not in the club yet, from the tag sheet |
 | `supabase/migrations/0012_invite_links.sql` | the shared links: the table, the slug rules, and the four functions 1.1 and 1.2 still call |
-| `app/(gate)/invite.tsx` | the joining side, which names the inviter before you fill anything in |
+| `app/(gate)/invite.tsx` | the joining side, which names the inviter before you fill anything in, over the owner's faint ballroom drawing (`InvitationDrawing on="page"`, `assets/brand/invitation-ballroom-page*.jpg`) |
 | `app/invite/[slug].tsx` | the `vintage://invite/<slug>` deep link |
 | `app/i/[slug].tsx` | the universal link, `https://vintagesocial.app/i/<slug>` opened in the app (1.2) |
 | `src/components/gate/PasteInvitation.tsx` | Paste beside Invitation, iPhone only (1.2) |

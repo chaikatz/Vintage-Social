@@ -73,13 +73,16 @@ describe("the ballroom behind the invitation card", () => {
     const body = drawing.slice(drawing.indexOf("export function InvitationDrawing"));
     expect(drawing).toContain('const ON_PAPER = require("../../assets/brand/invitation-ballroom.jpg");');
     expect(drawing).toContain('const ON_BLACK = require("../../assets/brand/invitation-ballroom-dark.jpg");');
-    expect(drawing.match(/require\(/g)).toHaveLength(2);
+    // The card's two and the page's two (the invitation a link opens, below).
+    expect(drawing.match(/require\(/g)).toHaveLength(4);
     expect(body).not.toMatch(/require\(|uri:|https?:/);
   });
 
   it("follows the print as the mark does: the black page only on the iPhone set dark", () => {
     expect(drawing).toMatch(/const onBlack = Platform\.OS === "ios" && scheme === "dark";/);
-    expect(drawing).toMatch(/source=\{onBlack \? ON_BLACK : ON_PAPER\}/);
+    expect(drawing).toMatch(/card: \{ paper: ON_PAPER, black: ON_BLACK \},/);
+    expect(drawing).toMatch(/const print = PRINTS\[on\];/);
+    expect(drawing).toMatch(/source=\{onBlack \? print\.black : print\.paper\}/);
   });
 
   it("fills the card edge to edge, covered and centred, held to its corners, taking no touches and no room", () => {
@@ -88,7 +91,11 @@ describe("the ballroom behind the invitation card", () => {
     expect(drawing).toMatch(/pointerEvents="none"/);
     expect(drawing).toMatch(/style=\{StyleSheet\.absoluteFill\}/);
     expect(drawing).toMatch(/contentFit="cover"/);
-    expect(drawing).toMatch(/contentPosition="center"/);
+    // The card is nearly the drawing's own shape: centred.
+    expect(drawing).toMatch(/contentPosition=\{HELD\[on\]\}/);
+    expect(drawing).toMatch(/card: "center",/);
+    // The card is the drawing's first use, and what it gets when nothing else is said.
+    expect(drawing).toMatch(/export function InvitationDrawing\(\{ radius = 0, on = "card" \}/);
     // No fade in: on the card's own colour it is simply there.
     expect(drawing).toMatch(/transition=\{0\}/);
     // A picture behind words, not something a screen reader stops on.
@@ -113,5 +120,76 @@ describe("the ballroom behind the invitation card", () => {
     );
     const card = source.match(/\n {2}card: \{([\s\S]*?)\n {2}\},/)?.[1] ?? "";
     expect(card).toMatch(/paddingTop: spacing\.lg,\s*paddingBottom: spacing\.xl,\s*paddingHorizontal: spacing\.xl,\s*alignItems: "center",/);
+  });
+});
+
+/**
+ * The invitation a link opens in the app (app/(gate)/invite.tsx) lies on
+ * the same drawing, printed on the page rather than the card: the page's
+ * own paper and black, behind everything, fixed while the form scrolls
+ * over it, and moving nothing.
+ */
+describe("the ballroom behind the invitation a link opens", () => {
+  const invite = code("app/(gate)/invite.tsx");
+  const drawing = code("src/components/InvitationDrawing.tsx");
+  const theme = code("src/theme/index.ts");
+  const page = ["assets/brand/invitation-ballroom-page.jpg", "assets/brand/invitation-ballroom-page-dark.jpg"];
+  const card = ["assets/brand/invitation-ballroom.jpg", "assets/brand/invitation-ballroom-dark.jpg"];
+
+  it("ships as two more JPEGs, a whole screen's worth, each under 250 KB and none the card's", () => {
+    for (const rel of page) {
+      const jpeg = readFileSync(path.join(root, rel));
+      expect(jpeg[0], rel).toBe(0xff);
+      expect(jpeg[1], rel).toBe(0xd8);
+      // The drawing's 1484 pixels enlarged once, its proportions kept.
+      expect(jpegSize(jpeg), rel).toEqual({ width: 1800, height: 1286 });
+      expect(jpeg.length, rel).toBeLessThan(250_000);
+      for (const other of card) expect(jpeg.equals(readFileSync(path.join(root, other))), `${rel} / ${other}`).toBe(false);
+    }
+    expect(readFileSync(path.join(root, page[0])).equals(readFileSync(path.join(root, page[1])))).toBe(false);
+  });
+
+  it("is printed for the page's own two colours, which are still the page's", () => {
+    // Baked onto these, so the page shows its plain paper until the drawing is decoded and nothing changes when it is.
+    expect(theme).toMatch(/const light = \{[\s\S]*?\n {2}paper: "#FAF6EF",/);
+    expect(theme).toMatch(/const dark = \{[\s\S]*?\n {2}paper: "#000000",/);
+    expect(drawing).toContain('const PAGE_ON_PAPER = require("../../assets/brand/invitation-ballroom-page.jpg");');
+    expect(drawing).toContain('const PAGE_ON_BLACK = require("../../assets/brand/invitation-ballroom-page-dark.jpg");');
+    expect(drawing).toMatch(/page: \{ paper: PAGE_ON_PAPER, black: PAGE_ON_BLACK \},/);
+  });
+
+  it("is held toward the dancers and the couple, as on the website's invitation page", () => {
+    expect(drawing).toMatch(/page: \{ left: "78%", top: "60%" \},/);
+  });
+
+  it("lies behind the whole page: the page's first child, under the scrolling words, on the page's paper", () => {
+    expect(invite).toContain('import { InvitationDrawing } from "@/components/InvitationDrawing";');
+    expect(invite.match(/<InvitationDrawing /g)).toHaveLength(1);
+    expect(invite).toMatch(
+      /return \(\s*<View style=\{styles\.root\}>\s*<StatusBar style="auto" \/>\s*<InvitationDrawing on="page" \/>\s*<View style=\{styles\.page\}>\s*<ScrollView\b/,
+    );
+    // The paper stays the root's, under the drawing; the view over it is clear, or it would hide it.
+    expect(invite).toMatch(/\n {2}root: \{ flex: 1, backgroundColor: colors\.paper \},/);
+    expect(invite).toMatch(/\n {2}page: \{ flex: 1 \},/);
+    expect(invite.match(/backgroundColor/g)).toHaveLength(1);
+  });
+
+  it("moves nothing: the scrolling page, its keyboard and its fields are as they were", () => {
+    const scroll = invite.slice(invite.indexOf("<ScrollView"), invite.indexOf(">", invite.indexOf("showsVerticalScrollIndicator")) + 1);
+    expect(scroll.replace(/\s+/g, " ")).toBe(
+      "<ScrollView contentContainerStyle={[ styles.scroll, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl }, ]} keyboardShouldPersistTaps=\"handled\" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} >",
+    );
+    expect(invite).not.toMatch(/KeyboardAvoidingView/);
+    expect(invite).toMatch(/\n {2}scroll: \{ flexGrow: 1, paddingHorizontal: 40 \},/);
+    // The V over the drawing is the same stage, the same size; the drawing takes no room of its own.
+    expect(invite).toMatch(/<MarkStage height=\{200\} fill=\{1\.15\} style=\{styles\.mark\} \/>/);
+    expect(drawing).toMatch(/clip: \{ \.\.\.StyleSheet\.absoluteFillObject, overflow: "hidden" \}/);
+    expect(drawing).toMatch(/pointerEvents="none"/);
+  });
+
+  it("leaves the card on Invitations exactly as it was", () => {
+    const invites = code("app/invites.tsx");
+    expect(invites.match(/<InvitationDrawing /g)).toHaveLength(1);
+    expect(invites).toContain("<InvitationDrawing radius={radii.sm} />");
   });
 });

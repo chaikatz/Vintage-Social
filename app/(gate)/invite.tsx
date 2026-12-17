@@ -17,6 +17,7 @@ import { GateCheck } from "@/components/gate/GateCheck";
 import { PasteInvitation } from "@/components/gate/PasteInvitation";
 import { HouseRules } from "@/components/gate/HouseRules";
 import { MarkStage } from "@/components/MarkStage";
+import { InvitationDrawing } from "@/components/InvitationDrawing";
 import { Wordmark } from "@/components/Wordmark";
 import { NamedWords } from "@/components/MemberText";
 import { colors, spacing, type } from "@/theme";
@@ -49,6 +50,9 @@ const TYPING_PAUSE_MS = 350;
  * the one way in as a line of capitals signed with the short rule. No
  * frame, no fill — the same page the landing is printed on, cream or
  * black as the phone is set, so an invitation and the door are one thing.
+ * Under it all lies the owner's faint pencil drawing of an evening in a
+ * ballroom, the one on the invitation card (InvitationDrawing), printed on
+ * this page's own paper, as it lies under the website's invitation page.
  */
 export default function Invite() {
   const router = useRouter();
@@ -195,10 +199,13 @@ export default function Invite() {
   return (
     <View style={styles.root}>
       <StatusBar style="auto" />
+      {/* The ballroom, behind the whole page and fixed to the screen: the
+          words and fields scroll over it, and it takes no touches and no room. */}
+      <InvitationDrawing on="page" />
       {/* The keyboard is met by the scrolling page itself, as at the rest of
           the door (GateLayout): it adds room under the page rather than
           shrinking it, and lifts a field it would cover just above it. */}
-      <View style={styles.root}>
+      <View style={styles.page}>
         <ScrollView
           contentContainerStyle={[
             styles.scroll,
@@ -326,6 +333,8 @@ export default function Invite() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
+  // Clear, so the drawing under it shows; the paper is the root's, under the drawing until it is decoded.
+  page: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 40 },
 
   head: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginLeft: -spacing.xl },
