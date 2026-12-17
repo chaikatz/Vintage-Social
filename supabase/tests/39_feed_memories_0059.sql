@@ -11,7 +11,11 @@
 -- The posts that must not be there (a removed one, one the member reported,
 -- a private member's they only asked to follow, the member's who blocked
 -- them, a member's they do not follow, today's, the day after's) are the
--- newest of their day, so the six would hold them were they let in. A zone PostgreSQL does
+-- newest of their day, so the six would hold them were they let in. The
+-- day's are read a year at a time, newest first, back to the oldest post of
+-- the reader's own feed, until six are found: g1's six end part way into a
+-- day three years ago, and g8, who follows nobody, has only their own to go
+-- back by. A zone PostgreSQL does
 -- not know, an empty one and none are UTC. The days asked for each year
 -- (private.memory_days) are checked on fixed dates: 28 February with and
 -- without a 29th, 29 February, the turn of the year, a hundred years at
@@ -94,8 +98,9 @@ $fn$;
 
 -- Nine members. g1 reads: they follow g2 (public), g3 (private, accepted),
 -- ask to follow g4 (private, pending), follow g5 (who has since blocked
--- them) and g6 (suspended). g7 has only applied. g8 nobody follows. g2
--- follows g1. And a world apart for the zones: z1 follows z2.
+-- them) and g6 (suspended). g7 has only applied. g8 nobody follows, and
+-- follows nobody. g2 follows g1. And a world apart for the zones: z1
+-- follows z2.
 insert into auth.users (id, email, raw_user_meta_data)
 select ('e5900000-0000-4000-8000-00000000000' || n)::uuid, 'memory' || n || '@memories.test',
        jsonb_build_object('username', 'memory.member' || n)
@@ -125,6 +130,8 @@ insert into m59_posts (name, author, at)
 select 'g2 ' || k || 'y', 'e5900000-0000-4000-8000-000000000002', tests.m59_at(k, 0, '12:00', 'UTC')
 from generate_series(1, 8) k;
 insert into m59_posts (name, author, at) values
+  -- A second post three years ago today, later in the day: g1's sixth, read before the other of that day.
+  ('g2 3y later',      'e5900000-0000-4000-8000-000000000002', tests.m59_at(3, 0, '13:00', 'UTC')),
   -- Not memories: the day before, the day after (newer than every memory, so the six would hold it), today.
   -- (On 28 February of a year with no 29th, the day after a leap year's 28th is its 29th, and a memory:
   -- the checks against the feed say which.)
@@ -166,6 +173,7 @@ insert into public.blocks (blocker_id, blocked_id) values
 \set g1 'e5900000-0000-4000-8000-000000000001'
 \set g2 'e5900000-0000-4000-8000-000000000002'
 \set g7 'e5900000-0000-4000-8000-000000000007'
+\set g8 'e5900000-0000-4000-8000-000000000008'
 \set z1 'e5900000-0000-4000-8000-000000000021'
 
 -- What each reader is given, kept for the checks and for after the way back.
@@ -174,7 +182,7 @@ insert into m59_said (who, tz, said, oracle)
 select r.who, z.tz,
        tests.m59_ids(r.uid, format('select id from public.feed_memories(%L)', z.tz)),
        tests.m59_ids(r.uid, tests.m59_oracle(z.tz))
-from (values ('g1', :'g1'::uuid), ('g2', :'g2'::uuid), ('g7', :'g7'::uuid), ('z1', :'z1'::uuid)) r(who, uid)
+from (values ('g1', :'g1'::uuid), ('g2', :'g2'::uuid), ('g7', :'g7'::uuid), ('g8', :'g8'::uuid), ('z1', :'z1'::uuid)) r(who, uid)
 cross join (values ('UTC'), ('Pacific/Kiritimati'), ('Pacific/Pago_Pago'), ('Asia/Kolkata'),
                    ('America/Los_Angeles'), ('Europe/Lisbon')) z(tz);
 
@@ -190,7 +198,7 @@ order by s.who, s.tz;
 insert into tests.results (name, expected, actual)
 select 'g1''s memories in UTC are six: the day''s are more than six (on 29 February, the leap years'')',
        least(6, (select count(*) from m59_posts m
-                  where m.name in ('g2 1y', 'g2 2y', 'g2 3y', 'g2 4y', 'g2 5y', 'g2 6y', 'g2 7y', 'g2 8y',
+                  where m.name in ('g2 1y', 'g2 2y', 'g2 3y', 'g2 3y later', 'g2 4y', 'g2 5y', 'g2 6y', 'g2 7y', 'g2 8y',
                                    'g3 1y private', 'g1 2y own', 'g6 1y suspended')
                     and to_char(m.at at time zone 'UTC', 'MM-DD') = to_char(now() at time zone 'UTC', 'MM-DD')))::text,
        (select count(*) from regexp_split_to_table(nullif(s.said, '-'), ','))::text
@@ -209,7 +217,7 @@ order by m.name;
 insert into tests.results (name, expected, actual)
 select 'every memory is in the reader''s feed: ' || s.who || ' in ' || s.tz, 'true',
        coalesce(bool_and(x.id = any (string_to_array(tests.m59_ids(
-         case s.who when 'g1' then :'g1'::uuid when 'g2' then :'g2'::uuid when 'g7' then :'g7'::uuid else :'z1'::uuid end,
+         case s.who when 'g1' then :'g1'::uuid when 'g2' then :'g2'::uuid when 'g7' then :'g7'::uuid when 'g8' then :'g8'::uuid else :'z1'::uuid end,
          'select id from public.feed_page(100)'), ','))), true)::text
 from m59_said s
 left join lateral regexp_split_to_table(nullif(s.said, '-'), ',') x(id) on true
@@ -222,6 +230,26 @@ select 'in ' || z.tz || ', the post of half past ' || z.clock || ' there, four y
        ((select id::text from m59_posts where name = z.post) = any (string_to_array(s.said, ',')))::text
 from (values ('Pacific/Kiritimati', 'midnight', 'z2 4y kiritimati'), ('Pacific/Pago_Pago', 'eleven at night', 'z2 4y pago pago')) z(tz, clock, post)
 join m59_said s on s.who = 'z1' and s.tz = z.tz;
+
+-- Read a year at a time, and no further than six: on most days g1's six in
+-- UTC end part way into the day three years ago, with the later of its two
+-- posts and not the earlier, as the feed has them (on 28 February of a year
+-- with no 29th the six are full a year sooner, and on 29 February neither
+-- is a memory: the feed says which). g8's own post a year ago is found by
+-- going back to g8's own oldest.
+insert into tests.results (name, expected, actual)
+select 'of the two posts three years ago today, g1''s six in UTC hold the later and the earlier as the feed''s six do',
+       (later.id::text = any (string_to_array(s.oracle, ',')))::text || '|' || (earlier.id::text = any (string_to_array(s.oracle, ',')))::text,
+       (later.id::text = any (string_to_array(s.said, ',')))::text || '|' || (earlier.id::text = any (string_to_array(s.said, ',')))::text
+from m59_said s, m59_posts later, m59_posts earlier
+where s.who = 'g1' and s.tz = 'UTC' and later.name = 'g2 3y later' and earlier.name = 'g2 3y';
+insert into tests.results (name, expected, actual)
+select 'g8, who follows nobody, has their own post of a year ago today, in UTC',
+       case when to_char(m.at at time zone 'UTC', 'MM-DD') = to_char(now() at time zone 'UTC', 'MM-DD')
+            then m.id::text else '-' end,
+       s.said
+from m59_said s, m59_posts m
+where s.who = 'g8' and s.tz = 'UTC' and m.name = 'g8 1y unfollowed';
 
 -- A zone PostgreSQL does not know, an empty one, a long one and none: UTC.
 insert into tests.results (name, expected, actual)
@@ -284,11 +312,11 @@ insert into tests.results (name, expected, actual) values
 insert into tests.results (name, expected, actual) values
   ('feed_memories runs as the caller, stable, with an empty search_path, and gives the feed''s own rows',
    'false|s|search_path=""|SETOF posts',
-   (select prosecdef::text || '|' || provolatile || '|' || array_to_string(proconfig, ',') || '|' || pg_get_function_result(oid)
+   (select prosecdef::text || '|' || provolatile::text || '|' || array_to_string(proconfig, ',') || '|' || pg_get_function_result(oid)
       from pg_proc where oid = 'public.feed_memories(text)'::regprocedure)),
   ('memory_days runs as the caller, immutable, with an empty search_path',
    'false|i|search_path=""',
-   (select prosecdef::text || '|' || provolatile || '|' || array_to_string(proconfig, ',')
+   (select prosecdef::text || '|' || provolatile::text || '|' || array_to_string(proconfig, ',')
       from pg_proc where oid = 'private.memory_days(date, integer)'::regprocedure)),
   ('members may call both; signed-out visitors neither', 'true,true,false,false',
    has_function_privilege('authenticated', 'public.feed_memories(text)', 'execute')::text || ',' ||
@@ -319,7 +347,7 @@ insert into tests.results (name, expected, actual) values
 
 insert into tests.results (name, expected, actual)
 select '0059 applied again, twice: memories for ' || s.who || ' in ' || s.tz || ' as before',
-       s.said, tests.m59_ids(case s.who when 'g1' then :'g1'::uuid when 'g2' then :'g2'::uuid when 'g7' then :'g7'::uuid else :'z1'::uuid end,
+       s.said, tests.m59_ids(case s.who when 'g1' then :'g1'::uuid when 'g2' then :'g2'::uuid when 'g7' then :'g7'::uuid when 'g8' then :'g8'::uuid else :'z1'::uuid end,
                              format('select id from public.feed_memories(%L)', s.tz))
 from m59_said s
 order by s.who, s.tz;

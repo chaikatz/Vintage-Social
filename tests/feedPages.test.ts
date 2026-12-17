@@ -206,9 +206,10 @@ describe("Home", () => {
 
   it("refreshes from its newest page when pulled and when Home is tapped again", () => {
     // And the hearts and comment previews of the cards on screen with it:
-    // their groups keep their keys, so nothing else reads them again.
+    // their groups keep their keys, so nothing else reads them again. And
+    // the day's memories (tests/feed-memories.test.ts).
     expect(home).toMatch(
-      /const refreshFromTop = useCallback\(\(\) => \{\s*if \(!onlineManager\.isOnline\(\)\) return Promise\.resolve\(null\);\s*void rereadActions\(\);\s*return refreshFromFirstPage\(queryClient, \["feed", userId\], feedRefetch\);\s*\}, \[queryClient, userId, feedRefetch, rereadActions\]\);/,
+      /const refreshFromTop = useCallback\(\(\) => \{\s*if \(!onlineManager\.isOnline\(\)\) return Promise\.resolve\(null\);\s*void rereadActions\(\);\s*void queryClient\.invalidateQueries\(\{ queryKey: \["feed", userId, "memories"\] \}\);\s*return refreshFromFirstPage\(queryClient, \["feed", userId\], feedRefetch\);\s*\}, \[queryClient, userId, feedRefetch, rereadActions\]\);/,
     );
     expect(home).toMatch(/commentsFor, rereadActions \} =\s*usePostActions\(userId, actionIds\);/);
     // Defined after usePostActions gives it, before anything uses it.

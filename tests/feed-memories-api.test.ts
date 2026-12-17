@@ -10,7 +10,9 @@ import { QueryClient, QueryObserver, focusManager, onlineManager } from "@tansta
  * asked again for a while; any other failure, which shows nothing and is
  * not tried again by itself; once a day, under the feed's own key, so a
  * block or an unfollow reads them again and a post deleted or reported
- * leaves them at once; a new day, a new read; and the demo's two.
+ * leaves them at once; a pull reads them again; a new day, a new read,
+ * while the day that ended, still drawn, is followed and never asked
+ * again; and the demo's two.
  */
 
 const h = vi.hoisted(() => ({
@@ -58,7 +60,7 @@ vi.mock("react-native", () => ({
 const { FEED_MEMORIES, fetchFeedMemories } = await import("@/api/memories");
 const { POST_WITH_AUTHOR } = await import("@/api/posts");
 const { forgetRpcMissing } = await import("@/api/rpcMissing");
-const { feedMemoriesKey, feedMemoriesQuery } = await import("@/hooks/useFeedMemories");
+const { feedMemoriesKey, feedMemoriesQuery, heldDayQuery } = await import("@/hooks/useFeedMemories");
 const { calendarDay, dayKey } = await import("@/utils/feedMemories");
 const { removePostEverywhere } = await import("@/utils/postCache");
 const { DEMO_IDS } = await import("@/demo/fixtures");
@@ -252,6 +254,62 @@ describe("Home's query", () => {
     h.answer = { data: [], error: null };
     await removePostEverywhere(client, "p2");
     expect(observer.getCurrentResult().data?.map((p) => p.id) ?? []).toEqual([]);
+  });
+
+  it("is read again by a pull, Home tapped again or the return to the app (Home's refreshFromTop), once", async () => {
+    h.answer = { data: [row("p1"), row("p2")], error: null };
+    const observer = observe(lisbon());
+    await settled(observer);
+    // Taken down, or its author went private, since the morning's read.
+    h.answer = { data: [row("p2")], error: null };
+    await client.invalidateQueries({ queryKey: ["feed", "me", "memories"] });
+    await settled(observer);
+    expect(observer.getCurrentResult().data?.map((p) => p.id)).toEqual(["p2"]);
+    expect(rpcCalls()).toHaveLength(2);
+  });
+
+  it("follows the day that ended, still drawn, as the cache holds it, and never asks for it again", async () => {
+    h.answer = { data: [row("p1"), row("p2")], error: null };
+    const today = observe(lisbon(2026, 12, 17));
+    await settled(today);
+    // Midnight: today's read moves to the 18th; the 17th, still drawn, is followed.
+    const d17 = lisbon(2026, 12, 17);
+    const d18 = lisbon(2026, 12, 18);
+    const ended = heldDayQuery("me", d18, d17);
+    expect(ended.ended).toBe(true);
+    expect(ended.options.queryKey).toEqual(feedMemoriesKey("me", d17));
+    expect(ended.options.enabled).toBe(false);
+    const held = new QueryObserver(client, ended.options);
+    const stopHeld = held.subscribe(() => {});
+    h.answer = { data: [row("p9")], error: null };
+    today.setOptions(feedMemoriesQuery("me", d18));
+    await settled(today);
+    expect(held.getCurrentResult().data?.map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(rpcCalls()).toHaveLength(2);
+    // A block reads everything again, a pull the memories, the signal returns: only the 18th is asked for, so
+    // the server's answer for the day it is never lands under the 17th's key.
+    await client.invalidateQueries();
+    await client.invalidateQueries({ queryKey: ["feed", "me", "memories"] });
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await settled(today);
+    // The 17th, the 18th, and the 18th again for the block and for the pull; the 17th's answer is as it was.
+    expect(rpcCalls()).toHaveLength(4);
+    expect(today.getCurrentResult().data?.map((p) => p.id)).toEqual(["p9"]);
+    expect(held.getCurrentResult().data?.map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(held.getCurrentResult().fetchStatus).toBe("idle");
+    // A post of it deleted meanwhile goes from it at once.
+    await removePostEverywhere(client, "p1");
+    expect(held.getCurrentResult().data?.map((p) => p.id)).toEqual(["p2"]);
+    stopHeld();
+  });
+
+  it("on the day itself, the held day's read is today's own, and Home is told of none", () => {
+    const d17 = lisbon(2026, 12, 17);
+    expect(heldDayQuery("me", d17, undefined)).toMatchObject({ ended: false, options: { queryKey: feedMemoriesKey("me", d17), enabled: false } });
+    expect(heldDayQuery("me", d17, { ...d17 }).ended).toBe(false);
+    // Another zone is another read, as another day is.
+    expect(heldDayQuery("me", d17, { ...d17, tz: "America/New_York" }).ended).toBe(true);
   });
 });
 

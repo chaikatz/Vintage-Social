@@ -12,7 +12,9 @@ import { FEED_MEMORIES_MAX } from "@/utils/feedMemories";
  * the members they follow, live ones, planned with the values in hand; of
  * those, the posts of today's date in an earlier year in the caller's zone
  * (one PostgreSQL knows, else UTC), newest first, six at most, the feed's
- * own rows; the days asked for are pure date arithmetic, with 29 February's
+ * own rows, read a year at a time, newest first, back to the oldest post of
+ * the caller's own feed, and no further than six; the days asked for are
+ * pure date arithmetic, with 29 February's
  * rule; members only, nothing for a signed-out visitor; nothing else
  * changes (no table, policy, row-level security or other grant; the member
  * numbers untouched); its way back is the one its header lists; and its own
@@ -136,22 +138,35 @@ describe("feed_memories is the feed's own read", () => {
     expect(feedPage).toMatch(/where p\.removed_at is null\s+and p\.author_id = any \(\$1\)/);
   });
 
-  it("asks for each year's day as times, local midnight to the next, planned with the values in hand", () => {
+  it("asks for each year's day as times, local midnight to the next, a year at a time, each planned with its own values in hand", () => {
     expect(memories).toMatch(/from private\.memory_days\(v_today, extract\(year from \(v_oldest at time zone v_tz\)\)::integer\) d;/);
     expect(memories).toMatch(/array_agg\(d\.from_day::timestamp at time zone v_tz order by d\.from_day desc\)/);
     expect(memories).toMatch(/array_agg\(d\.to_day::timestamp at time zone v_tz order by d\.from_day desc\)/);
-    expect(memories).toMatch(/join unnest\(\$2, \$3\) as d\(from_at, to_at\)\s+on p\.created_at >= d\.from_at\s+and p\.created_at < d\.to_at/);
-    expect(memories).toMatch(/return query execute/);
-    expect(memories).toMatch(/using v_authors, v_from, v_to;/);
+    expect(memories).toMatch(/for v_i in 1 \.\. coalesce\(cardinality\(v_from\), 0\) loop\s+return query execute/);
+    expect(memories).toMatch(/and p\.author_id = any \(\$1\)\s+and p\.created_at >= \$2\s+and p\.created_at < \$3/);
+    expect(memories).toMatch(/using v_authors, v_from\[v_i\], v_to\[v_i\], v_left;/);
+    // Never the whole feed read at once with the days as a filter on it (what 0025 took out of feed_page).
+    expect(memories).not.toMatch(/join unnest\(/);
+    expect(memories.match(/return query execute/g)).toHaveLength(1);
   });
 
-  it("gives the newest first, six at most: Home's own limit", () => {
-    expect(memories).toMatch(/order by p\.created_at desc, p\.id desc\s+limit 6'/);
+  it("gives the newest first, six at most, Home's own limit, and stops reading once six are found", () => {
+    expect(memories).toMatch(/v_left\s+integer := 6;/);
+    expect(memories).toMatch(/order by p\.created_at desc, p\.id desc\s+limit \$4'/);
+    expect(memories).toMatch(
+      /get diagnostics v_found = row_count;\s+v_left := v_left - v_found;\s+exit when v_left <= 0;\s+end loop;/,
+    );
     expect(FEED_MEMORIES_MAX).toBe(6);
   });
 
-  it("reads the oldest live post the caller may see, through the same policies, to know how far back to ask", () => {
-    expect(memories).toMatch(/select p\.created_at\s+into v_oldest\s+from public\.posts p\s+where p\.removed_at is null\s+order by p\.created_at\s+limit 1;/);
+  it("goes back to the oldest live post of the caller's own feed, one look a member, through the same policies", () => {
+    expect(memories).toMatch(
+      /select min\(o\.created_at\)\s+into v_oldest\s+from unnest\(v_authors\) as a\(id\)\s+cross join lateral \(\s+select p\.created_at\s+from public\.posts p\s+where p\.author_id = a\.id\s+and p\.removed_at is null\s+order by p\.created_at\s+limit 1\s+\) o;/,
+    );
+    // Who is read is known first, and the club's oldest post is never looked for.
+    expect(memories.indexOf("into v_authors")).toBeLessThan(memories.indexOf("into v_oldest"));
+    expect(memories).not.toMatch(/where p\.removed_at is null\s+order by p\.created_at\s+limit 1;/);
+    expect(headerWords).toContain("from last year back to the year of the oldest live post of the caller's own feed (a hundred years at most)");
   });
 });
 

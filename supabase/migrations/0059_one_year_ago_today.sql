@@ -22,11 +22,23 @@
 --     on that date.
 --   * The days are asked for as times, each local midnight to the next in
 --     the caller's zone, one span a year, from last year back to the year
---     of the oldest live post the caller may see (a hundred years at most),
---     so both of the feed's indexes can be used: posts_author_idx for the
---     authors' posts within each span, posts_feed_idx for the club's within
---     each span, whichever reads less (EXECUTE plans each call with the
---     values in hand, as feed_page does).
+--     of the oldest live post of the caller's own feed (a hundred years at
+--     most): the oldest of each member it reads, theirs and the caller's,
+--     one look each through posts_author_idx, so a feed's history bounds
+--     the years and not the club's. Each year's day is read on its own,
+--     newest year first, and the reading stops once six are found; each
+--     read is planned with its own span and its own list in hand (EXECUTE,
+--     as feed_page does), so it goes through whichever of the feed's
+--     indexes reads less: posts_author_idx for a few members' posts within
+--     the day, posts_feed_idx for the club's of that day. Never a walk of
+--     the whole feed to find a day's few, or none (as 0025 took out of
+--     feed_page). Measured on PostgreSQL 16 with 1.2 million posts over ten
+--     years, the median of five calls, and in brackets every year read at
+--     once with the club's oldest post as the bound: a suspended member
+--     13 ms (2.1 s); one who follows 3,000 members with nothing on the
+--     day 0.1 s (2.0 s); every member 0.18 s (0.4 s); 303 or 1,000
+--     members about 20 ms (0.22 s). A typical member, who follows 14,
+--     pays for the ten reads: about 40 ms (25 ms). The same answers.
 --   * private.memory_days(p_today date, p_since integer): the spans of
 --     dates, one a year, newest first, with the rule for 29 February. It
 --     reads no table: dates in, dates out, the same for everyone.
@@ -35,7 +47,8 @@
 -- year ago today should show up on the feed in a unique way ... and on the
 -- editorial view say 'One year ago today' or 'Two years ago today' just
 -- above the top right corner of the photo or video." Home reads this once a
--- day and sets the posts above the newest (src/hooks/useFeedMemories.ts).
+-- day, and again when it refreshes the feed from the top, and sets the
+-- posts above the feed's newest post then (src/hooks/useFeedMemories.ts).
 --
 -- Older builds (1.1 to 1.4, builds 75 to 78). They never call it: nothing
 -- they call changes. Build 79 asks for it; until this file is applied, the
@@ -134,6 +147,8 @@ declare
   v_authors uuid[];
   v_from    timestamptz[];
   v_to      timestamptz[];
+  v_left    integer := 6;
+  v_found   integer;
 begin
   if v_me is null then
     return;
@@ -146,26 +161,6 @@ begin
   end if;
   v_today := (now() at time zone v_tz)::date;
 
-  -- The oldest live post the caller may see: no year before it has any.
-  select p.created_at
-    into v_oldest
-  from public.posts p
-  where p.removed_at is null
-  order by p.created_at
-  limit 1;
-  if v_oldest is null then
-    return;
-  end if;
-
-  -- Each year's day, local midnight to the next, as times.
-  select coalesce(array_agg(d.from_day::timestamp at time zone v_tz order by d.from_day desc), '{}'),
-         coalesce(array_agg(d.to_day::timestamp at time zone v_tz order by d.from_day desc), '{}')
-    into v_from, v_to
-  from private.memory_days(v_today, extract(year from (v_oldest at time zone v_tz))::integer) d;
-  if cardinality(v_from) = 0 then
-    return;
-  end if;
-
   -- Who the caller follows, through follows' own policies, as feed_page reads it.
   select coalesce(array_agg(f.followee_id), '{}'::uuid[]) || v_me
     into v_authors
@@ -173,20 +168,48 @@ begin
   where f.follower_id = v_me
     and f.status = 'accepted';
 
-  -- Planned with the lists themselves (EXECUTE plans each call afresh, with
-  -- the values in hand): the spans read through either of the feed's
-  -- indexes, whichever reads less.
-  return query execute
-    'select p.*
-       from public.posts p
-       join unnest($2, $3) as d(from_at, to_at)
-         on p.created_at >= d.from_at
-        and p.created_at < d.to_at
-      where p.removed_at is null
-        and p.author_id = any ($1)
-      order by p.created_at desc, p.id desc
-      limit 6'
-  using v_authors, v_from, v_to;
+  -- The oldest live post of the caller's feed, through the same policies:
+  -- one look a member, the oldest of theirs (posts_author_idx). No year
+  -- before it has any.
+  select min(o.created_at)
+    into v_oldest
+  from unnest(v_authors) as a(id)
+  cross join lateral (
+    select p.created_at
+      from public.posts p
+     where p.author_id = a.id
+       and p.removed_at is null
+     order by p.created_at
+     limit 1
+  ) o;
+  if v_oldest is null then
+    return;
+  end if;
+
+  -- Each year's day, local midnight to the next, as times, newest first.
+  select coalesce(array_agg(d.from_day::timestamp at time zone v_tz order by d.from_day desc), '{}'),
+         coalesce(array_agg(d.to_day::timestamp at time zone v_tz order by d.from_day desc), '{}')
+    into v_from, v_to
+  from private.memory_days(v_today, extract(year from (v_oldest at time zone v_tz))::integer) d;
+
+  -- Year by year, newest first, until six are found: each read planned
+  -- afresh with its own span and the list in hand (EXECUTE), through
+  -- whichever of the feed's indexes reads less.
+  for v_i in 1 .. coalesce(cardinality(v_from), 0) loop
+    return query execute
+      'select p.*
+         from public.posts p
+        where p.removed_at is null
+          and p.author_id = any ($1)
+          and p.created_at >= $2
+          and p.created_at < $3
+        order by p.created_at desc, p.id desc
+        limit $4'
+    using v_authors, v_from[v_i], v_to[v_i], v_left;
+    get diagnostics v_found = row_count;
+    v_left := v_left - v_found;
+    exit when v_left <= 0;
+  end loop;
 end
 $$;
 
