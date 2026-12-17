@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import type { FilterSpec } from "@/filters";
+import { darkPaper } from "@/filters/overlayPaper";
 
 /**
  * A VINTAGE filter, applied live on iOS and Android.
@@ -90,7 +91,7 @@ export function FilterOverlay({ filter }: { filter: FilterSpec }) {
         style={[
           StyleSheet.absoluteFill,
           styles.fade,
-          { backgroundColor: rgb(fadeColor), opacity: fade * 0.62 },
+          { backgroundColor: rgb(fadeColor), opacity: fade * 0.62 * darkPaper(fadeColor) },
         ]}
       />,
     );

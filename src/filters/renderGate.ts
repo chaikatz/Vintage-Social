@@ -112,7 +112,7 @@ export function createReadyGate(): ReadyGate {
     resolve = res;
     reject = rej;
   });
-  // Most renderers are never baked (the fifteen in the film tray), so a
+  // Most renderers are never baked (the twenty-one in the film tray), so a
   // failure often has nobody waiting on it, and an unobserved rejection is
   // reported as an error in development.
   promise.catch(() => undefined);
