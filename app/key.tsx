@@ -1,5 +1,5 @@
-import React, { useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, LayoutAnimation, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
@@ -9,7 +9,17 @@ import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { Key3D } from "@/components/keys/Key3D";
-import { KEY_PAGE_GAP, KEY_PAGE_TOP, keyPageBottom, keyPageTop } from "@/components/keys/keyPageLayout";
+import {
+  KEY_PAGE_GAP,
+  KEY_PAGE_TOP,
+  KEY_WAIT_MS,
+  keyMayShow,
+  keyPageBottom,
+  keyPageTop,
+  keyWordsSettled,
+  keyWordsWallet,
+  type KeyWordsWallet,
+} from "@/components/keys/keyPageLayout";
 import { fetchMyKey, fetchWalletPass, reportMyKeyLost } from "@/api/keys";
 import { AddToWalletButton } from "@/wallet/AddToWalletButton";
 import { addToWallet, canAddToWallet, isInWallet } from "@/wallet/wallet";
@@ -46,7 +56,10 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  *
  * The key sits at the centre of the page, its words at the foot, above the
  * home indicator (src/components/keys/keyPageLayout.ts); where they would
- * meet, the key rises to keep its gap, and past that the page scrolls. A
+ * meet, the key rises to keep its gap, and past that the page scrolls. It
+ * waits unseen until the words are as they will stay, the Wallet card's
+ * reads included (a moment at most, KEY_WAIT_MS), so it never jumps when
+ * the card arrives; once seen, it glides to a new place. A
  * finger turns the key from side to side, so the back swipe is off on this
  * page (app/_layout.tsx): the header's back button is the way back.
  */
@@ -55,10 +68,15 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 const TYPE_CAP = 2;
 
 /** The page's three parts, as last drawn (0 until drawn): the page under the header, the key's box, the words under it. */
-interface Drawn {
+interface Sizes {
   page: number;
   hero: number;
   words: number;
+}
+
+/** The three, and what the words said of Wallet when they were last drawn (null until drawn). */
+interface Drawn extends Sizes {
+  wordsAs: KeyWordsWallet | null;
 }
 
 export default function OwnKey() {
@@ -93,11 +111,37 @@ export default function OwnKey() {
   const opening = useRef(false);
   // Where the key goes is read from the page as drawn: the words under it change with the type size and the card.
   const insets = useSafeAreaInsets();
-  const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0 });
-  const measure = (part: keyof Drawn) => (e: LayoutChangeEvent) => {
+  const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0, wordsAs: null });
+  const wallet = keyWordsWallet({ walletHere, cardReady: pass !== null, inWallet: inWallet.data === true });
+  // Whether the key has been seen: from then on, a change in what is drawn moves it by a glide, never a jump.
+  const keySeen = useRef(false);
+  const measure = (part: keyof Sizes) => (e: LayoutChangeEvent) => {
     const height = e.nativeEvent.layout.height;
-    setDrawn((was) => (was[part] === height ? was : { ...was, [part]: height }));
+    // The words, drawn as they now stand of Wallet.
+    const as = part === "words" ? wallet : null;
+    if (keySeen.current && drawn[part] !== height) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setDrawn((was) => (was[part] === height && (as === null || was.wordsAs === as) ? was : { ...was, [part]: height, wordsAs: as ?? was.wordsAs }));
   };
+  // The most the key waits unseen for the Wallet card's reads, from the moment the key is there.
+  const keyHere = key !== null;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!keyHere) return;
+    const wait = setTimeout(() => setWaited(true), KEY_WAIT_MS);
+    return () => clearTimeout(wait);
+  }, [keyHere]);
+
+  const bottom = keyPageBottom(insets.bottom);
+  // Null until the page, the key and the words are drawn, and the words are as they will stay (the card's reads
+  // answered) or the wait is over: the key waits unseen for its place rather than being seen to move into it.
+  const settled = keyWordsSettled({
+    walletHere,
+    cardAnswered: card.isFetched || card.isError,
+    cardReady: pass !== null,
+    inWalletAnswered: inWallet.isFetched || inWallet.isError,
+  });
+  const top = keyMayShow({ seen: keySeen.current, waited, settled, drawnAs: drawn.wordsAs, wallet }) ? keyPageTop({ ...drawn, bottom }) : null;
+  if (top !== null) keySeen.current = true;
 
   const report = useMutation({
     mutationFn: reportMyKeyLost,
@@ -154,10 +198,6 @@ export default function OwnKey() {
   // A key whose Nº is the member's own number says so, to them alone: the card shows it to anyone, whatever they chose
   // about their number in Settings (0041).
   const isMemberNo = typeof profile?.member_no === "number" && profile.member_no === key.key_no;
-
-  const bottom = keyPageBottom(insets.bottom);
-  // Null until all three are drawn: the key waits unseen for its place rather than being seen to move into it.
-  const top = keyPageTop({ ...drawn, bottom });
 
   return (
     <Screen padded={false}>

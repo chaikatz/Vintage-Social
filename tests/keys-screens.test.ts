@@ -189,12 +189,16 @@ describe("your key's page", () => {
 
   it("sets the key at the page's centre and its words at the foot, above the home indicator (build 79)", () => {
     expect(page).toMatch(/^import \{ useSafeAreaInsets \} from "react-native-safe-area-context";$/m);
-    expect(page).toMatch(/^import \{ KEY_PAGE_GAP, KEY_PAGE_TOP, keyPageBottom, keyPageTop \} from "@\/components\/keys\/keyPageLayout";$/m);
+    expect(page.replace(/\s+/g, " ")).toContain(
+      'import { KEY_PAGE_GAP, KEY_PAGE_TOP, KEY_WAIT_MS, keyMayShow, keyPageBottom, keyPageTop, keyWordsSettled, keyWordsWallet, type KeyWordsWallet, } from "@/components/keys/keyPageLayout";',
+    );
     // The page, the key's box and its words are measured as drawn, and the key placed from them.
-    expect(page).toContain('const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0 });');
-    expect(page).toContain("setDrawn((was) => (was[part] === height ? was : { ...was, [part]: height }));");
+    expect(page).toContain("const [drawn, setDrawn] = useState<Drawn>({ page: 0, hero: 0, words: 0, wordsAs: null });");
+    expect(page).toContain(
+      "setDrawn((was) => (was[part] === height && (as === null || was.wordsAs === as) ? was : { ...was, [part]: height, wordsAs: as ?? was.wordsAs }));",
+    );
     expect(page).toContain("const bottom = keyPageBottom(insets.bottom);");
-    expect(page).toContain("const top = keyPageTop({ ...drawn, bottom });");
+    expect(page).toContain("? keyPageTop({ ...drawn, bottom }) : null;");
     // Every hook above the first return, the measuring ones included.
     expect(hooksAfterFirstReturn(page)).toEqual([]);
     const body = page.slice(page.indexOf("<ScrollView\n"));
@@ -222,6 +226,33 @@ describe("your key's page", () => {
     expect(page).toContain('words: { alignSelf: "stretch", alignItems: "center" },');
     // The Nº sits on the room above it, not a margin of its own.
     expect(page).toMatch(/number: \{ fontFamily: type\.serif, fontSize: 34, letterSpacing: 2, color: colors\.ink, textAlign: "center" \},/);
+  });
+
+  it("keeps the key unseen until the Wallet card's reads have answered, a moment at most, then glides rather than jumps (build 79)", () => {
+    // What the words say of Wallet, as the page shows it: the card ready, then In Wallet or Apple's button.
+    expect(page).toContain('const wallet = keyWordsWallet({ walletHere, cardReady: pass !== null, inWallet: inWallet.data === true });');
+    expect(page).toMatch(/\{walletHere && card\.data\?\.kind === "ready" \? \(\s*<View style=\{styles\.wallet\}>\s*\{inWallet\.data === true \? \(/);
+    // The words are measured with what they said of Wallet.
+    expect(page).toContain('const as = part === "words" ? wallet : null;');
+    // Settled once the card has answered, and, for a card that is ready, whether Wallet holds it.
+    expect(page.replace(/\s+/g, " ")).toContain(
+      "const settled = keyWordsSettled({ walletHere, cardAnswered: card.isFetched || card.isError, cardReady: pass !== null, inWalletAnswered: inWallet.isFetched || inWallet.isError, });",
+    );
+    expect(page).toContain(
+      "const top = keyMayShow({ seen: keySeen.current, waited, settled, drawnAs: drawn.wordsAs, wallet }) ? keyPageTop({ ...drawn, bottom }) : null;",
+    );
+    expect(page).toContain("if (top !== null) keySeen.current = true;");
+    // The wait, from the moment the key is there, cleared with the page.
+    expect(page).toMatch(
+      /useEffect\(\(\) => \{\s*if \(!keyHere\) return;\s*const wait = setTimeout\(\(\) => setWaited\(true\), KEY_WAIT_MS\);\s*return \(\) => clearTimeout\(wait\);\s*\}, \[keyHere\]\);/,
+    );
+    // Once seen, a change in the words or the page moves the key by a glide.
+    expect(page).toContain(
+      "if (keySeen.current && drawn[part] !== height) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);",
+    );
+    expect(page.indexOf("LayoutAnimation.configureNext(")).toBeLessThan(page.indexOf("setDrawn((was) =>"));
+    // All of it before the first return, with the hooks.
+    expect(page.indexOf("const top = keyMayShow(")).toBeLessThan(page.indexOf("if (!key) {"));
   });
 
   it("keeps every word to the app's cap on Dynamic Type", () => {

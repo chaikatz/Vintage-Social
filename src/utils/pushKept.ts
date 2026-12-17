@@ -183,6 +183,19 @@ export async function cancelPostReminders(): Promise<void> {
   }
 }
 
+/** How many times this launch has seen the session leave the phone. */
+let signedOutTimes = 0;
+
+/**
+ * How many times this launch has seen the session leave the phone, counted
+ * before anything of the sign-out is awaited. A reminder run asked for
+ * before the number moved, and still waiting its turn or reading when it
+ * does, sets nothing for the member who left (src/memories/postReminders.ts).
+ */
+export function signOutCount(): number {
+  return signedOutTimes;
+}
+
 /**
  * The session has left this phone: signed out on it, or without a
  * sign-out made on it (a refresh token the server refused: a sign-out or
@@ -200,6 +213,8 @@ export async function cancelPostReminders(): Promise<void> {
  * provider has subscribed.
  */
 export async function pushAfterSignedOut(): Promise<void> {
+  // Before anything is awaited, so a reminder run waiting its turn sees it at once.
+  signedOutTimes += 1;
   await cancelDayNotices();
   forgetDayCounts();
   await cancelPostReminders();

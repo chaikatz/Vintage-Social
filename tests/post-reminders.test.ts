@@ -42,6 +42,8 @@ const h = vi.hoisted(() => ({
   cleanups: [] as (() => void)[],
   /** The query cache the hook is handed (useQueryClient). */
   client: null as unknown,
+  /** The phone's time zone, as it says it now. */
+  zone: "Europe/London",
 }));
 
 vi.mock("react", () => ({
@@ -104,6 +106,7 @@ vi.mock("expo-notifications", () => ({
   },
   unregisterForNotificationsAsync: async () => undefined,
 }));
+vi.mock("@/utils/phoneZone", () => ({ phoneZone: () => h.zone }));
 vi.mock("@/utils/diskCache", () => ({
   readDiskCache: (file: string, _key: string, parse: (raw: unknown) => unknown) => {
     const raw = h.disk.get(file);
@@ -193,6 +196,7 @@ beforeEach(() => {
   h.postsRead = 0;
   h.postsFail = false;
   h.postsGate = null;
+  h.zone = "Europe/London";
   store.setPendingPosts([]);
 });
 
@@ -251,6 +255,76 @@ describe("the days a reminder comes on", () => {
   it("are none on the day the member posts, nor the day after", () => {
     const planned = reminders.plannedPostReminders({ now: at(2027, 3, 1, 17), since: at(2027, 3, 1, 16), todaySet: true });
     expect(daysOf(planned)[0]).toBe("2027-03-03");
+  });
+
+  it("after a post made once the day's reminder had come, the first is on the third day, not the second", () => {
+    // Tuesday's reminder came at 18:30; the member posted at 20:00.
+    const evening = at(2027, 3, 2, 20);
+    expect(daysOf(reminders.plannedPostReminders({ now: at(2027, 3, 2, 21), since: evening }))[0]).toBe("2027-03-04");
+    expect(daysOf(reminders.plannedPostReminders({ now: at(2027, 3, 2, 21), since: evening, afterReminder: true }))).toEqual([
+      "2027-03-05",
+      "2027-03-08",
+      "2027-03-10",
+      "2027-03-13",
+      "2027-03-15",
+    ]);
+    // Not known when the member last posted: from today, as before.
+    expect(daysOf(reminders.plannedPostReminders({ now: NOW, since: null, afterReminder: true }))[0]).toBe("2027-03-03");
+  });
+
+  it("know from the member's posts alone whether the last came after that day's reminder", () => {
+    const t = (d: Date) => d.getTime();
+    // Sunday's post: a run with a reminder on Tuesday, Friday, Sunday...
+    const sunday = t(SUNDAY);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 2, 19))])).toBe(true);
+    // Before 18:30 that day: posting took it back before it came.
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 2, 18, 29))])).toBe(false);
+    // The first post of the day counts: one in the morning and another in the evening.
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 2, 9)), t(at(2027, 3, 2, 20))])).toBe(false);
+    // A day the run had none for (Wednesday), and the days of a run further on (Friday, Sunday, Wednesday next).
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 3, 20))])).toBe(false);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 5, 20))])).toBe(true);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 7, 20))])).toBe(true);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 10, 20))])).toBe(true);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 9, 20))])).toBe(false);
+    // After a post that answered one, the next run starts a day later: Tuesday's answered, then Friday is its first.
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 2, 20)), t(at(2027, 3, 5, 20))])).toBe(true);
+    expect(reminders.postedAfterReminder([sunday, t(at(2027, 3, 2, 20)), t(at(2027, 3, 4, 20))])).toBe(false);
+    // In any order; nothing known, or a first post with nothing before it: no.
+    expect(reminders.postedAfterReminder([t(at(2027, 3, 2, 20)), sunday])).toBe(true);
+    expect(reminders.postedAfterReminder([])).toBe(false);
+    expect(reminders.postedAfterReminder([t(at(2027, 3, 2, 20))])).toBe(false);
+    // From the day they joined, for their first post.
+    expect(reminders.postedAfterReminder([t(at(2027, 3, 2, 20))], sunday)).toBe(true);
+    expect(reminders.postedAfterReminder([t(at(2027, 3, 2, 20))], t(at(2027, 3, 2, 8)))).toBe(false);
+  });
+
+  it("are never four in seven days for a member who posts each evening a reminder has come", async () => {
+    const u = fresh();
+    const posts = [post("p0", at(2027, 2, 20, 12))];
+    const cache = queries([[["user-posts", u], posts]]);
+    const delivered = await live(u, cache, posts, 21, ({ now, came }) => came && now.getHours() === 20);
+    expect(delivered.length).toBeGreaterThanOrEqual(6);
+    expect(worstWeek(delivered)).toBeLessThanOrEqual(reminders.MOST_REMINDERS_A_WEEK);
+    // One every three days, each answered.
+    const gaps = dayNumbers(delivered).slice(1).map((n, i) => n - dayNumbers(delivered)[i]);
+    expect(gaps.every((g) => g === 3)).toBe(true);
+  });
+
+  it("are never four in seven days, however the member posts, over two months of evenings", async () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let trial = 0; trial < 12; trial++) {
+      const u = fresh();
+      h.scheduled = [];
+      const posts = [post("p0", at(2027, 2, 20, 12))];
+      const cache = queries([[["user-posts", u], posts]]);
+      const answer = random();
+      const delivered = await live(u, cache, posts, 60, ({ now, came }) =>
+        came && now.getHours() >= 19 ? random() < answer : random() < (now.getHours() === 9 ? 0.04 : 0.02),
+      );
+      expect(worstWeek(delivered), `trial ${trial}: ${delivered.join(" ")}`).toBeLessThanOrEqual(reminders.MOST_REMINDERS_A_WEEK);
+    }
   });
 
   it("pass over a day another of the phone's own notices has, without making it up on another day", () => {
@@ -328,7 +402,7 @@ describe("setting them on the phone", () => {
     expect(first.content).toEqual({
       title: "VINTAGE",
       body: "What did today look like?",
-      data: { kind: "post-reminder", route: "/(tabs)/create", when: "2027-03-02 18:30" },
+      data: { kind: "post-reminder", route: "/(tabs)/create", when: "2027-03-02 18:30", zone: "Europe/London" },
       sound: false,
     });
     // A calendar trigger with no time zone: 18:30 wherever the phone is that day, so never in the night after a flight.
@@ -422,6 +496,25 @@ describe("setting them on the phone", () => {
     await reminders.refreshPostReminders(u, true, withPosts(u, [post("a", SUNDAY)]), { now: NOW });
     expect(h.scheduled.find((s) => s.identifier === "vintage.post.2027-03-02")!.content.body).toBe("What did today look like?");
     expect(h.scheduled.find((s) => s.identifier === "vintage.post.2027-03-05")!.content.data!.when).toBe("2027-03-05 18:30");
+  });
+
+  it("are set again when the phone has changed time zone, and only then: 18:30 where the phone is, never home time", async () => {
+    const u = fresh();
+    const cache = withPosts(u, [post("a", SUNDAY)]);
+    await reminders.refreshPostReminders(u, true, cache, { now: NOW });
+    expect(ids()).toHaveLength(5);
+    // Landed in Tokyo: iOS may hold each to the zone it was set in, so every one is set again here.
+    h.zone = "Asia/Tokyo";
+    const [scheduled, cancelled] = [h.scheduleCalls, h.cancelCalls];
+    await reminders.refreshPostReminders(u, true, cache, { now: at(2027, 3, 1, 13) });
+    expect(h.scheduleCalls - scheduled).toBe(5);
+    expect(h.cancelCalls - cancelled).toBe(5);
+    expect(ids()).toHaveLength(5);
+    for (const s of h.scheduled) expect(s.content.data!.zone).toBe("Asia/Tokyo");
+    // Still there: nothing more.
+    const before = h.scheduled.map((s) => s);
+    await reminders.refreshPostReminders(u, true, cache, { now: at(2027, 3, 1, 14) });
+    for (const [i, s] of h.scheduled.entries()) expect(s).toBe(before[i]);
   });
 
   it("set the rest when the phone will not take one", async () => {
@@ -657,6 +750,51 @@ describe("when the member posts", () => {
     expect(code("app/compose.tsx")).not.toMatch(/postReminders|notePosted/);
   });
 
+  it("hears a post the outbox puts up on a later day (shared offline, or failed and tried again) as posted that day", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const u = fresh();
+    const monday = at(2027, 3, 1, 12);
+    vi.setSystemTime(monday);
+    h.client = withPosts(u, [post("old", at(2027, 2, 20, 12))]);
+    reminders.usePostReminders(u, true, null);
+    // Monday noon: Share, with no signal. Reminders from Monday: Wednesday first.
+    store.setPendingPosts([{ ...pending(u, monday.getTime(), "job1"), state: "waiting-network" } as PendingPost]);
+    await settle();
+    expect(ids()[0]).toBe("vintage.post.2027-03-03");
+    // It fails, and is tried again on Wednesday morning, when it goes up.
+    store.setPendingPosts([{ ...pending(u, monday.getTime(), "job1"), state: "failed" } as PendingPost]);
+    const wednesday = at(2027, 3, 3, 10);
+    vi.setSystemTime(wednesday);
+    store.setPendingPosts([{ ...pending(u, monday.getTime(), "job1"), state: "done" } as PendingPost]);
+    await settle();
+    // Wednesday's and Thursday's go; the next is Friday's.
+    expect(ids()[0]).toBe("vintage.post.2027-03-05");
+    expect(ids()).not.toContain("vintage.post.2027-03-03");
+    store.setPendingPosts([]);
+    await settle();
+    expect(ids()[0]).toBe("vintage.post.2027-03-05");
+  });
+
+  it("hears nothing more of a post that goes up the day it was shared, nor of one discarded", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const u = fresh();
+    vi.setSystemTime(NOW);
+    h.client = withPosts(u, [post("old", at(2027, 2, 20, 12))]);
+    reminders.usePostReminders(u, true, null);
+    store.setPendingPosts([pending(u, NOW.getTime(), "job1"), pending(u, NOW.getTime() - 1, "job2")]);
+    await settle();
+    const calls = h.scheduleCalls + h.cancelCalls;
+    vi.setSystemTime(at(2027, 3, 1, 15));
+    store.setPendingPosts([{ ...pending(u, NOW.getTime(), "job1"), state: "done" } as PendingPost]);
+    await settle();
+    expect(h.scheduleCalls + h.cancelCalls).toBe(calls);
+    // job2 discarded (gone without going up), and Tuesday comes: nothing.
+    vi.setSystemTime(at(2027, 3, 2, 9));
+    store.setPendingPosts([]);
+    await settle();
+    expect(h.scheduleCalls + h.cancelCalls).toBe(calls);
+  });
+
   it("an older post heard after a newer one changes nothing", async () => {
     const u = fresh();
     await reminders.notePosted(u, true, queries(), at(2027, 3, 1, 8).getTime(), { now: NOW });
@@ -769,6 +907,38 @@ describe("taking them back", () => {
     expect(ids()).toEqual([]);
   });
 
+  it("on a sign-out while a run reads, a run asked for meanwhile, waiting its turn, sets nothing either", async () => {
+    const u = fresh();
+    let open!: () => void;
+    h.postsGate = new Promise<void>((resolve) => (open = resolve));
+    h.posts = [post("a", SUNDAY)];
+    const reading = reminders.refreshPostReminders(u, true, queries(), { now: NOW });
+    await vi.waitFor(() => expect(h.postsRead).toBe(1));
+    // A return to the app, and a post heard, while it reads: each waits its turn.
+    const waiting = reminders.refreshPostReminders(u, true, queries(), { now: NOW });
+    const posted = reminders.notePosted(u, true, queries(), at(2027, 3, 1, 8).getTime(), { now: NOW });
+    await kept.pushAfterSignedOut();
+    open();
+    await Promise.all([reading, waiting, posted]);
+    expect(ids()).toEqual([]);
+    expect(h.scheduleCalls).toBe(0);
+  });
+
+  it("forgets what it heard of the member once they have signed out", async () => {
+    const u = fresh();
+    h.posts = [post("a", SUNDAY)];
+    const cache = queries();
+    await reminders.refreshPostReminders(u, true, cache, { now: NOW });
+    expect(h.postsRead).toBe(1);
+    cache.map.clear();
+    await kept.pushAfterSignedOut();
+    // Signed in again within the hours what was read would stand for: read afresh, not taken from the member who left.
+    await reminders.refreshPostReminders(u, true, cache, { now: at(2027, 3, 1, 10) });
+    expect(h.postsRead).toBe(2);
+    expect(ids()).toHaveLength(5);
+    expect(kept.signOutCount()).toBeGreaterThan(0);
+  });
+
   it("never throws, and leaves the web alone", async () => {
     h.platform.OS = "web";
     h.scheduled = [{ identifier: "vintage.post.2027-03-02", content: {}, trigger: null }];
@@ -818,6 +988,22 @@ describe("kept with the tabs", () => {
     appState("active");
     await settle();
     expect(ids()).toEqual([]);
+  });
+
+  it("takes every one back at once for a member no longer let in, though the tabs leave for the gate straight after", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(NOW);
+    const u = fresh();
+    h.client = withPosts(u, [post("a", SUNDAY)]);
+    await reminders.refreshPostReminders(u, true, h.client as QueryClient, { now: NOW });
+    expect(ids()).toHaveLength(5);
+    h.scheduled.push({ identifier: "another.app.notice", content: { body: "keep" }, trigger: null });
+    // Suspended: TabsLayout runs the hooks with approved false, then redirects and unmounts at once.
+    reminders.usePostReminders(u, false, null);
+    for (const cleanup of h.cleanups.splice(0)) cleanup();
+    await settle();
+    expect(all()).toEqual(["another.app.notice"]);
+    expect(h.asked).toBe(0);
   });
 
   it("does nothing until the profile is read", async () => {
@@ -909,6 +1095,52 @@ describe("in the source", () => {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * The member's phone over `days` days from 21 February 2027: each moment
+ * (9:00, 18:30, 19:00, 20:00, 22:00) delivers the reminders due, then the
+ * member posts when `posts` says so (heard as Share is), or the app comes
+ * back to the front. Returns the days a reminder came on.
+ */
+async function live(
+  userId: string,
+  cache: QueryClient,
+  list: ReturnType<typeof post>[],
+  days: number,
+  postsNow: (moment: { now: Date; came: boolean }) => boolean,
+): Promise<string[]> {
+  const delivered: string[] = [];
+  for (let d = 0; d < days; d++) {
+    for (const [hour, minute] of [[9, 0], [18, 30], [19, 0], [20, 0], [22, 0]]) {
+      const now = at(2027, 2, 21 + d, hour, minute);
+      h.scheduled = h.scheduled.filter((s) => {
+        const t = s.trigger as { year: number; month: number; day: number; hour: number; minute: number } | null;
+        if (!t || !s.identifier.startsWith("vintage.post.")) return true;
+        const due = new Date(t.year, t.month - 1, t.day, t.hour, t.minute).getTime() <= now.getTime();
+        if (due) delivered.push(s.identifier.slice("vintage.post.".length));
+        return !due;
+      });
+      const posted = list.some((p) => dayOf(new Date(p.created_at)) === dayOf(now));
+      if (!posted && postsNow({ now, came: delivered.includes(dayOf(now)) })) {
+        list.unshift(post(`p${d}-${hour}`, now));
+        await reminders.notePosted(userId, true, cache, now.getTime(), { now });
+      } else {
+        await reminders.refreshPostReminders(userId, true, cache, { now });
+      }
+    }
+  }
+  return delivered;
+}
+
+const dayNumbers = (list: string[]) => list.map((s) => Math.round(new Date(`${s}T12:00:00`).getTime() / 86_400_000));
+
+/** The most reminders that came in any seven days running. */
+function worstWeek(list: string[]): number {
+  const nums = dayNumbers(list);
+  let worst = 0;
+  for (const first of nums) worst = Math.max(worst, nums.filter((n) => n >= first && n < first + 7).length);
+  return worst;
+}
 
 function appState(state: string): void {
   for (const listener of [...h.appListeners]) listener(state);

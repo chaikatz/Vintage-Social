@@ -12,6 +12,7 @@ import { isDemoMode } from "@/lib/env";
 import type { PostRow } from "@/types/db";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { libraryAccess } from "@/utils/library";
+import { phoneZone } from "@/utils/phoneZone";
 import { cancelDayNotices, DAY_NOTICE_PREFIX, dayNoticeGeneration } from "@/utils/pushKept";
 import { readTallies, writeTallies, type DayPlace, type DayTally } from "./dayCounts";
 import { chooseDayPlace, dayPoints, homeTeller, libraryHome, phoneRegion, usualWords, type OwnPost } from "./dayPlace";
@@ -201,20 +202,29 @@ export async function wantedDayNotices({
 
 /**
  * The phone's notices of this kind made to match those wanted: the ones
- * no longer wanted, or no longer saying the same, taken back; the missing
- * ones added. Nothing outside `vintage.day.` is touched. One the phone
- * will not take (ten o'clock passed while the day was counted) does not
- * keep the others from it.
+ * no longer wanted, no longer saying the same, or set in another time
+ * zone, taken back; the missing ones added. Nothing outside `vintage.day.`
+ * is touched. One the phone will not take (ten o'clock passed while the
+ * day was counted) does not keep the others from it.
+ *
+ * Each is set for a moment (a date trigger is a span of time on iOS, not
+ * a time on the clock), so one set before a flight would still come at ten
+ * at home: three in the morning in Tokyo for a phone set in Los Angeles,
+ * and perhaps on a day a reminder to post has too. The zone and the moment
+ * are kept with each, and one set in another zone, or for another moment,
+ * is set again here.
  */
 export async function reconcileDayNotices(wanted: readonly DayNotice[]): Promise<void> {
   const want = new Map(wanted.slice(0, DAY_NOTICE_DAYS).map((n) => [n.id, n]));
+  const zone = phoneZone();
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const have = new Map<string, string | null>();
   for (const request of scheduled) {
     if (!request.identifier.startsWith(DAY_NOTICE_PREFIX)) continue;
     const body = request.content.body ?? null;
+    const data = (request.content.data ?? {}) as Record<string, unknown>;
     const still = want.get(request.identifier);
-    if (still && still.body === body) {
+    if (still && still.body === body && data.zone === zone && data.at === still.at.getTime()) {
       have.set(request.identifier, body);
       continue;
     }
@@ -227,7 +237,7 @@ export async function reconcileDayNotices(wanted: readonly DayNotice[]): Promise
     try {
       await Notifications.scheduleNotificationAsync({
         identifier: notice.id,
-        content: { title: "On this day", body: notice.body, data: { kind: "day", route }, sound: false },
+        content: { title: "On this day", body: notice.body, data: { kind: "day", route, zone, at: notice.at.getTime() }, sound: false },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: notice.at },
       });
     } catch {
@@ -254,10 +264,11 @@ async function conditionsHold(userId: string, approved: boolean | null): Promise
 
 /**
  * What each member's last run found, today: `YYYY-MM-DD on` or
- * `YYYY-MM-DD off`, and how many times the notices had been taken back by
- * then. Taken back since (a sign-out, the switch turned off), the day's run
- * is not done: a member who signs out and in again the same day has them
- * scheduled again.
+ * `YYYY-MM-DD off`, how many times the notices had been taken back by
+ * then, and the phone's time zone. Taken back since (a sign-out, the
+ * switch turned off), the day's run is not done: a member who signs out
+ * and in again the same day has them scheduled again. Nor is it in
+ * another zone: a phone that has flown has them set again where it is.
  */
 const lastRun = new Map<string, string>();
 /** Each member's run under way, and how many times the notices had been taken back as it was asked for. */
@@ -313,8 +324,9 @@ export function refreshDayNotices(
 async function runDayNotices(userId: string, approved: boolean, queryClient: QueryClient, opts: { force?: boolean; now?: Date }): Promise<void> {
   const now = opts.now ?? new Date();
   const generation = dayNoticeGeneration();
-  // Read after this run's own taking back, when it takes them back.
-  const stamp = (on: boolean) => `${localDay(now)} ${on ? "on" : "off"} ${dayNoticeGeneration()}`;
+  // Read after this run's own taking back, when it takes them back. With the phone's zone: a day's run done before
+  // a flight is done again in the new zone, so its notices are set again there.
+  const stamp = (on: boolean) => `${localDay(now)} ${on ? "on" : "off"} ${dayNoticeGeneration()} ${phoneZone()}`;
   const hold = await conditionsHold(userId, approved);
   if (!opts.force && lastRun.get(userId) === stamp(hold)) return;
   if (!hold) {

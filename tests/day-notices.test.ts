@@ -36,6 +36,8 @@ const h = vi.hoisted(() => ({
   points: new Map<string, { lat: number; lng: number }>(),
   pointsRead: [] as string[],
   locale: "en_US",
+  /** The phone's time zone, as it says it now. */
+  zone: "Europe/London",
 }));
 
 vi.mock("react-native", () => ({
@@ -82,6 +84,7 @@ vi.mock("expo-notifications", () => ({
   },
   unregisterForNotificationsAsync: async () => undefined,
 }));
+vi.mock("@/utils/phoneZone", () => ({ phoneZone: () => h.zone }));
 vi.mock("@/utils/diskCache", () => ({
   readDiskCache: (file: string, _key: string, parse: (raw: unknown) => unknown) => {
     const raw = h.disk.get(file);
@@ -198,6 +201,7 @@ beforeEach(() => {
   h.points.clear();
   h.pointsRead = [];
   h.locale = "en_US";
+  h.zone = "Europe/London";
   writeDaySwitch("u1", true);
 });
 
@@ -283,7 +287,8 @@ describe("the notices wanted", () => {
     expect(first.content).toEqual({
       title: "On this day",
       body: "6 photographs from this day in 2019, 2021 and 2023.",
-      data: { kind: "day", route: "/darkroom?mode=on-this-day" },
+      // With the zone it was set in, and the moment: one set in another is set again (below).
+      data: { kind: "day", route: "/darkroom?mode=on-this-day", zone: "Europe/London", at: at(2027, 3, 1, 10).getTime() },
       sound: false,
     });
     expect(first.trigger).toEqual({ type: "date", date: at(2027, 3, 1, 10) });
@@ -624,7 +629,10 @@ describe("keeping the phone's notices in step", () => {
   it("touches only vintage.day., takes back the unwanted, keeps the same, replaces the changed, adds the missing", async () => {
     const keep: Scheduled = {
       identifier: "vintage.day.2027-03-01",
-      content: { body: "6 photographs from this day in 2019, 2021 and 2023." },
+      content: {
+        body: "6 photographs from this day in 2019, 2021 and 2023.",
+        data: { kind: "day", route: "/darkroom?mode=on-this-day", zone: "Europe/London", at: at(2027, 3, 1, 10).getTime() },
+      },
       trigger: { type: "date", date: at(2027, 3, 1, 10) },
     };
     h.scheduled = [
@@ -639,6 +647,50 @@ describe("keeping the phone's notices in step", () => {
     // The one that said the same was left as it was, not scheduled again.
     expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-01")).toBe(keep);
     expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.body).toBe("5 photographs from this day in 2026.");
+  });
+
+  it("sets one again after the phone has changed time zone: a date trigger is a moment, so it would come at ten back home", async () => {
+    // Set in Los Angeles for ten there; the phone is now in Tokyo, where the same day's ten is another moment.
+    const there = new Date(Date.UTC(2027, 2, 5, 18));
+    const here = new Date(Date.UTC(2027, 2, 5, 1));
+    const body = "3 photographs from this day in 2018.";
+    const route = "/darkroom?mode=on-this-day";
+    h.scheduled = [
+      { identifier: "vintage.day.2027-03-05", content: { body, data: { kind: "day", route, zone: "America/Los_Angeles", at: there.getTime() } }, trigger: { type: "date", date: there } },
+      // Set by build 78, with no zone kept: set again once.
+      { identifier: "vintage.day.2027-03-08", content: { body: "5 photographs from this day in 2026." }, trigger: { type: "date", date: at(2027, 3, 8, 10) } },
+    ];
+    h.zone = "Asia/Tokyo";
+    await days.reconcileDayNotices([
+      { id: "vintage.day.2027-03-05", at: here, body },
+      { id: "vintage.day.2027-03-08", at: at(2027, 3, 8, 10), body: "5 photographs from this day in 2026." },
+    ]);
+    const moved = h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-05")!;
+    expect(moved.trigger).toEqual({ type: "date", date: here });
+    expect(moved.content.data).toEqual({ kind: "day", route, zone: "Asia/Tokyo", at: here.getTime() });
+    expect(h.scheduled.find((s) => s.identifier === "vintage.day.2027-03-08")!.content.data!.zone).toBe("Asia/Tokyo");
+    // In the same zone, for the same moment: left as it is.
+    const before = h.scheduled.map((s) => s);
+    await days.reconcileDayNotices([
+      { id: "vintage.day.2027-03-05", at: here, body },
+      { id: "vintage.day.2027-03-08", at: at(2027, 3, 8, 10), body: "5 photographs from this day in 2026." },
+    ]);
+    for (const [i, s] of h.scheduled.entries()) expect(s).toBe(before[i]);
+  });
+
+  it("runs again the same day in a new time zone, so a phone that has flown has its notices set where it is", async () => {
+    h.source = library(PHOTOS);
+    await days.refreshDayNotices("u3", true, queries(), { now: MORNING });
+    expect(ids()).toHaveLength(3);
+    const first = h.scheduled.map((s) => s);
+    // The same zone, later the same day: the day's run is done.
+    await days.refreshDayNotices("u3", true, queries(), { now: at(2027, 3, 1, 9) });
+    for (const [i, s] of h.scheduled.entries()) expect(s).toBe(first[i]);
+    // Landed in Tokyo: the next return runs again, and every notice is set again there.
+    h.zone = "Asia/Tokyo";
+    await days.refreshDayNotices("u3", true, queries(), { now: at(2027, 3, 1, 9) });
+    expect(ids()).toHaveLength(3);
+    for (const s of h.scheduled) expect(s.content.data!.zone).toBe("Asia/Tokyo");
   });
 
   it("schedules the rest when the phone will not take one", async () => {
@@ -696,7 +748,7 @@ describe("taking them back", () => {
     const src = code("src/utils/pushKept.ts");
     const after = src.slice(src.indexOf("export async function pushAfterSignedOut"));
     // Then the reminders to post (tests/post-reminders.test.ts), before anything of the token.
-    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*forgetDayCounts\(\);\s*await cancelPostReminders\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
+    expect(after).toMatch(/\{\s*signedOutTimes \+= 1;\s*await cancelDayNotices\(\);\s*forgetDayCounts\(\);\s*await cancelPostReminders\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
   });
 
   it("on a sign-out while the library is still being counted: nothing scheduled for the member who left", async () => {
