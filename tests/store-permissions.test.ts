@@ -115,6 +115,19 @@ describe("the purpose strings iOS shows for VINTAGE", () => {
     }
   });
 
+  it("say the camera takes photographs and, for a host, reads a member's card at Reception", () => {
+    // One sentence, in one place: the expo-camera plugin's cameraPermission
+    // (app.json's infoPlist no longer carries its own). Reception's scanner
+    // reads a card and keeps nothing, so the sentence promises no recording.
+    const camera = plist.NSCameraUsageDescription as string;
+    expect(camera).toBe(
+      "VINTAGE needs camera access so you can take photographs to share and, if you host an evening, scan a member’s card at Reception.",
+    );
+    expect(camera.startsWith("VINTAGE")).toBe(true);
+    expect(camera).toContain("Reception");
+    expect(camera).not.toMatch(/record/i);
+  });
+
   it("ask for location in one place, only while in use, from a tap, and never track", () => {
     // Nothing anywhere asks for more than While Using, watches, or reads where the phone was last;
     // nor does the browser's own position, or a map that would show or follow the phone's.
