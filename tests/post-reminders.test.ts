@@ -881,6 +881,13 @@ describe("in Settings", () => {
     expect(toggle).toMatch(/finally \{\s*asking\.current = false;\s*void refreshPostReminders\(userId, approvedRef\.current, queryClient\);\s*\}/);
   });
 
+  it("sets the phone's own notices at once when the member allows notifications from Settings' own link", () => {
+    const turnOn = settings.slice(settings.indexOf("const turnOnNotices = async"), settings.indexOf("const toggleDay = async"));
+    expect(turnOn).toMatch(
+      /finally \{\s*asking\.current = false;\s*setNotices\(await noticePermission\(\)\);\s*void refreshDayNotices\(userId, approvedRef\.current, queryClient, \{ force: true \}\);\s*void refreshPostReminders\(userId, approvedRef\.current, queryClient\);\s*\}/,
+    );
+  });
+
   it("no longer says On this day from this iPhone is off until it is turned on", () => {
     const row = settings.slice(settings.indexOf("<Text style={styles.prefLabel}>On this day from this iPhone</Text>"), settings.indexOf('accessibilityLabel="On this day from this iPhone"'));
     expect(row).not.toMatch(/\boff\b|turn it on|until you/i);

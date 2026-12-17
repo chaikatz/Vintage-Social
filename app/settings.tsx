@@ -210,6 +210,10 @@ export default function Settings() {
     } finally {
       asking.current = false;
       setNotices(await noticePermission());
+      // Allowed just now: the phone's own notices, On this day's and the reminders to post, set at once rather than
+      // at the next return to the app (each run reads the permission as it stands, and sets nothing without it).
+      void refreshDayNotices(userId, approvedRef.current, queryClient, { force: true });
+      void refreshPostReminders(userId, approvedRef.current, queryClient);
     }
   };
   // On: notifications first, asked here only if the phone never has been
