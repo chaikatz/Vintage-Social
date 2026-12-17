@@ -284,11 +284,11 @@ insert into tests.results (name, expected, actual) values
 insert into tests.results (name, expected, actual) values
   ('feed_memories runs as the caller, stable, with an empty search_path, and gives the feed''s own rows',
    'false|s|search_path=""|SETOF posts',
-   (select prosecdef::text || '|' || provolatile || '|' || array_to_string(proconfig, ',') || '|' || pg_get_function_result(oid)
+   (select prosecdef::text || '|' || provolatile::text || '|' || array_to_string(proconfig, ',') || '|' || pg_get_function_result(oid)
       from pg_proc where oid = 'public.feed_memories(text)'::regprocedure)),
   ('memory_days runs as the caller, immutable, with an empty search_path',
    'false|i|search_path=""',
-   (select prosecdef::text || '|' || provolatile || '|' || array_to_string(proconfig, ',')
+   (select prosecdef::text || '|' || provolatile::text || '|' || array_to_string(proconfig, ',')
       from pg_proc where oid = 'private.memory_days(date, integer)'::regprocedure)),
   ('members may call both; signed-out visitors neither', 'true,true,false,false',
    has_function_privilege('authenticated', 'public.feed_memories(text)', 'execute')::text || ',' ||
