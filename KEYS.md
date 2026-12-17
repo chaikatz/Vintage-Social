@@ -1,10 +1,14 @@
 # The first hundred keys: Wallet and Reception
 
-Build 76 brings the keys into the app. A member who holds one of the first
-hundred gold keys sees **YOUR KEY · Nº 014 ›** on their profile, and on
-the key screen they can add a card for it to Apple Wallet. The card shows
-the Nº and their name, and a QR code. An admin opens **Reception** at an
-evening and reads that QR with the iPhone's camera to admit them.
+Build 76 brings the keys into the app. Keys are digital: there is no
+physical key and nothing is handed over in person. An admin issues them
+in the app (Admin → Keys) to the first hundred members, all at once with
+**Issue keys to the first hundred**, each member's own number as their
+key's Nº (the owner's choice), or one at a time by name. A member who
+holds one sees **YOUR KEY · Nº 014 ›** on their profile, and on the key
+screen they can add a card for it to Apple Wallet. The card shows the Nº
+and their name, and a QR code. An admin opens **Reception** at an evening
+and reads that QR with the iPhone's camera to admit them.
 
 This file is the owner's runbook for the server side: Apple's pass
 certificate, the secrets, the order things go live in, a smoke test, the
@@ -164,17 +168,27 @@ call nothing new.
    14, then Issue. (A member who shows their number in Settings finds it
    written in, to keep or change.) Their profile now shows
    **YOUR KEY · Nº 014 ›**.
-2. As that member, open the key. **Add to Apple Wallet**, then Add on
-   Apple's sheet. The key screen says **In Wallet**. In Wallet, the card
-   shows the Nº, the name and the QR; its back shows "Keyholder since",
-   the house line and the contact.
-3. As an admin, **Admin → Reception**, New evening (today), then hold the
+2. **Issue keys to the first hundred**, on staging, with a few approved
+   test members numbered 1 to 100 who hold no key, and one more whose key
+   was issued by name and then revoked (tap its Nº, Revoke). The
+   confirmation says how many keys it will issue, and that 1 can't have
+   theirs: their key was revoked. Issue: the button counts
+   **Issuing… n of m** and can't be tapped again; leave Admin → Keys and
+   come back while it runs, and it still counts. At the end an alert says
+   how many were issued (and why any weren't), and each of those members'
+   profiles shows their own member number as their key's Nº. Tap it
+   again: **Nothing to issue**, saying who was left out and why.
+3. As the member from step 1, open the key. **Add to Apple Wallet**,
+   then Add on Apple's sheet. The key screen says **In Wallet**. In
+   Wallet, the card shows the Nº, the name and the QR; its back shows
+   "Keyholder since", the house line and the contact.
+4. As an admin, **Admin → Reception**, New evening (today), then hold the
    card's QR in the frame: the member's portrait, first name, and "In at
    21:14".
-4. Read the same card again: **"Already in since 21:14"**, in amber.
-5. As the member, **Report lost** on the key screen. Read the card again
+5. Read the same card again: **"Already in since 21:14"**, in amber.
+6. As the member, **Report lost** on the key screen. Read the card again
    at Reception: **"Reported lost on …"**. The profile line is gone.
-6. In the function logs, `wallet-pass` and `wallet` say which database key
+7. In the function logs, `wallet-pass` and `wallet` say which database key
    they use, and nothing else about a member.
 
 ## 6. The way back
@@ -199,12 +213,14 @@ call nothing new.
 
 ## 7. App Review
 
-The review account holds no key unless one is issued to it, so the
-reviewer sees no key line, no key screen and no Wallet button. That is
-the expected state, and the review notes can say so:
+The review account holds no key unless one is issued to it by name, so
+the reviewer sees no key line, no key screen and no Wallet button.
+**Issue keys to the first hundred** leaves it out: it has no membership
+number. That is the expected state, and the review notes can say so:
 
-> Keys are physical gold keys the club hands to its first hundred members
-> in person. A member who holds one sees "YOUR KEY" on their profile and
+> Keys are digital: the club's admins issue them in the app to its first
+> hundred members (there is no physical key, and nothing is handed over
+> in person). A member who holds one sees "YOUR KEY" on their profile and
 > can add a membership card for it to Apple Wallet; admins admit members
 > at the club's evenings by reading that card's QR code ("Reception",
 > Admin). The review account holds no key. The camera is used for

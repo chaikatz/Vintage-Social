@@ -168,7 +168,7 @@ describe("your key's page", () => {
 
   it("reports a key lost only once asked, then forgets it on the phone", () => {
     expect(page).toContain('<Button title="Report lost" variant="quiet" small');
-    expect(page).toContain('showAlert("Report your key lost?", `${keyNumberText(keyNo)} and its card stop working at once. The club will make you a new one.`, [');
+    expect(page).toContain('showAlert("Report your key lost?", `${keyNumberText(keyNo)} and its card stop working at once. The club will issue you a new one.`, [');
     expect(page).toMatch(/\{ text: "Report lost", style: "destructive", onPress: \(\) => report\.mutate\(\) \},\s*\{ text: "Cancel", style: "cancel" \},/);
     expect(page).toMatch(/mutationFn: reportMyKeyLost,\s*onSuccess: \(\) => \{\s*queryClient\.setQueryData\(\["my-key", userId\], null\);/);
     expect(page).toContain('queryClient.invalidateQueries({ queryKey: ["admin-keys"] });');
@@ -178,7 +178,7 @@ describe("your key's page", () => {
   });
 
   it("says when there is no key, or it could not be read", () => {
-    expect(page).toContain('<EmptyState title="No key" body="Keys are handed over in person." />');
+    expect(page).toContain('<EmptyState title="No key" body="The club issues the first hundred keys in the app." />');
     expect(page).toContain('<LoadFailed what="your key" onRetry={() => myKey.refetch()} />');
   });
 });
@@ -220,18 +220,64 @@ describe("Admin → Keys", () => {
     expect(ask).toContain("confirmIssue(keyNo, member);");
     expect(keys).toContain('showAlert("Not a number we can use", "Enter a whole number from 1 to 100.")');
     expect(keys).toContain('showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "It shows on their profile, ready for Apple Wallet.", [');
-    // All at once: through admin_issue_key, one at a time, after a confirmation that says the Nº is the member's number.
-    expect(keys).toContain('title={bulk ? `Issuing… ${bulk.done} of ${bulk.total}` : "Issue keys to the first hundred"}');
-    expect(keys).toContain("await issueKey(t.keyNo, t.memberId);");
-    expect(keys).toContain("gets their own number as their Nº. It shows on their profile and on their Wallet card.");
     expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. It shows on their profile now.`);');
     expect(keys).toContain('showAlert("Couldn’t issue the key", errorMessage(err, "No key was issued. Try again in a moment."))');
+  });
+
+  describe("issuing the first hundred at once", () => {
+    const ask = keys.slice(keys.indexOf("const askFounding = async () => {"), keys.indexOf("// After every hook"));
+    const run = keys.slice(keys.indexOf("const runFounding = async (todo: FoundingIssue[]) => {"), keys.indexOf("const askFounding = async () => {"));
+
+    it("is a secondary button, set as Reception's New evening is, counting as it goes and off while it runs", () => {
+      expect(keys).toContain('title={run?.phase === "issuing" ? `Issuing… ${run.done} of ${run.total}` : "Issue keys to the first hundred"}');
+      expect(keys).toMatch(
+        /<Button\s+title=\{run\?\.phase === "issuing"[^\n]*\n\s*variant="secondary"\n\s*small\n\s*disabled=\{run !== null \|\| issue\.isPending\}\n\s*onPress=\{\(\) => void askFounding\(\)\}\n\s*style=\{styles\.bulk\}/,
+      );
+      expect(keys).toContain('bulk: { alignSelf: "flex-start", marginHorizontal: spacing.lg, marginTop: spacing.md },');
+      // Nobody is issued a key by hand while it runs.
+      expect(keys).toContain("disabled={issue.isPending || run !== null}");
+    });
+
+    it("keeps the run outside the page, so the page opened again in the middle still counts, with its button off", () => {
+      expect(keys).toContain("const run = useSyncExternalStore(watchFoundingRun, foundingRunNow, foundingRunNow);");
+      expect(keys).not.toMatch(/useState<\{ done: number; total: number \}/);
+      expect(keys).not.toMatch(/setBulk|\bbulk\.(done|total)|bulk !== null/);
+    });
+
+    it("is taken at the first tap, before anything is read, and given back whenever nothing is issued", () => {
+      expect(ask).toMatch(/^const askFounding = async \(\) => \{\s*if \(!startFoundingRun\(\)\) return;/);
+      expect(ask.indexOf("startFoundingRun()")).toBeLessThan(ask.indexOf("fetchFoundingMembers()"));
+      // Read now: the members, and the keys past any read still on its way.
+      expect(ask).toContain("[members, records] = await Promise.all([fetchFoundingMembers(), keysNow()]);");
+      expect(keys).toMatch(
+        /const keysNow = async \(\) => \{\s*await queryClient\.cancelQueries\(\{ queryKey: \["admin-keys"\] \}\);\s*return queryClient\.fetchQuery\(\{ queryKey: \["admin-keys"\], queryFn: fetchKeys, staleTime: 0 \}\);\s*\};/,
+      );
+      // Every way out before the run gives it back: a read that failed, no 0057, nothing to issue, Cancel.
+      expect(ask.match(/endFoundingRun\(\);\s*return showAlert\(/g)).toHaveLength(3);
+      expect(ask).toContain('{ text: "Cancel", style: "cancel", onPress: endFoundingRun },');
+      expect(ask).toContain('showAlert("Couldn’t read the members and their keys", errorMessage(err, "No key was issued. Try again in a moment."));');
+    });
+
+    it("plans from every key on record, and says it true: how many, and who can't have theirs", () => {
+      expect(ask).toContain("const plan = foundingIssues(members, records);");
+      expect(ask).toMatch(/if \(plan\.issues\.length === 0\) \{\s*endFoundingRun\(\);\s*return showAlert\("Nothing to issue", nothingToIssueWords\(plan\)\);/);
+      expect(ask).toMatch(/const ask = foundingAskWords\(plan\);\s*showAlert\(ask\.title, ask\.message, \[\s*\{ text: "Issue", onPress: \(\) => void runFounding\(plan\.issues\) \},/);
+    });
+
+    it("issues through admin_issue_key, re-reads as it goes, counts from the keys read again, and says why the first failed", () => {
+      expect(run).toContain('const tally = await issueFoundingKeys(todo, () => void queryClient.invalidateQueries({ queryKey: ["admin-keys"] }));');
+      expect(run).toMatch(/const records = await keysNow\(\);\s*if \(records\) issued = foundingIssued\(records, todo\);/);
+      expect(run).toContain('const reason = tally.first ? errorMessage(tally.first.error, "") : "";');
+      expect(run).toContain("const words = foundingDoneWords(issued, todo.length - issued, reason);");
+      expect(run).toMatch(/\} finally \{\s*endFoundingRun\(\);\s*\}/);
+      expect(code("src/api/keys.ts")).toContain("await issueKey(t.keyNo, t.memberId);");
+    });
   });
 
   it("marks a live key lost or revokes it, each asked first", () => {
     expect(keys).toContain('showAlert(`${keyNumberText(slot.key_no)} · ${slotWords(slot).title}`, undefined, [');
     expect(keys).toMatch(/\{ text: "Mark lost", onPress: \(\) => askMarkLost\(slot\.key_no\) \},\s*\{ text: "Revoke", style: "destructive", onPress: \(\) => askRevoke\(slot\) \},\s*\{ text: "Cancel", style: "cancel" \},/);
-    expect(keys).toContain('showAlert(`Mark ${keyNumberText(keyNo)} lost?`, "Its card stops working at Reception at once. Issue the new key when it is made.", [');
+    expect(keys).toContain('showAlert(`Mark ${keyNumberText(keyNo)} lost?`, "Its card stops working at Reception at once. Issue them a new key when you’re ready.", [');
     expect(keys).toContain("`${holderName(holder)} no longer holds it, and its card stops working at Reception.`");
     expect(keys).toContain('showAlert("Couldn’t change the key", errorMessage(err, "Nothing changed. Try again in a moment."))');
   });
@@ -431,6 +477,30 @@ describe("the admin pages", () => {
   });
 });
 
+describe("KEYS.md, on keys being digital", () => {
+  const doc = readFileSync(path.join(root, "KEYS.md"), "utf8");
+  const flat = doc.replace(/\s+/g, " ");
+  const section = (n: number) => flat.slice(flat.indexOf(`## ${n}. `), flat.indexOf(`## ${n + 1}. `));
+
+  it("says in its opening and in the App Review note that keys are issued in the app, with no physical key", () => {
+    const intro = flat.slice(0, flat.indexOf("## 1. "));
+    expect(intro).toContain("Keys are digital: there is no physical key and nothing is handed over in person.");
+    expect(intro).toContain("**Issue keys to the first hundred**");
+    const review = section(7);
+    expect(review).toContain("> Keys are digital: the club's admins issue them in the app to its first > hundred members");
+    expect(review).not.toMatch(/physical gold keys|hands to its first hundred/);
+    expect(flat).not.toMatch(/gold keys the club hands/);
+  });
+
+  it("smoke-tests Issue keys to the first hundred: who it leaves out, the count, the page opened again", () => {
+    const smoke = section(5);
+    expect(smoke).toContain("**Issue keys to the first hundred**");
+    expect(smoke).toContain("**Issuing… n of m**");
+    expect(smoke).toContain("their key was revoked");
+    expect(smoke).toContain("**Nothing to issue**");
+  });
+});
+
 describe("every new word", () => {
   it("calls the host's mode Reception, never the door (that is the sign-in gate)", () => {
     for (const file of APP_FILES) {
@@ -441,6 +511,12 @@ describe("every new word", () => {
   it("never denies, rejects, or calls a card invalid", () => {
     for (const file of APP_FILES) {
       for (const s of literals(file)) expect(s, file).not.toMatch(/denied|rejected|invalid/i);
+    }
+  });
+
+  it("says keys are digital, issued in the app: never handed over, in person, physical, or made", () => {
+    for (const file of APP_FILES) {
+      for (const s of literals(file)) expect(s, file).not.toMatch(/hand(ed|s)? (it |them )?over|handover|in person|physical|when it is made|make you a new/i);
     }
   });
 });

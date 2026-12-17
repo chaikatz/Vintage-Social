@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   demo: false,
   calls: [] as unknown[][],
   answers: {} as Record<string, { data: unknown; error: unknown }>,
+  /** An answer worked out per call, ahead of `answers`. */
+  answer: null as null | ((fn: string, args: unknown) => { data: unknown; error: unknown } | undefined),
   invoked: [] as unknown[][],
   invokeAnswer: { data: null, error: null } as { data: unknown; error: unknown },
 }));
@@ -29,7 +31,10 @@ vi.mock("@/lib/supabase", () => ({
   supabase: {
     rpc: async (fn: string, args?: unknown) => {
       h.calls.push(args === undefined ? [fn] : [fn, args]);
-      return h.answers[fn] ?? { data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn}` } };
+      return (
+        h.answer?.(fn, args) ??
+        h.answers[fn] ?? { data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn}` } }
+      );
     },
     functions: {
       invoke: async (name: string, options?: unknown) => {
@@ -42,20 +47,26 @@ vi.mock("@/lib/supabase", () => ({
 
 const api = await import("@/api/keys");
 const {
+  FOUNDING_REREAD_EVERY,
   KEYS_NOT_READY,
   admitByCode,
   admitMember,
   createEvent,
   demoDoorCode,
+  endFoundingRun,
   fetchEvents,
   fetchKeys,
   fetchMyKey,
   fetchWalletPass,
+  foundingRunNow,
+  issueFoundingKeys,
   issueKey,
   reportMyKeyLost,
   resetDemoKeys,
   setKeyStatus,
+  startFoundingRun,
   walletAnswer,
+  watchFoundingRun,
 } = api;
 const { forgetRpcMissing } = await import("@/api/rpcMissing");
 const { errorMessage } = await import("@/utils/errorMessage");
@@ -91,9 +102,11 @@ beforeEach(() => {
   h.demo = false;
   h.calls = [];
   h.answers = {};
+  h.answer = null;
   h.invoked = [];
   h.invokeAnswer = { data: null, error: null };
   forgetRpcMissing();
+  endFoundingRun();
   resetDemoKeys();
   demo.demoReset();
 });
@@ -253,6 +266,77 @@ describe("any other refusal", () => {
     await issueKey(14, "u1").catch((err) => (caught = err));
     expect(caught).toBe(refusal);
     expect(errorMessage(caught, "No key was issued. Try again in a moment.")).toBe("Nº 014 is already issued.");
+  });
+});
+
+describe("issuing the first hundred at once, while it is under way", () => {
+  it("is taken at the first tap, before anything is read, and a second tap starts nothing until it is over", () => {
+    let told = 0;
+    const stop = watchFoundingRun(() => (told += 1));
+    expect(foundingRunNow()).toBeNull();
+    expect(startFoundingRun()).toBe(true);
+    expect(foundingRunNow()).toEqual({ phase: "reading" });
+    // A second tap, or Admin → Keys opened again: nothing new, and the run is as it was.
+    const reading = foundingRunNow();
+    expect(startFoundingRun()).toBe(false);
+    expect(foundingRunNow()).toBe(reading);
+    expect(told).toBe(1);
+    endFoundingRun();
+    expect(foundingRunNow()).toBeNull();
+    expect(told).toBe(2);
+    expect(startFoundingRun()).toBe(true);
+    expect(told).toBe(3);
+    // No longer told once it has stopped asking.
+    stop();
+    endFoundingRun();
+    expect(told).toBe(3);
+  });
+
+  it("issues each key in turn through admin_issue_key, counting how far it has come, keeping the first refusal", async () => {
+    const taken = { code: "P0001", message: "Nº 005 is already issued." };
+    const holds = { code: "P0001", message: "They already hold Nº 002." };
+    h.answer = (fn, args) => {
+      if (fn !== "admin_issue_key") return undefined;
+      const keyNo = (args as { p_key_no: number }).p_key_no;
+      if (keyNo === 5) return { data: null, error: taken };
+      if (keyNo === 17) return { data: null, error: holds };
+      return { data: { ...RECORD, key_no: keyNo }, error: null };
+    };
+    const todo = Array.from({ length: 23 }, (_, i) => ({ keyNo: i + 1, memberId: `m${i + 1}` }));
+    expect(startFoundingRun()).toBe(true);
+    const seen: unknown[] = [];
+    const stop = watchFoundingRun(() => seen.push(foundingRunNow()));
+    const rereadAt: unknown[] = [];
+    const tally = await issueFoundingKeys(todo, () => rereadAt.push(foundingRunNow()));
+    stop();
+
+    expect(tally).toEqual({ issued: 21, refused: 2, first: { error: taken } });
+    expect(errorMessage(tally.first?.error, "")).toBe("Nº 005 is already issued.");
+    expect(h.calls).toEqual(todo.map((t) => ["admin_issue_key", { p_key_no: t.keyNo, p_member: t.memberId }]));
+    expect(seen[0]).toEqual({ phase: "issuing", done: 0, total: 23 });
+    expect(seen.slice(1)).toEqual(todo.map((_, i) => ({ phase: "issuing", done: i + 1, total: 23 })));
+    // Read again after every ten, but not after the last: the page reads them itself at the end.
+    expect(FOUNDING_REREAD_EVERY).toBe(10);
+    expect(rereadAt).toEqual([
+      { phase: "issuing", done: 10, total: 23 },
+      { phase: "issuing", done: 20, total: 23 },
+    ]);
+    // Still under way until the page has read the keys and said so.
+    expect(foundingRunNow()).toEqual({ phase: "issuing", done: 23, total: 23 });
+    expect(startFoundingRun()).toBe(false);
+    endFoundingRun();
+    expect(foundingRunNow()).toBeNull();
+  });
+
+  it("goes on when a re-read cannot start, and with no re-read at all", async () => {
+    h.answers.admin_issue_key = { data: RECORD, error: null };
+    const todo = Array.from({ length: 12 }, (_, i) => ({ keyNo: i + 1, memberId: `m${i + 1}` }));
+    const tally = await issueFoundingKeys(todo, () => {
+      throw new Error("no");
+    });
+    expect(tally).toEqual({ issued: 12, refused: 0, first: null });
+    expect(h.calls).toHaveLength(12);
+    expect(await issueFoundingKeys(todo.slice(0, 2))).toEqual({ issued: 2, refused: 0, first: null });
   });
 });
 

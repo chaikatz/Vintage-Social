@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,14 +8,40 @@ import { UserRow } from "@/components/UserRow";
 import { Button } from "@/components/Button";
 import { LoadFailed } from "@/components/LoadFailed";
 import { KEYBOARD_DONE } from "@/components/KeyboardDone";
-import { fetchFoundingMembers, fetchKeys, issueKey, setKeyStatus } from "@/api/keys";
+import {
+  KEYS_NOT_READY,
+  endFoundingRun,
+  fetchFoundingMembers,
+  fetchKeys,
+  foundingRunNow,
+  issueFoundingKeys,
+  issueKey,
+  setKeyStatus,
+  startFoundingRun,
+  watchFoundingRun,
+} from "@/api/keys";
 import { fetchMembers } from "@/api/moderation";
 import { useDebounced } from "@/hooks/useDebounced";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatMemberNumber } from "@/utils/membership";
-import { KEY_COUNT, foundingIssues, holderName, keyNumberText, keySlots, keysSummary, slotWords, suggestedKeyNo } from "@/utils/keys";
-import type { KeySlot } from "@/types/keys";
+import {
+  KEY_COUNT,
+  foundingAskWords,
+  foundingDoneWords,
+  foundingIssued,
+  foundingIssues,
+  holderName,
+  keyNumberText,
+  keySlots,
+  keysSummary,
+  nothingToIssueWords,
+  slotWords,
+  suggestedKeyNo,
+  type FoundingIssue,
+  type FoundingMember,
+} from "@/utils/keys";
+import type { KeyRecord, KeySlot } from "@/types/keys";
 import type { ProfileRow } from "@/types/db";
 import { colors, radii, spacing, type } from "@/theme";
 
@@ -36,13 +62,15 @@ const whose = (name: string) => `${name}’s`;
 
 /**
  * Admin → Keys: the first hundred keys (0057), Nº 1 to 100, each with
- * who holds it and since when, or why nobody does. A key is issued in the
- * app (no physical key for now): all at once, each approved member numbered
- * 1 to 100 their own number (the owner's choice), or one at a time, found by name, then the Nº
- * typed, any that is free. Their own member number is written in for them
- * only when they chose to show it (0041), it is one of the hundred and it
- * is free; it is never given without the admin seeing it and keeping it.
- * A live key can be marked lost or revoked; its card stops
+ * who holds it and since when, or why nobody does. Keys are digital: each
+ * is issued here, in the app, with nothing to hand over. All at once, each
+ * approved member numbered 1 to 100 their own number (the owner's choice),
+ * leaving out, and saying so, anyone whose key was revoked or whose number
+ * is already another member's key; or one at a time, found by name, then
+ * the Nº typed, any that is free. Their own member number is written in
+ * for them only when they chose to show it (0041), it is one of the
+ * hundred and it is free; it is never given without the admin seeing it
+ * and keeping it. A live key can be marked lost or revoked; its card stops
  * working at Reception at once. The database decides each change
  * (admin_issue_key, admin_set_key_status) and refuses one in its own
  * words: a Nº already issued, a member who already holds one.
@@ -54,8 +82,9 @@ export default function AdminKeys() {
   const { isAdmin, profileLoaded } = useSession();
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
-  // "Issue keys to the first hundred", while it runs: how many of how many.
-  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  // "Issue keys to the first hundred", from the first tap to the last key: kept outside this page (src/api/keys.ts),
+  // so the page opened again in the middle still counts, with its button off.
+  const run = useSyncExternalStore(watchFoundingRun, foundingRunNow, foundingRunNow);
   const keys = useQuery({
     queryKey: ["admin-keys"],
     queryFn: fetchKeys,
@@ -128,7 +157,7 @@ export default function AdminKeys() {
   };
 
   const askMarkLost = (keyNo: number) =>
-    showAlert(`Mark ${keyNumberText(keyNo)} lost?`, "Its card stops working at Reception at once. Issue the new key when it is made.", [
+    showAlert(`Mark ${keyNumberText(keyNo)} lost?`, "Its card stops working at Reception at once. Issue them a new key when you’re ready.", [
       { text: "Mark lost", style: "destructive", onPress: () => mark.mutate({ keyNo, status: "lost" }) },
       { text: "Cancel", style: "cancel" },
     ]);
@@ -150,50 +179,58 @@ export default function AdminKeys() {
       { text: "Cancel", style: "cancel" },
     ]);
 
-  // One at a time, through the same admin_issue_key as by hand, so the
-  // database still decides each one. One refused (a Nº taken meanwhile) is
-  // counted and the rest go on.
-  const runFounding = async (todo: { keyNo: number; memberId: string }[]) => {
-    setBulk({ done: 0, total: todo.length });
-    let issued = 0;
-    let refused = 0;
-    for (const [i, t] of todo.entries()) {
-      try {
-        await issueKey(t.keyNo, t.memberId);
-        issued += 1;
-      } catch {
-        refused += 1;
-      }
-      setBulk({ done: i + 1, total: todo.length });
-    }
-    setBulk(null);
-    await reread();
-    showAlert(
-      "Keys issued",
-      refused === 0
-        ? `${issued} ${issued === 1 ? "key" : "keys"} issued. Each shows on its member’s profile, ready for Apple Wallet.`
-        : `${issued} issued. ${refused} couldn’t be, and still show as not issued below.`,
-    );
+  // Every key as it is now, read past any read still on its way that began before the last key was issued.
+  const keysNow = async () => {
+    await queryClient.cancelQueries({ queryKey: ["admin-keys"] });
+    return queryClient.fetchQuery({ queryKey: ["admin-keys"], queryFn: fetchKeys, staleTime: 0 });
   };
-  const askFounding = async () => {
-    let members;
+
+  // Every key tried (src/api/keys.ts), the list read again every ten and at the end, and the count said as the keys
+  // read again show it: a key whose answer was lost on the way still counts if the database issued it.
+  const runFounding = async (todo: FoundingIssue[]) => {
     try {
-      members = await fetchFoundingMembers();
+      const tally = await issueFoundingKeys(todo, () => void queryClient.invalidateQueries({ queryKey: ["admin-keys"] }));
+      let issued = tally.issued;
+      try {
+        const records = await keysNow();
+        if (records) issued = foundingIssued(records, todo);
+      } catch {
+        // Not read again: the phone's own count stands.
+      }
+      void queryClient.invalidateQueries({ queryKey: ["my-key"] });
+      const reason = tally.first ? errorMessage(tally.first.error, "") : "";
+      const words = foundingDoneWords(issued, todo.length - issued, reason);
+      showAlert(words.title, words.message);
+    } finally {
+      endFoundingRun();
+    }
+  };
+  // Taken at the first tap, before anything is read: a second tap, or this page opened again meanwhile, starts
+  // nothing. Given back when there is nothing to issue, a read fails, or the admin cancels.
+  const askFounding = async () => {
+    if (!startFoundingRun()) return;
+    let members: FoundingMember[];
+    let records: KeyRecord[] | null;
+    try {
+      [members, records] = await Promise.all([fetchFoundingMembers(), keysNow()]);
     } catch (err) {
-      return showAlert("Couldn’t read the members", errorMessage(err, "No key was issued. Try again in a moment."));
+      endFoundingRun();
+      return showAlert("Couldn’t read the members and their keys", errorMessage(err, "No key was issued. Try again in a moment."));
     }
-    const todo = foundingIssues(members, slots, held);
-    if (todo.length === 0) {
-      return showAlert("Nothing to issue", "Every approved member numbered 1 to 100 already holds a key.");
+    if (records === null) {
+      endFoundingRun();
+      return showAlert("Couldn’t issue the keys", KEYS_NOT_READY);
     }
-    showAlert(
-      `Issue ${todo.length} ${todo.length === 1 ? "key" : "keys"}?`,
-      "Each approved member numbered 1 to 100 without a key gets their own number as their Nº. It shows on their profile and on their Wallet card.",
-      [
-        { text: "Issue", onPress: () => void runFounding(todo) },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
+    const plan = foundingIssues(members, records);
+    if (plan.issues.length === 0) {
+      endFoundingRun();
+      return showAlert("Nothing to issue", nothingToIssueWords(plan));
+    }
+    const ask = foundingAskWords(plan);
+    showAlert(ask.title, ask.message, [
+      { text: "Issue", onPress: () => void runFounding(plan.issues) },
+      { text: "Cancel", style: "cancel", onPress: endFoundingRun },
+    ]);
   };
 
   // After every hook: a member who is not an admin never sees this, even from a link.
@@ -208,10 +245,12 @@ export default function AdminKeys() {
       <Text style={styles.lead}>The first hundred keys. A member’s key shows on their profile, ready for Apple Wallet.</Text>
       <Text style={styles.summary}>{keysSummary(slots)}</Text>
       <Button
-        title={bulk ? `Issuing… ${bulk.done} of ${bulk.total}` : "Issue keys to the first hundred"}
+        title={run?.phase === "issuing" ? `Issuing… ${run.done} of ${run.total}` : "Issue keys to the first hundred"}
+        variant="secondary"
         small
-        disabled={bulk !== null || issue.isPending}
+        disabled={run !== null || issue.isPending}
         onPress={() => void askFounding()}
+        style={styles.bulk}
       />
       <TextInput
         inputAccessoryViewID={KEYBOARD_DONE}
@@ -243,7 +282,7 @@ export default function AdminKeys() {
                     <Button
                       title={suggested !== null ? `Issue ${keyNumberText(suggested)}…` : "Issue…"}
                       small
-                      disabled={issue.isPending}
+                      disabled={issue.isPending || run !== null}
                       onPress={() => askIssue(m)}
                     />
                   )
@@ -323,6 +362,7 @@ const styles = StyleSheet.create({
   head: { paddingTop: spacing.lg, paddingBottom: spacing.md },
   lead: { ...type.caption, paddingHorizontal: spacing.lg },
   summary: { ...type.body, fontVariant: ["tabular-nums"], paddingHorizontal: spacing.lg, marginTop: spacing.sm },
+  bulk: { alignSelf: "flex-start", marginHorizontal: spacing.lg, marginTop: spacing.md },
   input: {
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,

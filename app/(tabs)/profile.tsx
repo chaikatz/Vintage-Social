@@ -121,7 +121,7 @@ export default function OwnProfile() {
   );
   // A new member's first three, in place of "No photographs yet" while it is due.
   const firstThree = useFirstThree(userId, profile);
-  // Your key, once one has been handed to you (0057): one quiet line under your header. Null before 0057,
+  // Your key, once one has been issued to you (0057): one quiet line under your header. Null before 0057,
   // and for a member who holds none: no line at all.
   const myKey = useQuery({ queryKey: ["my-key", userId], queryFn: fetchMyKey, enabled: Boolean(userId), staleTime: 5 * 60_000 });
 
