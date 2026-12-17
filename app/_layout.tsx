@@ -146,6 +146,8 @@ export default function RootLayout() {
           <Stack.Screen name="blocked" options={{ title: "Blocked members" }} />
           {/* Changing your username (0056), from Settings' Username row. */}
           <Stack.Screen name="username" options={{ title: "Username" }} />
+          {/* Your key (0057), from the line on your own profile. */}
+          <Stack.Screen name="key" options={{ title: "Your key" }} />
           <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
           <Stack.Screen name="invites" options={{ title: "Invitations" }} />
           <Stack.Screen name="report" options={{ presentation: "modal", title: "Report" }} />
@@ -155,6 +157,9 @@ export default function RootLayout() {
           <Stack.Screen name="admin/members" options={{ title: "Members" }} />
           <Stack.Screen name="admin/growth" options={{ title: "Growth" }} />
           <Stack.Screen name="admin/launch" options={{ title: "Launch" }} />
+          {/* The first hundred keys (0057): an admin's Keys, and Reception at an evening. */}
+          <Stack.Screen name="admin/keys" options={{ title: "Keys" }} />
+          <Stack.Screen name="admin/reception" options={{ title: "Reception" }} />
         </Stack>
       </SessionProvider>
     </QueryClientProvider>
