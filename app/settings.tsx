@@ -30,12 +30,14 @@ import {
   type NotificationPrefs,
 } from "@/api/notifications";
 import { askForNotices, noticePermission, pushSupported, registerForPush, type NoticeStatus } from "@/utils/push";
-import { cancelDayNotices } from "@/utils/pushKept";
+import { cancelDayNotices, cancelPostReminders } from "@/utils/pushKept";
 import { onReturnFromBackground } from "@/utils/appReturn";
 import { libraryAccess, libraryNeverAsked, type LibraryAccess } from "@/utils/library";
 import { readDaySwitch, writeDaySwitch } from "@/memories/daySwitch";
 import { forgetDayCounts } from "@/memories/dayCounts";
 import { refreshDayNotices } from "@/memories/dayNotices";
+import { readPostReminderSwitch, writePostReminderSwitch } from "@/memories/postReminderSwitch";
+import { refreshPostReminders } from "@/memories/postReminders";
 import { deleteMyAccount } from "@/api/account";
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, supportMailto } from "@/config/launch";
 import { createSettingWriter } from "@/components/settingWriter";
@@ -208,6 +210,10 @@ export default function Settings() {
     } finally {
       asking.current = false;
       setNotices(await noticePermission());
+      // Allowed just now: the phone's own notices, On this day's and the reminders to post, set at once rather than
+      // at the next return to the app (each run reads the permission as it stands, and sets nothing without it).
+      void refreshDayNotices(userId, approvedRef.current, queryClient, { force: true });
+      void refreshPostReminders(userId, approvedRef.current, queryClient);
     }
   };
   // On: notifications first, asked here only if the phone never has been
@@ -241,6 +247,36 @@ export default function Settings() {
     } finally {
       asking.current = false;
       void refreshDayNotices(userId, approvedRef.current, queryClient, { force: true });
+    }
+  };
+
+  // Reminders to post, on unless turned off (src/memories/postReminders.ts).
+  // Off: every reminder taken back at once. On: notifications first, asked
+  // here only if the phone never has been (the member's own tap), as On this
+  // day's switch does; not allowed, the switch stays off.
+  const [remindOn, setRemindOn] = useState(() => readPostReminderSwitch(userId));
+  const toggleRemind = async (on: boolean) => {
+    if (!userId || asking.current) return;
+    asking.current = true;
+    try {
+      if (!on) {
+        setRemindOn(false);
+        writePostReminderSwitch(userId, false);
+        await cancelPostReminders();
+        return;
+      }
+      const before = await noticePermission();
+      let status = before.status;
+      if (status === "undetermined" && before.canAskAgain) status = await askForNotices(userId);
+      setNotices(await noticePermission());
+      if (status !== "granted") return;
+      setRemindOn(true);
+      writePostReminderSwitch(userId, true);
+    } catch (err) {
+      showAlert("Couldn’t change that", errorMessage(err, "Try again in a moment."));
+    } finally {
+      asking.current = false;
+      void refreshPostReminders(userId, approvedRef.current, queryClient);
     }
   };
 
@@ -648,6 +684,24 @@ export default function Settings() {
             accessibilityLabel="On this day from this iPhone"
             trackColor={{ true: colors.accent, false: colors.borderStrong }}
             thumbColor={dayOn ? colors.paperRaised : colors.knob}
+          />
+        </View>
+      ) : null}
+      {dayOffered ? (
+        <View style={styles.prefRow}>
+          <View style={styles.settingText}>
+            <Text style={styles.prefLabel}>Reminders to post</Text>
+            <Text style={styles.prefHint}>
+              In the evening, after a couple of days without a photograph, a quiet word to bring one. At most three a
+              week, and none on a day you post.
+            </Text>
+          </View>
+          <Switch
+            value={remindOn}
+            onValueChange={(on) => void toggleRemind(on)}
+            accessibilityLabel="Reminders to post"
+            trackColor={{ true: colors.accent, false: colors.borderStrong }}
+            thumbColor={remindOn ? colors.paperRaised : colors.knob}
           />
         </View>
       ) : null}

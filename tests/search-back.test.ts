@@ -51,6 +51,7 @@ vi.mock("@/navigation/tabAgain", () => ({ emitTabAgain: () => undefined }));
 vi.mock("@/utils/push", () => ({ usePushRegistration: () => undefined }));
 vi.mock("@/utils/presence", () => ({ usePresence: () => undefined }));
 vi.mock("@/memories/dayNotices", () => ({ useDayNotices: () => undefined }));
+vi.mock("@/memories/postReminders", () => ({ usePostReminders: () => undefined }));
 vi.mock("@/utils/feedPaper", () => ({ useFeedBackground: () => null }));
 vi.mock("@/utils/nameFace", () => ({ useNameTitleStyle: () => ({ fontSize: 17 }) }));
 

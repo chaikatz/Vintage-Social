@@ -5,8 +5,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { LibrarySource, PageRequest, TimeRange } from "@/darkroom/types";
 
 /**
- * On this day from this iPhone: off unless the member turns it on, worked
- * out on the phone from the library's counts alone, scheduled as the
+ * On this day from this iPhone: on unless the member turns it off (from
+ * build 79; off until turned on before), worked out on the phone from the
+ * library's counts alone, scheduled as the
  * phone's own notices for the fortnight ahead, and taken back when it is
  * turned off or the member signs out, the counts deleted with them. A day
  * the server's own memory would arrive on is left to it.
@@ -209,18 +210,46 @@ describe("what a notice says", () => {
 });
 
 describe("the switch", () => {
-  it("is off for everyone until they turn it on, and kept for each member", () => {
+  it("is on for everyone until they turn it off, and kept for each member", () => {
     h.disk.clear();
-    expect(readDaySwitch("u1")).toBe(false);
-    expect(readDaySwitch("")).toBe(false);
-    writeDaySwitch("u1", true);
     expect(readDaySwitch("u1")).toBe(true);
-    expect(readDaySwitch("u2")).toBe(false);
-    writeDaySwitch("u2", true);
+    expect(readDaySwitch("u2")).toBe(true);
+    // No member, no notices.
+    expect(readDaySwitch("")).toBe(false);
+    // Reading it writes nothing: a member who never chose is never written down as having chosen.
+    expect(h.disk.has("day-notices-on.json")).toBe(false);
     writeDaySwitch("u1", false);
     expect(readDaySwitch("u1")).toBe(false);
     expect(readDaySwitch("u2")).toBe(true);
+    writeDaySwitch("u2", true);
+    writeDaySwitch("u1", true);
+    expect(readDaySwitch("u1")).toBe(true);
+    writeDaySwitch("u1", false);
     expect(h.disk.get("day-notices-on.json")).toEqual({ u1: { v: 1, on: false }, u2: { v: 1, on: true } });
+  });
+
+  it("keeps the answer a member gave before it was on by default: on stays on, off stays off", () => {
+    // A file from build 78: one member turned it on, another on and then off again.
+    h.disk.set("day-notices-on.json", { u1: { v: 1, on: true }, u2: { v: 1, on: false } });
+    expect(readDaySwitch("u1")).toBe(true);
+    expect(readDaySwitch("u2")).toBe(false);
+    expect(readDaySwitch("u3")).toBe(true);
+  });
+
+  it("reads an answer it cannot make out, or a file that is not one, as no answer: on", () => {
+    h.disk.set("day-notices-on.json", { u1: { v: 2, on: false }, u2: { on: false }, u3: "off", u4: null });
+    for (const id of ["u1", "u2", "u3", "u4"]) expect(readDaySwitch(id), id).toBe(true);
+    h.disk.set("day-notices-on.json", ["not", "answers"]);
+    expect(readDaySwitch("u1")).toBe(true);
+  });
+
+  it("schedules a member who never chose, and nothing for one who turned it off", async () => {
+    h.disk.clear();
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual(["vintage.day.2027-03-01", "vintage.day.2027-03-05", "vintage.day.2027-03-08"]);
+    writeDaySwitch("u1", false);
+    await days.refreshDayNotices("u1", true, queries(), { force: true, now: MORNING });
+    expect(ids()).toEqual([]);
   });
 });
 
@@ -638,6 +667,7 @@ describe("keeping the phone's notices in step", () => {
   it("runs once a local day for each way things stand, unless the switch has just changed", async () => {
     const lib = library(PHOTOS);
     h.source = lib;
+    writeDaySwitch("u2", false);
     await days.refreshDayNotices("u2", true, queries(), { now: MORNING });
     expect(ids()).toEqual([]);
     writeDaySwitch("u2", true);
@@ -665,7 +695,8 @@ describe("taking them back", () => {
     expect(kept.DAY_NOTICE_PREFIX).toBe("vintage.day.");
     const src = code("src/utils/pushKept.ts");
     const after = src.slice(src.indexOf("export async function pushAfterSignedOut"));
-    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*forgetDayCounts\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
+    // Then the reminders to post (tests/post-reminders.test.ts), before anything of the token.
+    expect(after).toMatch(/\{\s*await cancelDayNotices\(\);\s*forgetDayCounts\(\);\s*await cancelPostReminders\(\);\s*currentToken = null;\s*if \(keptToken\(\) == null\) return;/);
   });
 
   it("on a sign-out while the library is still being counted: nothing scheduled for the member who left", async () => {
@@ -822,6 +853,9 @@ describe("in the source", () => {
       "dayNotices.ts",
       "dayPlace.ts",
       "daySwitch.ts",
+      "postReminderSwitch.ts",
+      "postReminderWords.ts",
+      "postReminders.ts",
     ]);
     for (const f of files) {
       const src = code(`src/memories/${f}`);
@@ -857,7 +891,7 @@ describe("in the source", () => {
     expect(day).toBeLessThan(body.indexOf("if (session === null) return"));
   });
 
-  it("is offered in Settings after the notification preferences, off until turned on, with its own words", () => {
+  it("is offered in Settings after the notification preferences, on until turned off, with its own words", () => {
     const settings = code("app/settings.tsx");
     const row = settings.slice(settings.indexOf("{dayOffered ? ("));
     expect(settings.indexOf("{dayOffered ? (")).toBeGreaterThan(settings.indexOf('["memories", "On this day", "One of your own, from this day in another year."]'));
