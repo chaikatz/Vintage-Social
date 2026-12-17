@@ -314,9 +314,10 @@ describe("the tokens, where they are used", () => {
         expect(sw, f).toContain(`thumbColor={${value} ? colors.paperRaised : colors.knob}`);
       }
     }
-    // Settings' four (Private account, Show my member number, the notifications' one, On this day from this iPhone), Post's,
+    // Settings' five (Private account, Show my member number, the notifications' one, On this day from this iPhone,
+    // Reminders to post: build 79), Post's,
     // and Share your year's two (Places, Date stamps; 1.4).
-    expect(seen).toBe(7);
+    expect(seen).toBe(8);
   });
 
   it("sets the shutter's ink only on the shutter, and the camera's on a photograph", () => {

@@ -23,8 +23,9 @@ export { parseTallies, type DayPlace, type DayTally } from "./dayCounts";
 /**
  * On this day from this iPhone: on a day the member's own library holds
  * photographs from in other years, a notice at ten in the morning that
- * opens the Memory Room on that day. Only when they turned it on in
- * Settings (off for everyone until then).
+ * opens the Memory Room on that day. On for every member who has not
+ * turned it off in Settings (./daySwitch.ts; off until turned on before
+ * build 79).
  *
  * Worked out on the phone: how many photographs each of the next fourteen
  * days holds in the years before, from counts alone, and nothing about
@@ -47,7 +48,8 @@ export { parseTallies, type DayPlace, type DayTally } from "./dayCounts";
  * not settled, and is looked for again on the next run.
  *
  * This file never asks for anything. Every condition is read as it
- * stands: the switch on, notifications allowed, the whole library shared
+ * stands: the switch on (as it is unless turned off), notifications
+ * already allowed, the whole library shared
  * (with a chosen few, a count says nothing of the day), the member let
  * in, an iPhone outside the demo. When any of them is not so, every
  * notice of this kind is taken back.
@@ -55,6 +57,11 @@ export { parseTallies, type DayPlace, type DayTally } from "./dayCounts";
  * A day the server's own memory (one of the member's posted photographs,
  * at 15:00 UTC) would arrive on is left to it, while they hear memories:
  * Settings promises a memory at most once a day.
+ *
+ * The reminders to post (./postReminders.ts) give way to these: never on
+ * a day one of these is set for. They wait for a run under way here
+ * (`dayNoticesSettled`), and are brought in step again whenever a run here
+ * has set the phone's notices, or taken them back (`onDayNoticesSet`).
  *
  * The counts are kept on the phone, so each day's run counts only the new
  * day (./dayCounts.ts). The notices are taken back, and the counts
@@ -256,6 +263,26 @@ const lastRun = new Map<string, string>();
 /** Each member's run under way, and how many times the notices had been taken back as it was asked for. */
 const running = new Map<string, { run: Promise<void>; generation: number }>();
 
+/** Told each time a run has brought the phone's notices of this kind in step, or taken them back. */
+const setListeners = new Set<() => void>();
+
+/** Hear each time a run here has set the phone's On this day notices, or taken them back. Returns the way to stop. */
+export function onDayNoticesSet(listener: () => void): () => void {
+  setListeners.add(listener);
+  return () => {
+    setListeners.delete(listener);
+  };
+}
+
+/**
+ * Resolves once the member's run under way, if any, has finished (never
+ * rejects): what is read of the phone's notices after it is what that run
+ * left there.
+ */
+export function dayNoticesSettled(userId: string): Promise<void> {
+  return running.get(userId)?.run ?? Promise.resolve();
+}
+
 /**
  * Bring the phone's notices in step: at most once a local day for each
  * way the conditions stand, unless `force` (the switch has just changed,
@@ -293,12 +320,14 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
   if (!hold) {
     await cancelDayNotices();
     lastRun.set(userId, stamp(false));
+    daySet();
     return;
   }
   const lib = darkroomSource();
   if (!lib) {
     await cancelDayNotices();
     lastRun.set(userId, stamp(false));
+    daySet();
     return;
   }
   // The room's own reading in the background line: the member's questions go first.
@@ -390,6 +419,18 @@ async function runDayNotices(userId: string, approved: boolean, queryClient: Que
     return;
   }
   lastRun.set(userId, stamp(true));
+  daySet();
+}
+
+/** Tell those listening that a run has set the phone's notices of this kind (or taken them back). */
+function daySet(): void {
+  for (const listener of [...setListeners]) {
+    try {
+      listener();
+    } catch {
+      // One listener's failure is not this run's.
+    }
+  }
 }
 
 /**

@@ -20,6 +20,7 @@ import { backOutOfSearch, useSearchUnderWay } from "@/navigation/searchBack";
 import { usePushRegistration } from "@/utils/push";
 import { usePresence } from "@/utils/presence";
 import { useDayNotices } from "@/memories/dayNotices";
+import { usePostReminders } from "@/memories/postReminders";
 import { useFeedBackground } from "@/utils/feedPaper";
 import { useNameTitleStyle } from "@/utils/nameFace";
 
@@ -44,8 +45,15 @@ export default function TabsLayout() {
   usePushRegistration(session?.user?.id, profileLoaded && profile?.status === "approved");
   // That the member opened the app today, once a UTC day, for the admins' totals.
   usePresence(session?.user?.id, profileLoaded && profile?.status === "approved");
-  // On this day from this iPhone, when the member turned it on: not known until the profile is read.
+  // On this day from this iPhone, unless the member turned it off: not known until the profile is read.
   useDayNotices(session?.user?.id, profileLoaded ? profile?.status === "approved" : null);
+  // Reminders to post, unless turned off: after On this day's, which they give way to. When the member was let in
+  // counts for one who has not posted yet.
+  usePostReminders(
+    session?.user?.id,
+    profileLoaded ? profile?.status === "approved" : null,
+    profile?.approved_at ?? profile?.created_at ?? null,
+  );
   // Editorial (Preview): while Home is in front, the tab bar is on the feed's paper too.
   const paper = useFeedBackground();
   // While a search is under way on Search, VoiceOver's escape (the two-finger scrub) does what Search's
