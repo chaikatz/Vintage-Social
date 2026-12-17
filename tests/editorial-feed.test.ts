@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Editorial (Preview), the trial layout of the feed.
  *
- * The two preferences first: the original feed on off-white paper unless
+ * The two preferences first: the editorial feed on off-white paper unless
  * the phone says otherwise, each kept in one small file and nowhere else.
  * Then, read from the source, the lines that keep the experiment a matter
  * of presentation: Home and the gallery hand either card the very same
@@ -153,44 +153,48 @@ describe("the feed layout preference", () => {
     __resetFeedLayoutForTest();
   });
 
-  it("is the original feed until the member chooses otherwise", () => {
-    expect(getFeedLayout()).toBe("original");
+  it("is the editorial feed until the member chooses otherwise", () => {
+    expect(getFeedLayout()).toBe("editorial");
     expect(phone.files.has(FILE)).toBe(false);
   });
 
-  it("offers Original first, then Editorial (no \"Preview\" in what members and App Review see)", () => {
-    expect(FEED_LAYOUTS.map((l) => l.value)).toEqual(["original", "editorial"]);
-    expect(FEED_LAYOUTS.map((l) => l.label)).toEqual(["Original", "Editorial"]);
+  it("offers Editorial first, the default, then Original (no \"Preview\" in what members and App Review see)", () => {
+    expect(FEED_LAYOUTS.map((l) => l.value)).toEqual(["editorial", "original"]);
+    expect(FEED_LAYOUTS.map((l) => l.label)).toEqual(["Editorial", "Original"]);
   });
 
   it("is kept on the phone, and read back at the next launch", () => {
+    setFeedLayout("original");
+    expect(phone.files.get(FILE)).toBe(JSON.stringify("original"));
+    __resetFeedLayoutForTest();
+    expect(getFeedLayout()).toBe("original");
     setFeedLayout("editorial");
     expect(phone.files.get(FILE)).toBe(JSON.stringify("editorial"));
     __resetFeedLayoutForTest();
     expect(getFeedLayout()).toBe("editorial");
-    setFeedLayout("original");
-    __resetFeedLayoutForTest();
-    expect(getFeedLayout()).toBe("original");
   });
 
-  it("reads anything it does not know as the original", () => {
-    expect(parseFeedLayout("editorial")).toBe("editorial");
-    for (const raw of ["original", "Editorial", "magazine", null, undefined, 1, {}]) {
-      expect(parseFeedLayout(raw)).toBe("original");
+  it("keeps a stored Original, and reads anything else as the editorial default", () => {
+    expect(parseFeedLayout("original")).toBe("original");
+    for (const raw of ["editorial", "Original", "magazine", null, undefined, 1, {}]) {
+      expect(parseFeedLayout(raw)).toBe("editorial");
     }
     phone.files.set(FILE, "not json");
+    expect(getFeedLayout()).toBe("editorial");
+    __resetFeedLayoutForTest();
+    phone.files.set(FILE, JSON.stringify("original"));
     expect(getFeedLayout()).toBe("original");
   });
 
   it("tells a mounted feed at once, and only when it changes", () => {
     const heard: string[] = [];
     const stop = __subscribeForTest(() => heard.push(getFeedLayout()));
-    setFeedLayout("editorial");
-    setFeedLayout("editorial");
     setFeedLayout("original");
-    stop();
+    setFeedLayout("original");
     setFeedLayout("editorial");
-    expect(heard).toEqual(["editorial", "original"]);
+    stop();
+    setFeedLayout("original");
+    expect(heard).toEqual(["original", "editorial"]);
   });
 
   it("asks nothing of the server, and is not forgotten at sign-out", () => {

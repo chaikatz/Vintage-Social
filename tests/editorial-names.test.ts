@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
 /**
@@ -74,6 +74,9 @@ const sources = () =>
     path.relative(root, file).split(path.sep).join("/"),
   );
 
+// Each test starts on Original and turns Editorial on where it tests it
+// (Editorial is the app's default from build 79).
+beforeEach(() => setFeedLayout("original"));
 afterEach(() => __resetFeedLayoutForTest());
 
 describe("the names' face", () => {
