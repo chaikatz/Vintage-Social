@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { inflateSync } from "node:zlib";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -30,9 +31,9 @@ loaders[".png"] = (module, file) => {
   module.exports = { testUri: path.basename(file) };
 };
 
-const { rn, clearDrawn, drawnOf } = await import("./helpers/rnStandIns");
+const { rn, clearDrawn, drawn, drawnOf } = await import("./helpers/rnStandIns");
 const { KEY3D_HTML } = await import("@/components/keys/key3dHtml.generated");
-const { Key3D, KEY3D_ASPECT } = await import("@/components/keys/Key3D");
+const { Key3D, KEY3D_ASPECT, KEY_IN_FRAME, KEY_IN_STILL, stillFrame } = await import("@/components/keys/Key3D");
 const server = "react-dom/server";
 const { renderToStaticMarkup } = (await import(/* @vite-ignore */ server)) as { renderToStaticMarkup: (element: unknown) => string };
 
@@ -55,6 +56,47 @@ function cutFor(window: Record<string, unknown>): Cut {
   return JSON.parse(JSON.stringify(window.keyCut)) as Cut;
 }
 const cutOf = (keyNo?: unknown) => cutFor(keyNo === undefined ? {} : { KEY_NO: keyNo });
+
+/** The bounds of a PNG's ink (alpha over 40 of 255), as fractions of the picture: an 8-bit RGBA PNG, not interlaced. */
+function inkOf(png: Buffer) {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  expect([png[24], png[25], png[28]]).toEqual([8, 6, 0]);
+  const parts: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString("ascii", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(parts));
+  const stride = width * 4;
+  const rows: Buffer[] = [];
+  let left = width, right = -1, top = height, bottom = -1;
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    const up = rows[y - 1];
+    for (let i = 0; i < stride; i++) {
+      const a = i >= 4 ? line[i - 4] : 0;
+      const b = up ? up[i] : 0;
+      const c = up && i >= 4 ? up[i - 4] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      const add = [0, a, b, (a + b) >> 1, paeth][filter];
+      line[i] = (line[i] + add) & 0xff;
+    }
+    rows.push(line);
+    for (let x = 0; x < width; x++) {
+      if (line[x * 4 + 3] > 40) {
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+  }
+  return { width, height, left: left / width, right: (right + 1) / width, top: top / height, bottom: (bottom + 1) / height };
+}
 
 describe("the key's page is up to date and self-contained", () => {
   it("is exactly what scripts/key3d-html.mjs makes from the page and the vendored three.js (--check)", () => {
@@ -265,7 +307,89 @@ describe("Key3D, the key in the app", () => {
   it("is one picture to VoiceOver, named with the key's number", () => {
     const { box } = draw(14);
     expect(box.props).toMatchObject({ accessible: true, accessibilityRole: "image", accessibilityLabel: "Your key, number 14" });
-    expect(drawnOf("Animated.View")[0].props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    // The still and the page inside it are both hidden: one picture, said once.
+    const layers = drawnOf("Animated.View");
+    expect(layers).toHaveLength(2);
+    for (const layer of layers) {
+      expect(layer.props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" });
+    }
+  });
+
+  it("holds the still in the key's place while the page draws, under the web view, so the key is never an empty space (build 79)", () => {
+    const { web, still } = draw(14);
+    expect(web).toBeDefined();
+    expect(still).toBeDefined();
+    expect(still.props.source).toEqual({ testUri: "key.png" });
+    expect(still.props.contentFit).toBe("contain");
+    // Set where the turning key will stand, not across the whole box.
+    const frame = stillFrame();
+    const pct = (f: number) => `${Math.round(f * 10000) / 100}%`;
+    expect(still.style).toEqual({ position: "absolute", left: pct(frame.left), top: pct(frame.top), width: pct(frame.width), height: pct(frame.height) });
+    // Drawn first, so the page lies over it; it takes no touch, so a finger on the key reaches the page.
+    const order = drawn.map((d) => d.type);
+    expect(order.indexOf("Image")).toBeLessThan(order.indexOf("WebView"));
+    const [stillLayer, webLayer] = drawnOf("Animated.View");
+    expect(stillLayer.props.pointerEvents).toBe("none");
+    expect(webLayer.props.pointerEvents).toBeUndefined();
+    // Both fill the key's box, each under an opacity that moves, the page's from nothing as it reports the key drawn.
+    expect(stillLayer.style).toMatchObject({ position: "absolute", top: 0, bottom: 0 });
+    expect(webLayer.style).toMatchObject({ position: "absolute", top: 0, bottom: 0 });
+    expect(typeof stillLayer.style.opacity).toBe("object");
+    expect(typeof webLayer.style.opacity).toBe("object");
+  });
+
+  it("fades the turning key in over the still, which stays whole under it and goes once the key is fully there; a new page brings it back", () => {
+    const stage = code("src/components/keys/Key3D.tsx");
+    // Whole while the key comes up (no dimming midway, as two halves over each other would), gone once it is up.
+    expect(stage).toContain("const opacity = useRef(new Animated.Value(0)).current;");
+    expect(stage).toContain("const stillOpacity = useMemo(() => opacity.interpolate({ inputRange: [0, 0.99, 1], outputRange: [1, 1, 0] }), [opacity]);");
+    expect(stage).toContain("style={[StyleSheet.absoluteFill, { opacity: onlyStill ? 1 : stillOpacity }]}");
+    expect(stage).toContain("style={[StyleSheet.absoluteFill, { opacity }]}");
+    // Up only once the page says "ready"; a new number or appearance sets it back to nothing, so the still shows again.
+    expect(stage).toMatch(/if \(!ready\) \{\s*opacity\.setValue\(0\);\s*return;\s*\}\s*Animated\.timing\(opacity, \{ toValue: 1, duration: 400, useNativeDriver: true \}\)\.start\(\);/);
+    // One still, in one place, whichever way the page goes: no second picture to blink in when the page fails.
+    expect(stage.match(/<Image /g)).toHaveLength(1);
+    expect(stage).toMatch(/\{onlyStill \? null : \(\n\s+<Animated\.View/);
+  });
+
+  it("lays the still's key exactly on the turning key's first frame, in the still's own shape", () => {
+    const f = stillFrame();
+    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-9);
+    near(f.left + KEY_IN_STILL.left * f.width, KEY_IN_FRAME.left);
+    near(f.left + KEY_IN_STILL.right * f.width, KEY_IN_FRAME.right);
+    near(f.top + KEY_IN_STILL.top * f.height, KEY_IN_FRAME.top);
+    near(f.top + KEY_IN_STILL.bottom * f.height, KEY_IN_FRAME.bottom);
+    // Neither stretched nor squeezed: in the key's box the still keeps its own 1320 by 400 to within a hair.
+    expect(Math.abs((f.width * KEY3D_ASPECT) / f.height - 1320 / 400)).toBeLessThan(0.01);
+    // Inside the box, and the size the page draws the key: about three quarters of the box's width.
+    expect(f.left).toBeGreaterThanOrEqual(0);
+    expect(f.top).toBeGreaterThanOrEqual(0);
+    expect(f.left + f.width).toBeLessThanOrEqual(1);
+    expect(f.top + f.height).toBeLessThanOrEqual(1);
+    expect(KEY_IN_FRAME.right - KEY_IN_FRAME.left).toBeCloseTo(0.73, 2);
+  });
+
+  it("knows where the key's ink is in the still, read from the picture itself", () => {
+    const ink = inkOf(readFileSync(path.join(root, "assets/brand/key.png")));
+    expect(ink.width).toBe(1320);
+    expect(ink.height).toBe(400);
+    for (const side of ["left", "right", "top", "bottom"] as const) expect(Math.abs(ink[side] - KEY_IN_STILL[side]), side).toBeLessThan(0.004);
+  });
+
+  it("was measured against the page's framing as it is: re-measure KEY_IN_FRAME if the page frames the key otherwise", () => {
+    expect(PAGE).toContain("var FRAME_W = 4.9, FRAME_H = 2.9, DIST = 9;");
+    expect(PAGE).toContain("var visible = Math.max(FRAME_H, FRAME_W / camera.aspect);");
+    expect(PAGE).toContain("var angle = -0.3, spin = 0,");
+    expect(PAGE).toContain("camera.position.set(0, 0.15, 9);");
+  });
+
+  it("shows the still alone, fully, where the page cannot draw", () => {
+    const { web, still } = draw(0);
+    expect(web).toBeUndefined();
+    expect(still).toBeDefined();
+    const layers = drawnOf("Animated.View");
+    expect(layers).toHaveLength(1);
+    expect(layers[0].style.opacity).toBe(1);
   });
 
   it("shows the still, never another member's number, for anything but a whole number from 1", () => {
@@ -285,7 +409,8 @@ describe("Key3D, the key in the app", () => {
     expect(stage).toContain("onError={() => setFailed(true)}");
     expect(stage).toContain("onContentProcessDidTerminate={() => setFailed(true)}");
     expect(stage).toContain("const t = setTimeout(() => setFailed(true), GIVE_UP_MS);");
-    expect(stage).toMatch(/\{showStill \? \(\n\s+<Image source=\{STILL\}/);
+    expect(stage).toContain("const onlyStill = page === null || failed;");
+    expect(stage).toMatch(/<Image source=\{STILL\} style=\{styles\.still\} contentFit="contain" transition=\{200\} \/>/);
     // A checked whole number is the only thing written into the injected script.
     expect(stage).toContain("return Number.isSafeInteger(keyNo) && keyNo >= 1 ? keyNo : null;");
     expect(stage).toContain("injectedJavaScriptBeforeContentLoaded={`window.KEY_NO = ${n}; window.KEY_SHADOW = ${!onBlack}; true;`}");
