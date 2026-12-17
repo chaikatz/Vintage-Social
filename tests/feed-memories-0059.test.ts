@@ -259,3 +259,16 @@ describe("the app and the database name the same function", () => {
     expect(read("src/types/db.ts")).toMatch(/feed_memories: \{\s*Args: \{ p_tz: string \};\s*Returns: PostRow\[\];\s*\};/);
   });
 });
+
+describe("never a house account's", () => {
+  it("leaves out the house accounts' posts, whose sample dates are made up", () => {
+    expect(body).toMatch(
+      /select coalesce\(array_agg\(a\.id\), '\{\}'::uuid\[\]\)\s+into v_authors\s+from unnest\(v_authors\) as a\(id\)\s+where not exists \(select 1 from public\.profiles pr where pr\.id = a\.id and pr\.is_house\);/,
+    );
+    // Before the oldest post is looked for, so the years are the members' own.
+    expect(body.indexOf("pr.is_house")).toBeLessThan(body.indexOf("into v_oldest"));
+    const harness = read("supabase/tests/39_feed_memories_0059.sql");
+    expect(harness).toMatch(/'g9 1y house'/);
+    expect(harness).toMatch(/set is_house = true where id = 'e5900000-0000-4000-8000-000000000009'/);
+  });
+});

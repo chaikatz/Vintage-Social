@@ -3,7 +3,8 @@
 -- What. public.feed_memories(p_tz text): the posts of the caller's own home
 -- feed that went up on today's date in an earlier year, for the top of Home
 -- ("One year ago today", build 79). Exactly the feed's posts: the caller's
--- own and those of the members they follow (accepted follows), live ones
+-- own and those of the members they follow (accepted follows), never a
+-- house account's (their sample posts are dated back), live ones
 -- only (removed_at is null), read as feed_page (0025) reads them, under
 -- every policy on posts and follows; of those, the ones whose posting time
 -- (created_at) falls on today's month and day in an earlier year, in the
@@ -167,6 +168,14 @@ begin
   from public.follows f
   where f.follower_id = v_me
     and f.status = 'accepted';
+
+  -- Never a house account's: the club's sample posts were dated back when
+  -- they were made (supabase/production/08_house_accounts.sql), so a year
+  -- ago on one is not the club's history. As the caller reads profiles.
+  select coalesce(array_agg(a.id), '{}'::uuid[])
+    into v_authors
+  from unnest(v_authors) as a(id)
+  where not exists (select 1 from public.profiles pr where pr.id = a.id and pr.is_house);
 
   -- The oldest live post of the caller's feed, through the same policies:
   -- one look a member, the oldest of theirs (posts_author_idx). No year

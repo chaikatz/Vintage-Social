@@ -2,7 +2,8 @@
 -- today, as PostgreSQL runs it.
 --
 -- feed_memories gives each member exactly the posts of their own home feed
--- (feed_page, 0025, under every policy on posts and follows) that went up
+-- (feed_page, 0025, under every policy on posts and follows), never a house
+-- account's (their sample posts are dated back), that went up
 -- on today's date in an earlier year, in the zone they name, newest first,
 -- six at most; and nobody else anything. Checked against the feed itself:
 -- the member's feed_page, filtered by the date the way a person reads one
@@ -77,7 +78,8 @@ language sql
 as $fn$
   select format($q$
     select f.id from public.feed_page(100) f
-     where extract(year from (f.created_at at time zone %1$L)) < extract(year from (now() at time zone %1$L))
+     where not exists (select 1 from public.profiles pr where pr.id = f.author_id and pr.is_house)
+       and extract(year from (f.created_at at time zone %1$L)) < extract(year from (now() at time zone %1$L))
        and (to_char(f.created_at at time zone %1$L, 'MM-DD') = to_char(now() at time zone %1$L, 'MM-DD')
             or (to_char(now() at time zone %1$L, 'MM-DD') = '02-28'
                 and to_char(f.created_at at time zone %1$L, 'MM-DD') = '02-29'
@@ -104,7 +106,7 @@ $fn$;
 insert into auth.users (id, email, raw_user_meta_data)
 select ('e5900000-0000-4000-8000-00000000000' || n)::uuid, 'memory' || n || '@memories.test',
        jsonb_build_object('username', 'memory.member' || n)
-from generate_series(1, 8) n
+from generate_series(1, 9) n
 union all
 select ('e5900000-0000-4000-8000-0000000000' || z)::uuid, 'zone' || z || '@memories.test',
        jsonb_build_object('username', 'memory.zone' || z)
@@ -112,6 +114,8 @@ from (values ('21'), ('22')) v(z);
 update public.profiles set status = 'approved', approved_at = now()
  where id::text like 'e5900000-0000-4000-8000-0000000000__' and id::text !~ '0[67]$';
 update public.profiles set status = 'suspended' where id = 'e5900000-0000-4000-8000-000000000006';
+-- g9 is a house account, its sample post dated back a year: never a memory.
+update public.profiles set is_house = true where id = 'e5900000-0000-4000-8000-000000000009';
 update public.profiles set is_private = true
  where id in ('e5900000-0000-4000-8000-000000000003', 'e5900000-0000-4000-8000-000000000004');
 
@@ -121,6 +125,7 @@ insert into public.follows (follower_id, followee_id, status) values
   ('e5900000-0000-4000-8000-000000000001', 'e5900000-0000-4000-8000-000000000004', 'pending'),
   ('e5900000-0000-4000-8000-000000000001', 'e5900000-0000-4000-8000-000000000005', 'accepted'),
   ('e5900000-0000-4000-8000-000000000001', 'e5900000-0000-4000-8000-000000000006', 'accepted'),
+  ('e5900000-0000-4000-8000-000000000001', 'e5900000-0000-4000-8000-000000000009', 'accepted'),
   ('e5900000-0000-4000-8000-000000000002', 'e5900000-0000-4000-8000-000000000001', 'accepted'),
   ('e5900000-0000-4000-8000-000000000021', 'e5900000-0000-4000-8000-000000000022', 'accepted');
 
@@ -145,6 +150,7 @@ insert into m59_posts (name, author, at) values
   ('g5 1y blocked',    'e5900000-0000-4000-8000-000000000005', tests.m59_at(1, 0, '23:53', 'UTC')),
   ('g8 1y unfollowed', 'e5900000-0000-4000-8000-000000000008', tests.m59_at(1, 0, '23:54', 'UTC')),
   ('g1 1y removed own','e5900000-0000-4000-8000-000000000001', tests.m59_at(1, 0, '23:55', 'UTC')),
+  ('g9 1y house',      'e5900000-0000-4000-8000-000000000009', tests.m59_at(1, 0, '23:56', 'UTC')),
   -- Memories: a private member followed, the reader's own, a suspended member's (as the feed has them).
   ('g3 1y private',    'e5900000-0000-4000-8000-000000000003', tests.m59_at(1, 0, '09:00', 'UTC')),
   ('g1 2y own',        'e5900000-0000-4000-8000-000000000001', tests.m59_at(2, 0, '23:59', 'UTC')),
@@ -211,7 +217,7 @@ select 'never a memory nobody may be shown, nor today''s: ' || m.name,
 from m59_posts m, m59_said s
 where s.who = 'g1' and s.tz = 'UTC'
   and m.name in ('g2 1y removed', 'g2 1y reported', 'g4 1y pending', 'g5 1y blocked', 'g8 1y unfollowed',
-                 'g1 1y removed own', 'g2 today', 'g7 1y applied')
+                 'g1 1y removed own', 'g2 today', 'g7 1y applied', 'g9 1y house')
 order by m.name;
 
 insert into tests.results (name, expected, actual)
