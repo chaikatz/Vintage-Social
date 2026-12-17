@@ -153,8 +153,14 @@ export default function RootLayout() {
           <Stack.Screen name="blocked" options={{ title: "Blocked members" }} />
           {/* Changing your username (0056), from Settings' Username row. */}
           <Stack.Screen name="username" options={{ title: "Username" }} />
-          {/* Your key (0057), from the line on your own profile. */}
-          <Stack.Screen name="key" options={{ title: "Your key" }} />
+          {/* Your key (0057), from the key above your invitation card. A
+              finger turns the key from side to side, so the back swipe is
+              off here, from the edge as well as anywhere else: a drag on
+              the key only turns it, and leaving is the header's back
+              button. Nothing on this page holds a pop (no "Discard?"), so
+              the system's button is kept: what stuck on New post on iOS 26
+              was a pop held and cancelled (src/navigation/composeBack.tsx). */}
+          <Stack.Screen name="key" options={{ title: "Your key", gestureEnabled: false, fullScreenGestureEnabled: false }} />
           <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
           <Stack.Screen name="invites" options={{ title: "Invitations" }} />
           <Stack.Screen name="report" options={{ presentation: "modal", title: "Report" }} />
