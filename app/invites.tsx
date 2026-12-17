@@ -9,6 +9,7 @@ import { useRouter } from "expo-router";
 import { Screen } from "@/components/Screen";
 import { useSession } from "@/providers/SessionProvider";
 import { LoadFailed } from "@/components/LoadFailed";
+import { InvitationDrawing } from "@/components/InvitationDrawing";
 import { MarkStage } from "@/components/MarkStage";
 import { NoticeOffer } from "@/components/NoticeOffer";
 import { UserRow } from "@/components/UserRow";
@@ -58,7 +59,9 @@ export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
  * invitation waits under "Not used yet", where it can be cancelled by hand.
  *
  * The card is what the recipient sees on the way in — the V on cream — so
- * a member knows what they are handing over. The actions are words with
+ * a member knows what they are handing over. Its words and its V are
+ * printed over the owner's faint pencil drawing of an evening in a ballroom
+ * (InvitationDrawing), edge to edge. The actions are words with
  * the short rule, as they are at the door. A member's old shared link,
  * from before invitations were made one at a time, is shown while it
  * still lets people in, and can be closed.
@@ -197,6 +200,8 @@ export default function Invitations() {
         ) : null}
         {/* What the other person receives, shown to the person sending it. */}
         <View style={styles.card}>
+          {/* The ballroom, faint, behind everything the card says: first, so all of it is printed over the drawing. */}
+          <InvitationDrawing radius={radii.sm} />
           <Wordmark style={styles.cardBrand} tagline="Members only" />
           <MarkStage height={140} fill={1.15} style={styles.cardMark} />
           <Text style={styles.cardEyebrow}>By invitation</Text>
@@ -309,7 +314,9 @@ const styles = StyleSheet.create({
   // brighter than the paper, with a fine edge and a soft shadow under it,
   // the way a printed invitation casts one on a desk. (On the dark print
   // the shadow is lost on black; the raised stock and its edge carry it
-  // there.)
+  // there.) The drawing behind its words is clipped to these corners inside
+  // the card (InvitationDrawing), not by the card itself, which would clip
+  // the shadow on the iPhone.
   card: {
     backgroundColor: colors.paperRaised,
     borderWidth: StyleSheet.hairlineWidth,
