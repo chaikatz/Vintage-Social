@@ -10,6 +10,7 @@ import { useNotificationTaps } from "@/utils/push";
 import { KeyboardDone } from "@/components/KeyboardDone";
 import { startOutbox } from "@/uploads";
 import { releaseImagesInBackground } from "@/utils/imageMemory";
+import { composeHeaderLeft } from "@/navigation/composeBack";
 
 // A page that breaks while it is drawn shows the recover page instead of
 // closing the app (src/navigation/Recover.tsx).
@@ -91,13 +92,19 @@ export default function RootLayout() {
             options={{ headerShown: false, title: "Home", gestureEnabled: false, fullScreenGestureEnabled: false }}
           />
           {/* Composing is the one screen a stray swipe must not throw away:
-              the back gesture is off here, so leaving is a deliberate tap. */}
+              the back gesture is off here, so leaving is a deliberate tap.
+              The tap is on the app's own back button, never the system's,
+              which stuck on iOS 26 once it had asked "Discard this post?"
+              (src/navigation/composeBack.tsx). Set here as well as by the
+              screen, so its header has the way back from the first frame. */}
           <Stack.Screen
             name="compose"
-            options={({ route }) => ({
+            options={({ route, navigation }) => ({
               title: "New post",
               gestureEnabled: false,
               fullScreenGestureEnabled: false,
+              headerBackVisible: false,
+              headerLeft: composeHeaderLeft(navigation),
               // Developed from the Darkroom: the print stays where it was
               // and the lights come up around it, rather than a new page
               // sliding over the room. Quicker than the room's own fade in,

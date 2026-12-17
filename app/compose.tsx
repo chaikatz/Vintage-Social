@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useNavigation, usePreventRemove } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { showAlert } from "@/utils/alert";
 import * as Crypto from "expo-crypto";
@@ -53,11 +53,14 @@ import {
   buildPostDraft,
   createShareGuard,
   developForPost,
+  hasWritten,
   type ComposeChoices,
+  type ComposePhase,
   type Developed,
   type DevelopInput,
   type PlaceInput,
 } from "@/utils/composeDraft";
+import { useComposeBack } from "@/navigation/composeBack";
 
 // An editor that breaks as it draws breaks only the editor, with the way back on its
 // page: the header hides its back button while a post develops (src/navigation/Recover.tsx).
@@ -85,9 +88,6 @@ const TRAY_QUALITY = 0.85;
  */
 const STILL_MAX_SIDE = 2048;
 const STILL_QUALITY = 0.9;
-
-/** Where Share is: choosing, developing the film into the photograph, or handed to the outbox. */
-type Phase = "editing" | "developing" | "posted";
 
 /** A picture on this phone and its pixel size. */
 interface Frame {
@@ -201,7 +201,7 @@ export default function Compose() {
   const [postId] = useState(() => Crypto.randomUUID());
   // Checked and set in the tap itself; the button only disables after a render.
   const [guard] = useState(createShareGuard);
-  const [phase, setPhase] = useState<Phase>("editing");
+  const [phase, setPhase] = useState<ComposePhase>("editing");
   const busy = phase !== "editing";
   // Said under the button while the film is being developed, the one wait
   // left on this screen. A spinner alone reads as stuck.
@@ -296,31 +296,14 @@ export default function Compose() {
   const previewRatio = width && height ? Math.min(Math.max(width / height, 4 / 5), 1.91) : 1;
 
   // The back gesture is off for this screen (see app/_layout.tsx) because a
-  // stray swipe threw away a post someone had set up. The header button
-  // still works, and asks first once there are words worth keeping. While
-  // the film is being developed the post is half made, so leaving is held
-  // and the back button is not offered; once the outbox has the post the
-  // screen may go, and does.
-  const hasWritten = caption.trim().length > 0 || location.trim().length > 0;
-  usePreventRemove(phase === "developing" || (phase === "editing" && hasWritten), ({ data }) => {
-    // A render behind the guard: the post is already in the outbox.
-    if (guard.state === "shared") {
-      navigation.dispatch(data.action);
-      return;
-    }
-    if (guard.state === "sharing") return;
-    showAlert("Discard this post?", "Your caption and location will be lost.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: () => navigation.dispatch(data.action),
-      },
-    ]);
-  });
-  useEffect(() => {
-    navigation.setOptions({ headerBackVisible: phase === "editing" });
-  }, [navigation, phase]);
+  // stray swipe threw away a post someone had set up. The header's back
+  // button always works: it leaves at once with nothing written, and asks
+  // first once there are words worth keeping. While the film is being
+  // developed the post is half made, so leaving is held and the button is
+  // not offered; that ends either way, posted (the screen goes Home) or
+  // back at editing (the button comes back). The button is the app's own,
+  // not the system's, which stuck on iOS 26 (src/navigation/composeBack.tsx).
+  useComposeBack({ phase, written: hasWritten(caption, location), guard });
 
   // Home, once the outbox has the post. Done after the render that turned
   // the discard prompt off, so leaving is never mistaken for discarding.
@@ -363,49 +346,53 @@ export default function Compose() {
     const userId = session?.user?.id;
     if (!userId || !guard.begin()) return;
     const toHome = perfStart("post.tap→home");
-    Keyboard.dismiss();
-
-    // Everything the post will say, as it stands at the tap. The screen is
-    // frozen from here (see the scroll content below), and nothing later
-    // reads the live state, so a word typed or a film tapped during the
-    // bake can neither go missing nor disagree with the pixels.
-    const kind = isVideo ? "video" : "photo";
-    const placeInput: PlaceInput =
-      place?.kind === "place"
-        ? { kind: "place", fields: placeFields(place.place) }
-        : place?.kind === "text"
-          ? { kind: "text", text: place.text }
-          : null;
-    const choices: ComposeChoices = {
-      postId,
-      userId,
-      kind,
-      duration: params.duration,
-      filterId,
-      showDateStamp: stampOn,
-      caption,
-      takenAt,
-      place: placeInput,
-      tagIds: tags.map((t) => t.id),
-      tagNames: Object.fromEntries(tags.map((t) => [t.id, t.username])),
-      assetId: params.assetId ?? null,
-      author: authorFrom(profile, userId),
-    };
-    const develop: DevelopInput = {
-      kind,
-      uri,
-      width,
-      height,
-      filterId,
-      renderFailed,
-      canBakeVideo: canBakeVideo(),
-      demo: isDemoMode(),
-    };
-
-    setPhase("developing");
-    if (bakesOnScreen(develop)) setStage("Developing…");
     let developed: Developed | null = null;
+    // From the guard on, everything is inside the try: however Share fails,
+    // the guard opens again and the screen is back at editing, with Share
+    // and the way back offered. Nothing can leave it half shared.
     try {
+      Keyboard.dismiss();
+
+      // Everything the post will say, as it stands at the tap. The screen is
+      // frozen from here (see the scroll content below), and nothing later
+      // reads the live state, so a word typed or a film tapped during the
+      // bake can neither go missing nor disagree with the pixels.
+      const kind = isVideo ? "video" : "photo";
+      const placeInput: PlaceInput =
+        place?.kind === "place"
+          ? { kind: "place", fields: placeFields(place.place) }
+          : place?.kind === "text"
+            ? { kind: "text", text: place.text }
+            : null;
+      const choices: ComposeChoices = {
+        postId,
+        userId,
+        kind,
+        duration: params.duration,
+        filterId,
+        showDateStamp: stampOn,
+        caption,
+        takenAt,
+        place: placeInput,
+        tagIds: tags.map((t) => t.id),
+        tagNames: Object.fromEntries(tags.map((t) => [t.id, t.username])),
+        assetId: params.assetId ?? null,
+        author: authorFrom(profile, userId),
+      };
+      const develop: DevelopInput = {
+        kind,
+        uri,
+        width,
+        height,
+        filterId,
+        renderFailed,
+        canBakeVideo: canBakeVideo(),
+        demo: isDemoMode(),
+      };
+
+      setPhase("developing");
+      if (bakesOnScreen(develop)) setStage("Developing…");
+      // Never fails, and always answers: a bake that does not, in time, posts the photograph unbaked.
       developed = await developForPost(develop, bakeOnScreen);
       setStage(null);
       // A file copy and a small record on this phone; the outbox takes it

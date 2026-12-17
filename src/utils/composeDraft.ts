@@ -11,8 +11,9 @@ import type { ProfileRow } from "@/types/db";
  * leave. Now compose does only what needs the screen, which is developing a
  * photograph's film through the on-screen renderer, and hands the rest to
  * the outbox as one `PostDraft`. These are the pieces of that hand-over
- * that are plain logic: the guard against a second tap, the develop
- * decision, the clip length the database will accept, and the draft itself
+ * that are plain logic: the guard against a second tap, what leaving the
+ * screen does at each point of it, the develop decision and its longest
+ * wait, the clip length the database will accept, and the draft itself
  * built from the choices as they stood at the tap. They live here so they
  * can be tested without a phone.
  */
@@ -96,6 +97,49 @@ export function createShareGuard(): ShareGuard {
 }
 
 // ---------------------------------------------------------------------------
+// The way back
+// ---------------------------------------------------------------------------
+
+/** Where Share is: choosing, developing the film into the photograph, or handed to the outbox. */
+export type ComposePhase = "editing" | "developing" | "posted";
+
+/**
+ * What leaving New post does now: go at once, ask "Discard this post?"
+ * first, or wait while the film is developed (the screen then goes by
+ * itself once the outbox has the post, or Share is offered again).
+ */
+export type Leaving = "leave" | "ask" | "hold";
+
+/** A caption or a place: words that would be lost by leaving. Tags and the film are a tap to choose again. */
+export function hasWritten(caption: string, location: string): boolean {
+  return caption.trim().length > 0 || location.trim().length > 0;
+}
+
+/**
+ * What leaving the screen does, for the screen as it stands. Only a post
+ * being developed is held, and that phase always ends: in the outbox
+ * (posted, which leaves) or back at editing. The guard is read too, live,
+ * since it changes in the tap, before React renders: a post the outbox
+ * already has leaves even before the render that says so. A guard left
+ * "sharing" while the screen is editing is never a reason to hold, so no
+ * state of the guard can keep the member on the screen.
+ */
+export function leaving({ phase, share, written }: { phase: ComposePhase; share: ShareState; written: boolean }): Leaving {
+  if (phase === "posted" || share === "shared") return "leave";
+  if (phase === "developing") return "hold";
+  return written ? "ask" : "leave";
+}
+
+/**
+ * Whether the header offers the way back: whenever the post can still be
+ * edited. Hidden while it is developed, which ends, and once posted, when
+ * the screen is already on its way Home.
+ */
+export function backOffered(phase: ComposePhase): boolean {
+  return phase === "editing";
+}
+
+// ---------------------------------------------------------------------------
 // Developing
 // ---------------------------------------------------------------------------
 
@@ -142,13 +186,22 @@ export function bakesOnScreen(input: Pick<DevelopInput, "kind" | "filterId" | "r
 }
 
 /**
- * The develop phase of Share. It never fails: a bake that cannot happen
- * (the renderer is still loading, lost its context, or read an empty
- * texture) must not cost the post. The photograph then goes as it is,
- * marked unbaked, and wears its film on screen until someone opens it, the
- * way an unbaked post always has.
+ * The longest Share waits for the on-screen bake. A bake takes well under
+ * a second, and waits at most two for the renderer to be ready; one that
+ * never answers (a snapshot the GL view never returns) would leave the
+ * screen developing for good, with the way back held. Past this the post
+ * goes unbaked, as for any bake that fails.
  */
-export async function developForPost(input: DevelopInput, bake: BakeOnScreen): Promise<Developed> {
+export const DEVELOP_WAIT_MS = 20_000;
+
+/**
+ * The develop phase of Share. It never fails, and always ends: a bake that
+ * cannot happen (the renderer is still loading, lost its context, read an
+ * empty texture, or does not answer within `waitMs`) must not cost the
+ * post. The photograph then goes as it is, marked unbaked, and wears its
+ * film on screen until someone opens it, the way an unbaked post always has.
+ */
+export async function developForPost(input: DevelopInput, bake: BakeOnScreen, waitMs: number = DEVELOP_WAIT_MS): Promise<Developed> {
   const asIs = { sourceUri: input.uri, sourceWidth: positive(input.width), sourceHeight: positive(input.height) };
   if (input.kind === "video") {
     // The clip goes as picked; the outbox runs the native bake, which does
@@ -160,7 +213,7 @@ export async function developForPost(input: DevelopInput, bake: BakeOnScreen): P
   if (isNoFilter(input.filterId)) return { ...asIs, filterBaked: true, bakeVideo: false };
   if (input.renderFailed) return { ...asIs, filterBaked: false, bakeVideo: false };
   try {
-    const out = await bake();
+    const out = await answeredWithin(bake(), waitMs);
     if (out && typeof out.uri === "string" && out.uri && positive(out.width) && positive(out.height)) {
       return { sourceUri: out.uri, sourceWidth: out.width, sourceHeight: out.height, filterBaked: true, bakeVideo: false };
     }
@@ -172,6 +225,28 @@ export async function developForPost(input: DevelopInput, bake: BakeOnScreen): P
 
 function positive(n: number | null | undefined): number | null {
   return n != null && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * The promise's answer, or undefined once `ms` have passed without one.
+ * The timer goes either way, so nothing is left running after the bake.
+ * A bake that answers later is the screen's to delete (compose keeps
+ * every file it makes and deletes them as it goes).
+ */
+function answeredWithin<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(undefined), Number.isFinite(ms) ? Math.max(0, ms) : 0);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (reason: unknown) => {
+        clearTimeout(timer);
+        reject(reason);
+      },
+    );
+  });
 }
 
 // ---------------------------------------------------------------------------
