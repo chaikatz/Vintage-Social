@@ -591,6 +591,32 @@ try {
     }
   }
 
+  // Build 76: 0057 (the first hundred keys), its own test, which applies
+  // 0057 over itself, asks who may do what, issues, admits, loses, revokes
+  // and registers, deletes an account, checks the member numbers'
+  // sequence is untouched, runs its way back twice and 0057 again, and
+  // rolls back.
+  if (res.status === 0 && process.exitCode !== 1) {
+    console.log("");
+    for (const file of ["37_keys_0057.sql"]) {
+      if (process.exitCode === 1) break;
+      if (!existsSync(join(here, file))) continue;
+      process.stdout.write(`· supabase/tests/${file} … `);
+      const started = Date.now();
+      const r = psql(["-U", "vintage_owner", "-f", join(here, file)], { allowFail: true });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+        const note = (r.stderr ?? "").split("\n").find((l) => l.includes("checks passed"));
+        if (note) console.log(note.replace(/^NOTICE:\s*/, "✓ "));
+      }
+    }
+  }
+
   // The staging runbook is SQL a person pastes by hand into the Supabase
   // editor. Run it here too, so a typo in it is found by `npm run test:rls`
   // rather than by someone at a keyboard at midnight.
