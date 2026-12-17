@@ -14,7 +14,7 @@ import type {
   MyKey,
   WalletPass,
 } from "@/types/keys";
-import { DOOR_CODE, KEY_COUNT, eveningDate, keyNumberText, todayIso, type FoundingMember } from "@/utils/keys";
+import { DOOR_CODE, KEY_COUNT, eveningDate, keyNumberText, todayIso, type FoundingIssue, type FoundingMember } from "@/utils/keys";
 
 /**
  * The first hundred keys (migration 0057): the member's own key, the
@@ -190,6 +190,93 @@ export async function issueKey(keyNo: number, memberId: string): Promise<KeyReco
   const record = keyRecordFrom(data);
   if (!record) throw new Error(KEYS_NOT_READY);
   return record;
+}
+
+// ---------------------------------------------------------------------------
+// "Issue keys to the first hundred", while it is under way
+// ---------------------------------------------------------------------------
+
+/**
+ * The run, kept here rather than in Admin → Keys: from the first tap
+ * (reading the members and the keys, then asking) to the last key. A
+ * second tap starts nothing, and the page opened again in the middle
+ * still says how far it has come, with its button off.
+ */
+export type FoundingRun = { phase: "reading" } | { phase: "issuing"; done: number; total: number };
+
+/** The keys are read again after every this many, so the list fills in as it goes. */
+export const FOUNDING_REREAD_EVERY = 10;
+
+let foundingRun: FoundingRun | null = null;
+const foundingWatchers = new Set<() => void>();
+
+function setFoundingRun(next: FoundingRun | null): void {
+  foundingRun = next;
+  for (const watcher of foundingWatchers) watcher();
+}
+
+/** The run under way, or null. */
+export function foundingRunNow(): FoundingRun | null {
+  return foundingRun;
+}
+
+/** Told each time the run moves on, until the returned function is called. */
+export function watchFoundingRun(watcher: () => void): () => void {
+  foundingWatchers.add(watcher);
+  return () => {
+    foundingWatchers.delete(watcher);
+  };
+}
+
+/** Taken at the first tap, before anything is read: false, and nothing changed, while one is under way. */
+export function startFoundingRun(): boolean {
+  if (foundingRun !== null) return false;
+  setFoundingRun({ phase: "reading" });
+  return true;
+}
+
+/** Over: every key tried, nothing to issue, a read that failed, or Cancel. */
+export function endFoundingRun(): void {
+  setFoundingRun(null);
+}
+
+/** How the keys went, as the phone counted them, and the first refusal, kept for its words. */
+export interface FoundingTally {
+  issued: number;
+  refused: number;
+  first: { error: unknown } | null;
+}
+
+/**
+ * The keys issued one at a time, through the same admin_issue_key as by
+ * hand, so the database still decides each one. One refused (a Nº taken
+ * meanwhile) is counted, the first kept, and the rest go on. `reread` is
+ * called after every FOUNDING_REREAD_EVERY keys but the last; the run is
+ * left under way for the caller to read the keys and end it.
+ */
+export async function issueFoundingKeys(todo: readonly FoundingIssue[], reread?: () => void): Promise<FoundingTally> {
+  const total = todo.length;
+  const tally: FoundingTally = { issued: 0, refused: 0, first: null };
+  setFoundingRun({ phase: "issuing", done: 0, total });
+  for (const [i, t] of todo.entries()) {
+    try {
+      await issueKey(t.keyNo, t.memberId);
+      tally.issued += 1;
+    } catch (error) {
+      tally.refused += 1;
+      if (tally.first === null) tally.first = { error };
+    }
+    const done = i + 1;
+    setFoundingRun({ phase: "issuing", done, total });
+    if (done % FOUNDING_REREAD_EVERY === 0 && done < total) {
+      try {
+        reread?.();
+      } catch {
+        // A re-read that could not start leaves the list as it was; the keys go on.
+      }
+    }
+  }
+  return tally;
 }
 
 /** A live key marked lost or revoked. The database's own words when it refuses. */
@@ -438,7 +525,7 @@ function demoIssueKey(keyNo: number, memberId: string): KeyRecord {
   if (held) throw new Error(`They already hold ${keyNumberText(held.key_no)}.`);
   const now = new Date().toISOString();
   const by = demoMe()?.id ?? null;
-  // A Nº made and not yet handed over is the same key, handed over; otherwise a new key, with a new code.
+  // A Nº made on the server and not yet issued is the same key, issued now; otherwise a new key, with a new code.
   const made = demoKeys.find((x) => x.key_no === keyNo && x.status === "made");
   if (made) {
     Object.assign(made, { status: "issued", holder_id: memberId, issued_at: now, issued_by: by, status_changed_at: now });

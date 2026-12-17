@@ -4,7 +4,7 @@ import { colors, spacing, type } from "@/theme";
 import { keyLineLabel, keyLineText } from "@/utils/keys";
 
 /**
- * On your own profile, once a key has been handed to you: one quiet
+ * On your own profile, once a key has been issued to you: one quiet
  * line, `YOUR KEY · Nº 014 ›`, set as the MEMBER line is, which opens
  * your key (`app/key.tsx`). A member without a live key has no line at
  * all, and nobody else ever sees yours: it is drawn by your own Profile

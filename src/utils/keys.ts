@@ -132,7 +132,8 @@ export function keySlots(records: readonly KeyRecord[] | null | undefined): KeyS
 export function slotWords(slot: KeySlot): { title: string; line: string } {
   const live = slot.live;
   if (live) {
-    if (live.status === "made") return { title: "Made", line: "Not handed over yet" };
+    // A key on record as made, which nobody has been issued yet.
+    if (live.status === "made") return { title: "Made", line: "Not issued yet" };
     if (!live.holder) return { title: "No holder", line: "Their account was deleted" };
     return { title: holderName(live.holder), line: `Since ${signatureDate(live.issued_at ?? live.status_changed_at)}` };
   }
@@ -183,29 +184,131 @@ export interface FoundingMember {
   is_house?: boolean | null;
 }
 
+/** One key "Issue keys to the first hundred" gives: Nº `keyNo` to the member `memberId`. */
+export interface FoundingIssue {
+  keyNo: number;
+  memberId: string;
+}
+
+/** What "Issue keys to the first hundred" would do now, and who it leaves for an admin to see to by hand. */
+export interface FoundingPlan {
+  /** The keys it gives, in Nº order. */
+  issues: FoundingIssue[];
+  /** Members whose own number is already another member's key, in number order. */
+  taken: FoundingMember[];
+  /** Members whose key an admin revoked, in number order: never given one back at once. */
+  revoked: FoundingMember[];
+  /** How many of the first hundred already hold a key. */
+  holding: number;
+}
+
+const byNumber = (a: FoundingMember, b: FoundingMember) => (a.member_no ?? 0) - (b.member_no ?? 0);
+
 /**
- * The keys "Issue keys to the first hundred" gives: each approved member
+ * What "Issue keys to the first hundred" gives: each approved member
  * numbered 1 to 100 (never a house account) who holds no key, their own
- * number as their Nº, unless that Nº is already issued to someone else.
- * In Nº order. The owner chose this (key Nº = member Nº, 17 December
- * 2026); the key screen tells the member their Nº is on their card.
+ * number as their Nº, in Nº order. The owner chose this (key Nº = member
+ * Nº, 17 December 2026); the key screen tells the member their Nº is on
+ * their card. Keys are digital: issued in the app, nothing handed over.
+ *
+ * Read from every key on record (admin_list_keys). Left out, and said so
+ * on screen: a member whose key an admin revoked (a revoked key with them
+ * as its holder), who is never given one back at once, only by hand; and
+ * a member whose own Nº is already issued to someone else. A member who
+ * reported their key lost is given their Nº again, on a new key.
  */
 export function foundingIssues(
   members: readonly FoundingMember[],
-  slots: readonly KeySlot[],
-  held: ReadonlyMap<string, number>,
-): { keyNo: number; memberId: string }[] {
-  const out: { keyNo: number; memberId: string }[] = [];
-  const taken = new Set<number>();
+  records: readonly KeyRecord[] | null | undefined,
+): FoundingPlan {
+  const slots = keySlots(records);
+  const holders = new Set<string>();
+  const wasRevoked = new Set<string>();
+  for (const k of records ?? []) {
+    if (!k.holder) continue;
+    if (k.status === "issued") holders.add(k.holder.id);
+    else if (k.status === "revoked") wasRevoked.add(k.holder.id);
+  }
+  const plan: FoundingPlan = { issues: [], taken: [], revoked: [], holding: 0 };
+  const given = new Set<number>();
   for (const m of members) {
     const n = m.member_no;
-    if (m.status !== "approved" || m.is_house === true || held.has(m.id)) continue;
+    if (m.status !== "approved" || m.is_house === true) continue;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > KEY_COUNT) continue;
-    if (slots[n - 1]?.live?.status === "issued" || taken.has(n)) continue;
-    taken.add(n);
-    out.push({ keyNo: n, memberId: m.id });
+    if (holders.has(m.id)) plan.holding += 1;
+    else if (wasRevoked.has(m.id)) plan.revoked.push(m);
+    else if (slots[n - 1]?.live?.status === "issued" || given.has(n)) plan.taken.push(m);
+    else {
+      given.add(n);
+      plan.issues.push({ keyNo: n, memberId: m.id });
+    }
   }
-  return out.sort((a, b) => a.keyNo - b.keyNo);
+  plan.issues.sort((a, b) => a.keyNo - b.keyNo);
+  plan.taken.sort(byNumber);
+  plan.revoked.sort(byNumber);
+  return plan;
+}
+
+/** How many of `issues` the keys on record show issued: Nº `keyNo`, live, to its member. */
+export function foundingIssued(records: readonly KeyRecord[] | null | undefined, issues: readonly FoundingIssue[]): number {
+  const live = new Set<string>();
+  for (const k of records ?? []) if (k.status === "issued" && k.holder) live.add(`${k.key_no}:${k.holder.id}`);
+  return issues.filter((t) => live.has(`${t.keyNo}:${t.memberId}`)).length;
+}
+
+const keysWord = (n: number) => `${n} ${n === 1 ? "key" : "keys"}`;
+
+/** Who "Issue keys to the first hundred" leaves out, and why, for the admin to see to by hand; "" for nobody. */
+function foundingLeftOut(plan: FoundingPlan): string {
+  const taken = plan.taken.length;
+  const revoked = plan.revoked.length;
+  if (taken + revoked === 0) return "";
+  const why =
+    taken > 0 && revoked > 0
+      ? "their number is already another member’s key, or their key was revoked"
+      : taken > 0
+        ? "their number is already another member’s key"
+        : "their key was revoked";
+  return `${taken + revoked} can’t: ${why}. Issue theirs by hand below.`;
+}
+
+/** The confirmation before the keys are issued: how many, what each member gets, and who can't have theirs. */
+export function foundingAskWords(plan: FoundingPlan): { title: string; message: string } {
+  const each =
+    "Each approved member numbered 1 to 100 without a key gets their own number as their Nº. It shows on their profile and on their Wallet card.";
+  return {
+    title: `Issue ${keysWord(plan.issues.length)}?`,
+    message: [each, foundingLeftOut(plan)].filter(Boolean).join(" "),
+  };
+}
+
+/** Said when there is no key to issue at once, and why, true whoever was left out. */
+export function nothingToIssueWords(plan: FoundingPlan): string {
+  const leftOut = foundingLeftOut(plan);
+  if (!leftOut) {
+    return plan.holding === 0
+      ? "No approved member is numbered 1 to 100 yet."
+      : "Every approved member numbered 1 to 100 already holds a key.";
+  }
+  const lead = plan.holding === 0 ? "None can be issued at once." : "Every other approved member numbered 1 to 100 already holds a key.";
+  return `${lead} ${leftOut}`;
+}
+
+/**
+ * What the admin is told once the run is over: how many were issued (as
+ * the keys read again say, where they could be read), how many weren't,
+ * and why the first of those wasn't, in the app's words (`reason`, from
+ * errorMessage; "" when it gave none fit to show).
+ */
+export function foundingDoneWords(issued: number, notIssued: number, reason: string): { title: string; message: string } {
+  if (notIssued === 0) {
+    return { title: "Keys issued", message: `${keysWord(issued)} issued. Each shows on its member’s profile, ready for Apple Wallet.` };
+  }
+  const why = reason ? (notIssued === 1 ? reason : `The first: ${reason}`) : "Try those again in a moment.";
+  return {
+    title: issued === 0 ? "No key was issued" : "Keys issued",
+    message: `${issued} issued. ${notIssued} couldn’t be, and still ${notIssued === 1 ? "shows" : "show"} as not issued below. ${why}`,
+  };
 }
 
 /** An admission as Reception shows it: from the server, or a card read on the phone that is not ours. */
@@ -232,7 +335,7 @@ export function admissionWords(a: ShownAdmission): { line: string; attention: bo
       if (a.key_status === "revoked") {
         return { line: a.key_status_at ? `Withdrawn on ${signatureDate(a.key_status_at)}` : "Withdrawn", attention: true };
       }
-      if (a.key_status === "made") return { line: "Not handed over yet", attention: true };
+      if (a.key_status === "made") return { line: "Not issued yet", attention: true };
       return { line: "This key has no holder", attention: true };
     case "not_a_member":
       return { line: "Membership on hold", attention: true };

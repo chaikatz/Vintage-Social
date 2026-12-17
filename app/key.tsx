@@ -22,12 +22,14 @@ import { colors, spacing, type } from "@/theme";
 // page as well as in its header (src/navigation/Recover.tsx).
 export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 
-/** The gold key, as the club makes it: the bow with its V, the stem, the bit. */
+/** The gold key, the club's emblem for a key it issues in the app: the bow with its V, the stem, the bit. */
 const KEY_PICTURE = require("../assets/brand/key.png");
 
 /**
  * Your key (migration 0057), from the line on your own profile: the gold
- * key, its Nº, the day it was handed to you, and its card in Apple Wallet.
+ * key's picture, its Nº, the day it was issued to you, and its card in
+ * Apple Wallet. Keys are digital: the club issues them in the app, and
+ * there is no physical key to hand over.
  *
  * The card is made and signed on the server (wallet-pass) for you alone,
  * and carries a code that only Reception reads, never your member number.
@@ -37,7 +39,7 @@ const KEY_PICTURE = require("../assets/brand/key.png");
  * is nothing about Wallet here at all, never anything that looks broken.
  *
  * A key reported lost stops working at once, card and all, and the club
- * makes a new one; the line on your profile goes until it is handed over.
+ * issues a new one; the line on your profile goes until it does.
  */
 export default function OwnKey() {
   const router = useRouter();
@@ -87,7 +89,7 @@ export default function OwnKey() {
   });
 
   const askReport = (keyNo: number) =>
-    showAlert("Report your key lost?", `${keyNumberText(keyNo)} and its card stop working at once. The club will make you a new one.`, [
+    showAlert("Report your key lost?", `${keyNumberText(keyNo)} and its card stop working at once. The club will issue you a new one.`, [
       { text: "Report lost", style: "destructive", onPress: () => report.mutate() },
       { text: "Cancel", style: "cancel" },
     ]);
@@ -111,7 +113,7 @@ export default function OwnKey() {
     return (
       <Screen padded={false}>
         {myKey.data === null ? (
-          <EmptyState title="No key" body="Keys are handed over in person." />
+          <EmptyState title="No key" body="The club issues the first hundred keys in the app." />
         ) : myKey.isError ? (
           <LoadFailed what="your key" onRetry={() => myKey.refetch()} />
         ) : null}
