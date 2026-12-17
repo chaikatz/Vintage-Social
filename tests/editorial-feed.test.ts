@@ -337,6 +337,8 @@ describe("Home", () => {
       "onMore={more}",
       "active={focused && item.id === visibleId}",
       'priority={index < FIRST_SCREEN ? "high" : "normal"}',
+      // Today's memories, Home's alone (tests/feed-memories.test.ts): either card says how many years ago.
+      "yearsAgo={years.get(item.id)}",
     ]);
   });
 
@@ -714,8 +716,11 @@ describe("the editorial card", () => {
   it("keeps the print's margins for the print alone: the picture inset by the print's share of the width", () => {
     expect(card).toMatch(/const PRINT = exportLayout\(1, "print", PRINT_WIDTH\);/);
     expect(style("print")).toMatch(/paddingHorizontal: share\(PRINT\.margin\),/);
-    // The picture is the print's; the card itself runs to the screen's sides.
-    expect(body).toMatch(/<View style=\{styles\.print\}>\s*<PostMedia\b[\s\S]*?\/>\s*<\/View>/);
+    // The picture is the print's; the card itself runs to the screen's sides. Over a memory's picture, inside the
+    // same margins, its words (tests/feed-memories.test.ts).
+    expect(body).toMatch(
+      /<View style=\{styles\.print\}>\s*\{yearsAgo != null \? <MemoryWords years=\{yearsAgo\} \/> : null\}\s*<PostMedia\b[\s\S]*?\/>\s*<\/View>/,
+    );
     expect(style("card")).not.toMatch(/paddingHorizontal|marginHorizontal/);
     // About 7% of the width, as on the member's print.
     expect(L.margin / PRINT_WIDTH).toBeGreaterThan(0.065);
@@ -759,11 +764,14 @@ describe("the editorial card", () => {
 
   it("lies on the paper chosen, with nothing between one print and the next but that paper", () => {
     expect(card).toMatch(/const paper = paperStyle\(useFeedPaper\(\)\);/);
-    expect(card).toMatch(/<View style=\{\[styles\.card, paper\]\} testID="editorial-post-card">/);
+    // A memory, Home's alone, lies on its own sheet over the paper (tests/feed-memories.test.ts).
+    expect(card).toMatch(/<View style=\{\[styles\.card, paper, yearsAgo != null && styles\.memory\]\} testID="editorial-post-card">/);
     expect(card).toMatch(/import \{ paperStyle, useFeedPaper \} from "@\/utils\/feedPaper";/);
-    // No colour of its own, no strip of another paper, no frame and no shadow.
+    // No colour of its own, no strip of another paper, no frame and no shadow: but for a memory's sheet, its wash and
+    // its two hairlines, and only a memory's.
     expect(style("card")).not.toMatch(/backgroundColor|border/);
-    expect(card).not.toMatch(/paperSunken|paperRaised|borderBottom|shadow|elevation/);
+    expect(style("memory")).toMatch(/backgroundColor: colors\.wash,/);
+    expect(card.replace(style("memory"), "")).not.toMatch(/paperSunken|paperRaised|borderBottom|shadow|elevation|wash/);
     // The one rounded thing on the card is the ring round the member's picture.
     expect(card.match(/borderRadius/g)).toHaveLength(1);
     expect(style("ring")).toMatch(/borderRadius: AVATAR \/ 2,/);

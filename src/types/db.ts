@@ -400,6 +400,11 @@ export type Database = {
         Args: { p_limit?: number; p_before_at?: string | null; p_before_id?: string | null };
         Returns: PostRow[];
       };
+      /** The posts of the caller's feed that went up on today's date in an earlier year, in their zone (migration 0059). */
+      feed_memories: {
+        Args: { p_tz: string };
+        Returns: PostRow[];
+      };
       /** Older builds' path (1.1 and 1.2), and 1.3's when 0053 is missing: 0053 maps the new answers to the five they know. */
       redeem_invite_link: {
         Args: { p_slug: string };

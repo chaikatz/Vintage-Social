@@ -644,6 +644,33 @@ try {
     }
   }
 
+  // Build 79: 0059 (one year ago today), its own test: each member's
+  // memories are exactly their feed's posts of the day in earlier years, in
+  // the zone they name, newest first, six at most; none of what the feed
+  // keeps from them; a zone it does not know read as UTC; the days asked
+  // for on fixed dates (29 February among them); members only; the way
+  // back, and 0059 again, twice. Rolls back.
+  if (res.status === 0 && process.exitCode !== 1) {
+    console.log("");
+    for (const file of ["39_feed_memories_0059.sql"]) {
+      if (process.exitCode === 1) break;
+      if (!existsSync(join(here, file))) continue;
+      process.stdout.write(`· supabase/tests/${file} … `);
+      const started = Date.now();
+      const r = psql(["-U", "vintage_owner", "-f", join(here, file)], { allowFail: true });
+      if (r.status !== 0) {
+        console.log("FAILED");
+        process.stdout.write(r.stdout ?? "");
+        process.stderr.write(r.stderr ?? "");
+        process.exitCode = 1;
+      } else {
+        console.log(`ok (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+        const note = (r.stderr ?? "").split("\n").find((l) => l.includes("checks passed"));
+        if (note) console.log(note.replace(/^NOTICE:\s*/, "✓ "));
+      }
+    }
+  }
+
   // The staging runbook is SQL a person pastes by hand into the Supabase
   // editor. Run it here too, so a typo in it is found by `npm run test:rls`
   // rather than by someone at a keyboard at midnight.

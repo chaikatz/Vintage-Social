@@ -12,6 +12,7 @@ import { mentionedUsernames } from "@/utils/mentions";
 import { nameActions, nameFromAction } from "@/utils/nameActions";
 import { nameStyle } from "@/utils/nameFace";
 import { LIKES_HINT, likesLine } from "@/utils/ownLikes";
+import { yearsAgoWords } from "@/utils/feedMemories";
 import { Avatar } from "../Avatar";
 import { MentionText, NameEdge, NameLink } from "../MemberText";
 import { INLINE_COMMENTS, PostCard } from "../PostCard";
@@ -51,6 +52,12 @@ type Props = React.ComponentProps<typeof PostCard>;
  * opens who did, or "No likes yet" in its place; under anyone else's,
  * nothing, as before.
  *
+ * A memory (Home's alone, src/utils/feedMemories.ts) says so in the
+ * label's typewriter capitals, "ONE YEAR AGO TODAY", set against the
+ * right edge just over the photograph's top right corner, and lies on a
+ * slightly warmer sheet between two hairlines of gold. Nothing else about
+ * it changes: it is liked, commented on, opened and played as any post.
+ *
  * Its member, its label and its caption are pieces of their own
  * (PrintMember, PrintLabel, PrintCaption), drawn as well by the card of a
  * post still on its way up (src/components/feed/EditorialPendingCard.tsx),
@@ -74,6 +81,7 @@ export const EditorialPostCard = React.memo(function EditorialPostCard({
   standIn = false,
   priority = "normal",
   surface = "feed",
+  yearsAgo,
 }: Props) {
   const like = (next: boolean) => {
     if (next && !likedByMe) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -92,7 +100,7 @@ export const EditorialPostCard = React.memo(function EditorialPostCard({
   const likes = likesLine(post, viewerId, post.like_count);
 
   return (
-    <View style={[styles.card, paper]} testID="editorial-post-card">
+    <View style={[styles.card, paper, yearsAgo != null && styles.memory]} testID="editorial-post-card">
       {/* The member, as the original card has them: their picture and name, which open their profile, and the "…". */}
       <View style={styles.header}>
         <PrintMember post={post} onOpenProfile={onOpenProfile} />
@@ -108,6 +116,8 @@ export const EditorialPostCard = React.memo(function EditorialPostCard({
 
       {/* A print has no frame: the picture lies on the paper inside the print's margins, without the hairlines PostMedia draws across a full-width feed. The hairline under it runs edge to edge with the words. */}
       <View style={styles.print}>
+        {/* A memory's words, over the photograph's top right corner, inside the print's margins. */}
+        {yearsAgo != null ? <MemoryWords years={yearsAgo} /> : null}
         <PostMedia
           post={post}
           onDoubleTap={() => like(true)}
@@ -313,6 +323,21 @@ export function PrintCaption({ post, onOpenProfile }: { post: Pick<Drawn, "autho
 }
 
 /**
+ * `ONE YEAR AGO TODAY`: a memory's words, in the label's typewriter face
+ * at the date's size and tracking, in capitals, a shade fainter than the
+ * ink, ending at the photograph's right edge just over its corner. Read
+ * aloud as they are written. They grow with Larger Text as the label does.
+ */
+function MemoryWords({ years }: { years: number }) {
+  const words = yearsAgoWords(years);
+  return (
+    <Text maxFontSizeMultiplier={LABEL_CAP} style={styles.memoryWords} numberOfLines={1} accessibilityLabel={words}>
+      {words}
+    </Text>
+  );
+}
+
+/**
  * `29m ago`: when the post went up, at the foot of the print, in the
  * label's typewriter face a shade fainter, written as it is said (in
  * capitals `29M AGO` would read as months). The posting time, not the day
@@ -451,6 +476,12 @@ const HEAD = 4;
 /** How far a target reaches past its outline on each side. */
 const INSET = (TARGET - ICON) / 2;
 
+/** Between a memory's words and the top of its photograph. */
+const MEMORY_OVER = 6;
+
+/** The paper between a memory's sheet and the post under it. */
+const MEMORY_GAP = spacing.sm;
+
 const styles = StyleSheet.create({
   // A sheet of the paper, a little of it above the member's row and a
   // little under the last line, where the next post begins, about as
@@ -458,6 +489,16 @@ const styles = StyleSheet.create({
   card: {
     paddingTop: HEAD,
     paddingBottom: FOOT,
+  },
+  // A memory: the same sheet on the wash, a shade warmer than either paper
+  // (on black only just lifted), between two hairlines of the receded gold,
+  // with the paper showing again under it before the next post.
+  memory: {
+    backgroundColor: colors.wash,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldSoft,
+    marginBottom: MEMORY_GAP,
   },
   // The row ends where the member's picture does (its targets reach a
   // little past it, into the print's paper); the print then starts as far
@@ -547,6 +588,15 @@ const styles = StyleSheet.create({
     marginRight: -PRINT.place.spacing,
   },
   date: { ...line(PRINT.byline), textAlign: "right", color: colors.inkSoft, marginRight: -PRINT.byline.spacing },
+  // The date's line, in capitals, its last letter at the photograph's right edge and its foot just over the picture.
+  memoryWords: {
+    ...line(PRINT.byline),
+    textTransform: "uppercase",
+    textAlign: "right",
+    color: colors.inkSoft,
+    marginRight: -PRINT.byline.spacing,
+    marginBottom: MEMORY_OVER,
+  },
   more: {
     // The dots, not their target, end at the edge.
     marginRight: -(TARGET - DOTS * 0.75) / 2,

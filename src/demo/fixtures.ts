@@ -238,7 +238,37 @@ export const DEMO_POSTS: PostRow[] = [
   post("demo-post-29", DEMO_IDS.niko, "athens-cats", 1200, 1500, "riviera", "The committee that runs this neighborhood.", 14),
   post("demo-post-30", DEMO_IDS.niko, "athens-ferry", 1200, 1200, "alpine", "Ferry to nowhere in particular.", 144),
   post("demo-post-31", DEMO_IDS.niko, "athens-october", 1200, 1500, "instant", "October light is the honest one.", 432, { show_date_stamp: true }),
+  // Two posts from this day in earlier years, so Elena's Home opens on its
+  // memories (src/utils/feedMemories.ts): Tomas in Lisbon a year ago today,
+  // June in Mexico City two years ago today. Their pictures are other
+  // members' (Ines's, Clara's), whom Elena does not follow.
+  memoryPost("demo-post-32", DEMO_IDS.tomas, "lisboa-praia", 1200, 960, "riviera", "Lisbon in December. The Atlantic had the beach to itself.", 1, 17),
+  memoryPost("demo-post-33", DEMO_IDS.june, "cdmx-plaza", 1200, 1500, "instant", "Last afternoon in Mexico City. Nobody hurried.", 2, 16),
 ];
+
+/**
+ * A post that went up on today's date `years` years ago, at `hour` on the
+ * phone's own calendar, taken an hour and a half before. Made as the demo
+ * loads, so it is a memory on the day the demo is opened.
+ */
+function memoryPost(
+  id: string,
+  authorId: string,
+  seed: string,
+  w: number,
+  h: number,
+  filterId: string,
+  caption: string,
+  years: number,
+  hour: number,
+): PostRow {
+  const today = new Date();
+  const at = new Date(today.getFullYear() - years, today.getMonth(), today.getDate(), hour, 20);
+  return post(id, authorId, seed, w, h, filterId, caption, 0, {
+    created_at: at.toISOString(),
+    taken_at: new Date(at.getTime() - 90 * 60_000).toISOString(),
+  });
+}
 
 const follow = (
   follower: string,
