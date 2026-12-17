@@ -145,8 +145,10 @@ describe("Invitations", () => {
   });
 
   it("keeps the card as it was drawn", () => {
-    // tests/invitation-card.test.ts pins its stock, edge and shadow.
-    expect(invites).toMatch(/<View style=\{styles\.card\}>\s*<Wordmark style=\{styles\.cardBrand\} tagline="Members only" \/>/);
+    // tests/invitation-card.test.ts pins its stock, edge and shadow, and the ballroom drawn under its words.
+    expect(invites).toMatch(
+      /<View style=\{styles\.card\}>\s*<InvitationDrawing radius=\{radii\.sm\} \/>\s*<Wordmark style=\{styles\.cardBrand\} tagline="Members only" \/>/,
+    );
   });
 });
 
