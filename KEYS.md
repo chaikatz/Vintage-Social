@@ -265,3 +265,41 @@ are. No deploy is needed. If Apple issues a new WWDR intermediate, set
   (`supabase/functions/_shared/sun.ts`) and 0057 has the chip's columns;
   the reader needs the NFC capability in the signing profile, which build
   76 does not add.
+
+## 10. Build 78: the Wallet card
+
+The card is build 77's: the same style, colours, fields, QR and back.
+Two things change.
+
+- **The whole key.** The picture at the top right of the front is now
+  the whole gold key lying flat, rendered from the 3D model: the bow with
+  its V on the left, the shaft, the bit on the right. Build 77's showed
+  only the round bow, which read as a coin. The picture is 3:2, the
+  widest Wallet shows without cropping
+  (`supabase/functions/wallet-pass/assets/README.md`).
+- **The house line, by Nº.** Every accepted member now holds a key
+  numbered as they are (0058), so a Nº can pass 100. On the back,
+  Nº 1 to 100 keep "One of the first hundred keys. It is yours alone:
+  show this card when you come." Every later Nº reads "Your key to
+  VINTAGE. It is yours alone: show this card when you come." Both
+  functions make and send a card for any Nº from 1; build 77's answered
+  a Nº past 100 with an error.
+
+To put it live, deploy `wallet`, then `wallet-pass`, as in section 4,
+step 3 (with the CLI, `--no-verify-jwt`), **before 0058 runs** on that
+project: with build 77's functions, a member numbered past 100 could not
+add their card. The new functions work with 0057 alone too. The
+secrets, the certificate and the web service are as they were: nothing
+is set again, and no card already added stops working.
+
+A card already in Wallet keeps build 77's picture: the club sends Wallet
+no pushes yet, and `wallet` hands Wallet a newer card only once the key
+itself has changed (lost, revoked). To see the whole key, the member
+removes the card from Wallet (Remove Pass, in the card's details) and
+adds it again from their key screen; its Nº and QR are the same as
+before.
+
+Smoke test, on staging after the deploy: add a card for a member
+numbered 1 to 100 and one numbered past 100. Each shows the whole key at
+the top right, its Nº and the member's name; on the back, the first says
+"One of the first hundred keys", the second "Your key to VINTAGE".

@@ -24,6 +24,9 @@ const target = `${root}supabase/functions/wallet-pass/images.ts`;
 
 // The order of PASS_IMAGE_NAMES in wallet-pass/logic.ts (tests/wallet-pass.test.ts holds them together).
 // `width` null: any width up to `maxWidth`, as the logo's is its own.
+// The thumbnail is the whole key lying flat, so it is 3:2, not square:
+// Wallet gives it a 90 × 90 point space and shows an image whose sides are
+// between 2:3 and 3:2 uncropped, so the bow, shaft and bit all show.
 const IMAGES = [
   { name: "icon.png", width: 29, height: 29 },
   { name: "icon@2x.png", width: 58, height: 58 },
@@ -31,9 +34,9 @@ const IMAGES = [
   { name: "logo.png", width: null, maxWidth: 160, height: 30 },
   { name: "logo@2x.png", width: null, maxWidth: 320, height: 60 },
   { name: "logo@3x.png", width: null, maxWidth: 480, height: 90 },
-  { name: "thumbnail.png", width: 90, height: 90 },
-  { name: "thumbnail@2x.png", width: 180, height: 180 },
-  { name: "thumbnail@3x.png", width: 270, height: 270 },
+  { name: "thumbnail.png", width: 90, height: 60 },
+  { name: "thumbnail@2x.png", width: 180, height: 120 },
+  { name: "thumbnail@3x.png", width: 270, height: 180 },
 ];
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

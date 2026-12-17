@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { crc32 as zlibCrc32 } from "node:zlib";
+import { inflateSync, crc32 as zlibCrc32 } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   adminKey,
@@ -15,8 +15,11 @@ import {
   crc32,
   DEFAULT_CONTACT,
   DOOR_CODE,
+  FIRST_HUNDRED,
   fromBase64,
-  HOUSE_LINE,
+  HOUSE_LINE_FIRST_HUNDRED,
+  HOUSE_LINE_LATER,
+  houseLine,
   keyNumberText,
   manifestFor,
   NOT_READY,
@@ -251,9 +254,38 @@ describe("pass.json", () => {
       webServiceURL: "https://proj.supabase.co/functions/v1/wallet",
       authenticationToken: "a".repeat(64),
     });
-    expect(HOUSE_LINE).toBe("One of the first hundred keys. It is yours alone: show this card when you come.");
-    // Keys are digital only: nothing to bring, and no door.
-    expect(HOUSE_LINE).not.toMatch(/door|bring/i);
+    expect(HOUSE_LINE_FIRST_HUNDRED).toBe("One of the first hundred keys. It is yours alone: show this card when you come.");
+  });
+
+  it("is build 77's card for a key past the first hundred too, but for the house line", () => {
+    const card = passJson(CONFIG, { ...KEY, key_no: 101 }, OPTIONS);
+    const first = passJson(CONFIG, KEY, OPTIONS);
+    const house = (c: Record<string, unknown>) =>
+      (c.generic as { backFields: { key: string; value: string }[] }).backFields.find((f) => f.key === "house")?.value;
+    expect(house(card)).toBe("Your key to VINTAGE. It is yours alone: show this card when you come.");
+    expect(card.description).toBe("VINTAGE key Nº 101");
+    expect((card.generic as { primaryFields: unknown[] }).primaryFields).toEqual([{ key: "key", label: "KEY", value: "Nº 101" }]);
+    // Everything else is the first hundred's card, field for field.
+    const strip = (c: Record<string, unknown>) => {
+      const generic = c.generic as { primaryFields: unknown; backFields: { key: string }[] };
+      return { ...c, description: null, generic: { ...generic, primaryFields: null, backFields: generic.backFields.filter((f) => f.key !== "house") } };
+    };
+    expect(strip(card)).toStrictEqual(strip(first));
+    expect(Object.keys(card)).toEqual(Object.keys(first));
+  });
+
+  it("houseLine: the first hundred's line for Nº 1 to 100, the later line past it", () => {
+    expect(FIRST_HUNDRED).toBe(100);
+    for (const n of [1, 14, 99, 100]) expect(houseLine(n), String(n)).toBe(HOUSE_LINE_FIRST_HUNDRED);
+    for (const n of [101, 250, 1000, 2147483647]) expect(houseLine(n), String(n)).toBe(HOUSE_LINE_LATER);
+    expect(HOUSE_LINE_LATER).toBe("Your key to VINTAGE. It is yours alone: show this card when you come.");
+    // Not one of the first hundred is never said of a later key; quiet words, the club's name in capitals.
+    expect(HOUSE_LINE_LATER).not.toMatch(/hundred/i);
+    for (const line of [HOUSE_LINE_FIRST_HUNDRED, HOUSE_LINE_LATER]) {
+      // Keys are digital only: nothing to bring, and no door.
+      expect(line).not.toMatch(/door|bring|denied|!/i);
+      expect(line).toContain("It is yours alone: show this card when you come.");
+    }
   });
 
   it("is voided only when the key is no longer live", () => {
@@ -291,10 +323,12 @@ describe("pass.json", () => {
     expect(() => passDate("not a date")).toThrow();
   });
 
-  it("keyNumberText: Nº and three digits", () => {
+  it("keyNumberText: Nº and three digits, written whole past 999", () => {
     expect(keyNumberText(1)).toBe("Nº 001");
     expect(keyNumberText(14)).toBe("Nº 014");
     expect(keyNumberText(100)).toBe("Nº 100");
+    expect(keyNumberText(101)).toBe("Nº 101");
+    expect(keyNumberText(1234)).toBe("Nº 1234");
     expect(keyNumberText(14).charCodeAt(1)).toBe(0x00ba);
   });
 });
@@ -313,6 +347,8 @@ describe("passKeyFrom: what the database said, read with care", () => {
 
   it("takes wallet_key_for_member's and wallet_key_by_serial's PassKey", () => {
     expect(passKeyFrom(row)).toEqual({ ...row, id: KEY.id });
+    // Since 0058 a key's Nº is its member's number: any whole number from 1, as PostgreSQL's integer holds.
+    for (const key_no of [1, 100, 101, 1234, 2147483647]) expect(passKeyFrom({ ...row, key_no }), String(key_no)).toMatchObject({ key_no });
     expect(passKeyFrom({ ...row, full_name: null, username: "", live: false })).toMatchObject({ full_name: null, username: "", live: false });
     expect(passKeyFrom({ ...row, full_name: undefined })).toMatchObject({ full_name: null });
   });
@@ -325,7 +361,10 @@ describe("passKeyFrom: what the database said, read with care", () => {
       [row],
       { ...row, id: "14" },
       { ...row, key_no: 0 },
-      { ...row, key_no: 101 },
+      { ...row, key_no: -14 },
+      { ...row, key_no: 2147483648 },
+      { ...row, key_no: Number.NaN },
+      { ...row, key_no: Number.POSITIVE_INFINITY },
       { ...row, key_no: 1.5 },
       { ...row, key_no: "14" },
       { ...row, issued_at: null },
@@ -541,6 +580,43 @@ describe("buildPkpass", () => {
   });
 });
 
+/**
+ * A PNG's alpha, one byte a pixel, row by row: enough to see where a
+ * picture is drawn. Only what the card's thumbnails are: 8-bit RGBA, not
+ * interlaced (anything else fails the test).
+ */
+function alphaOf(png: Buffer): { width: number; height: number; alpha: Uint8Array } {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  expect([png[24], png[25], png[28]]).toEqual([8, 6, 0]);
+  const idat: Buffer[] = [];
+  for (let i = 8; i + 8 <= png.length; ) {
+    const length = png.readUInt32BE(i);
+    if (png.toString("latin1", i + 4, i + 8) === "IDAT") idat.push(png.subarray(i + 8, i + 8 + length));
+    i += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  const rgba = new Uint8Array(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x];
+      const a = x >= 4 ? rgba[y * stride + x - 4] : 0;
+      const b = y > 0 ? rgba[(y - 1) * stride + x] : 0;
+      const c = x >= 4 && y > 0 ? rgba[(y - 1) * stride + x - 4] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      const predicted = [0, a, b, (a + b) >> 1, paeth][filter];
+      if (predicted === undefined) throw new Error(`PNG filter ${filter}`);
+      rgba[y * stride + x] = (v + predicted) & 0xff;
+    }
+  }
+  const alpha = new Uint8Array(width * height);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+  return { width, height, alpha };
+}
+
 describe("the images", () => {
   const assets = path.join(root, "supabase/functions/wallet-pass/assets");
   const SIZES: Record<string, [number | null, number]> = {
@@ -550,9 +626,10 @@ describe("the images", () => {
     "logo.png": [null, 30],
     "logo@2x.png": [null, 60],
     "logo@3x.png": [null, 90],
-    "thumbnail.png": [90, 90],
-    "thumbnail@2x.png": [180, 180],
-    "thumbnail@3x.png": [270, 270],
+    // The whole key lying flat, at 3:2: Wallet shows a thumbnail between 2:3 and 3:2 uncropped in its 90 × 90 points.
+    "thumbnail.png": [90, 60],
+    "thumbnail@2x.png": [180, 120],
+    "thumbnail@3x.png": [270, 180],
   };
 
   it("are the nine, in PASS_IMAGE_NAMES's order, and nothing else is in assets/ but the README", () => {
@@ -600,11 +677,40 @@ describe("the images", () => {
     }
   });
 
+  it("the thumbnail is the whole key lying flat: bow on the left, shaft, bit on the right, nothing cut off", () => {
+    for (const name of ["thumbnail.png", "thumbnail@2x.png", "thumbnail@3x.png"]) {
+      const { width, height, alpha } = alphaOf(readFileSync(path.join(assets, name)));
+      const at = (x: number, y: number) => alpha[y * width + x];
+      // Transparent all round its edges: the key ends inside the picture, so Wallet shows all of it.
+      for (let x = 0; x < width; x++) expect(at(x, 0) + at(x, height - 1), `${name} top/bottom ${x}`).toBe(0);
+      for (let y = 0; y < height; y++) expect(at(0, y) + at(width - 1, y), `${name} sides ${y}`).toBe(0);
+      // Drawn across nearly its whole width, and less than two thirds of its height: lying flat.
+      const cols = Array.from({ length: width }, (_, x) => Array.from({ length: height }, (_, y) => at(x, y)));
+      const drawnX = cols.map((c, x) => (c.some((a) => a > 0) ? x : -1)).filter((x) => x >= 0);
+      const drawnY = Array.from({ length: height }, (_, y) => y).filter((y) => cols.some((c) => c[y] > 0));
+      expect(drawnX[drawnX.length - 1] - drawnX[0] + 1, name).toBeGreaterThanOrEqual(0.9 * width);
+      expect(drawnY[drawnY.length - 1] - drawnY[0] + 1, name).toBeLessThan((2 / 3) * height);
+      // The round bow (the tallest part) on the left, the thin shaft in the middle, the bit on the right.
+      const tallest = (from: number, to: number) => Math.max(...cols.slice(from, to).map((c) => c.filter((a) => a > 127).length));
+      const third = Math.floor(width / 3);
+      const [left, middle, right] = [tallest(0, third), tallest(third, 2 * third), tallest(2 * third, width)];
+      expect(left, name).toBeGreaterThan(2 * right);
+      expect(right, name).toBeGreaterThan(middle);
+      expect(middle, name).toBeLessThan(0.25 * left);
+    }
+  });
+
   it("the README gives the commands and sources, and how the owner replaces one", () => {
     const readme = read("supabase/functions/wallet-pass/assets/README.md");
     expect(readme).toContain("assets/icon.png");
-    expect(readme).toContain("assets/brand/key.png");
     expect(readme).toContain("#E6D3A6");
+    // The thumbnail: the whole key at 3:2, why, how it is made, and how a card already in Wallet gets it.
+    expect(readme).toContain("90×60, 180×120, 270×180");
+    expect(readme).toContain("### Why the thumbnail is 3:2");
+    expect(readme).toMatch(/between 2:3 and 3:2 without cropping/);
+    expect(readme).toContain("-extent $box");
+    expect(readme).toContain("Remove Pass");
+    expect(readme).not.toMatch(/medallion|ellipse/);
     expect(readme).toContain("node scripts/wallet-pass-images.mjs");
     expect(readme).toMatch(/same name and\s+the\s+same size/);
     expect(readme).not.toMatch(/assets\/demo\//);
@@ -764,6 +870,19 @@ describe("KEYS.md, the owner's runbook", () => {
     expect(doc).toContain("supabase/tests/0057_rollback.sql");
     expect(flat).toMatch(/Per-evening codes/);
     expect(flat).toMatch(/NFC/);
+  });
+
+  it("says what build 78 changes on the card, and to deploy both functions before 0058", () => {
+    const section = flat.slice(flat.indexOf("## 10. Build 78: the Wallet card"));
+    expect(section.length).toBeGreaterThan(100);
+    expect(section).toContain("the whole gold key lying flat");
+    expect(section).toContain("3:2");
+    expect(section).toContain(`Nº 1 to 100 keep "${HOUSE_LINE_FIRST_HUNDRED}"`);
+    expect(section).toContain(`Every later Nº reads "${HOUSE_LINE_LATER}"`);
+    expect(section).toContain("**before 0058 runs**");
+    expect(section).toContain("Remove Pass");
+    // Nothing about the signer, the secrets or the web service changes.
+    expect(section).toContain("nothing is set again");
   });
 
   it("calls the host's mode Reception", () => {
@@ -945,6 +1064,30 @@ describe("the wallet-pass function, run", () => {
     expect(pass.generic.secondaryFields[0].value).toBe("Ana Duarte");
     expect(pass).not.toHaveProperty("voided");
     expect(entries[2].data[0]).toBe(0x30); // DER SEQUENCE
+    // The whole key at 3:2, byte for byte the committed thumbnails.
+    for (const name of ["thumbnail.png", "thumbnail@2x.png", "thumbnail@3x.png"]) {
+      const image = entries.find((e) => e.name === name);
+      expect(image, name).toBeDefined();
+      expect(Buffer.compare(image!.data, readFileSync(path.join(root, "supabase/functions/wallet-pass/assets", name))), name).toBe(0);
+    }
+    expect(entries.find((e) => e.name === "thumbnail@3x.png")!.data.readUInt32BE(16)).toBe(270);
+    expect(entries.find((e) => e.name === "thumbnail@3x.png")!.data.readUInt32BE(20)).toBe(180);
+  });
+
+  it("makes a card for a member numbered past the first hundred (0058), with the later house line", async () => {
+    reset();
+    fake.rpc = async (name, args) => {
+      calls.push(`${name}:${JSON.stringify(args)}`);
+      return { data: { ...row, key_no: 214 }, error: null };
+    };
+    const { status, body } = await answer(await post());
+    expect(status).toBe(200);
+    const pass = JSON.parse(readZip(fromBase64(body.pass)).entries[0].data.toString("utf8"));
+    expect(pass.generic.primaryFields).toEqual([{ key: "key", label: "KEY", value: "Nº 214" }]);
+    expect(pass.description).toBe("VINTAGE key Nº 214");
+    expect(pass.generic.backFields.find((f: { key: string }) => f.key === "house").value).toBe(
+      "Your key to VINTAGE. It is yours alone: show this card when you come.",
+    );
   });
 
   it("refuses any method but POST", async () => {
