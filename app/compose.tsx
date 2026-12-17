@@ -64,15 +64,15 @@ import {
 export { RecoverPageWithBack as ErrorBoundary } from "@/navigation/Recover";
 
 /**
- * The film tray draws fifteen swatches 70 pt square, about 210 px on a 3x
+ * The film tray draws twenty-one swatches 70 pt square, about 210 px on a 3x
  * phone. Each is its own renderer, and each used to decode the full 2048 px
  * photograph (or a 4K poster frame) on the JS thread to draw that much.
- * One small copy, made once, is all fifteen need.
+ * One small copy, made once, is all twenty-one need.
  *
  * A swatch is a square crop, so it is the copy's short side that fills it,
  * while the cap is on the long side. 384 keeps a 9:16 clip's short side
  * at 216 px and a 4:3 photograph's at 288, so no swatch is drawn enlarged;
- * fifteen such textures are still only a few megabytes.
+ * twenty-one such textures are still only a few megabytes.
  */
 const TRAY_MAX_SIDE = 384;
 const TRAY_QUALITY = 0.85;
@@ -273,7 +273,7 @@ export default function Compose() {
           setTray(sized(prepared));
         }
       } catch {
-        // One renderer can still read the full frame; fifteen should not.
+        // One renderer can still read the full frame; twenty-one should not.
         if (live && bakes) setStill(poster);
       }
     })();

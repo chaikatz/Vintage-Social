@@ -33,7 +33,7 @@ describe("VINTAGE filter presets", () => {
       "super-eight",
       "cross",
       "drive-in",
-      "toy",
+      "plastic",
       "archive-bw",
       "seventy",
       "alpine",
@@ -109,7 +109,7 @@ describe("VINTAGE filter presets", () => {
     expect(dateStampStartsOn("super-eight")).toBe(false);
     expect(dateStampStartsOn("cross")).toBe(false);
     expect(dateStampStartsOn("drive-in")).toBe(false);
-    expect(dateStampStartsOn("toy")).toBe(false);
+    expect(dateStampStartsOn("plastic")).toBe(false);
     expect(dateStampStartsOn("instant")).toBe(false);
     expect(dateStampStartsOn("alpine")).toBe(false);
   });
@@ -121,6 +121,9 @@ describe("VINTAGE filter presets", () => {
     }
     const names = FILTERS.map((f) => f.name);
     expect(new Set(names).size).toBe(names.length);
+    // The description under the tray is one line on a 375 pt iPhone, so the
+    // controls below it never jump when the film changes.
+    for (const f of FILTERS) expect(f.description.length).toBeLessThanOrEqual(48);
   });
 
   it("keeps every film that shipped before the newer ones, unchanged in order", () => {
@@ -147,7 +150,7 @@ describe("VINTAGE filter presets", () => {
         return v + (spec.artifacts.fadeColor[i] - v) * lift * (1 - v);
       });
     expect(mg).toBeGreaterThan(mr);
-    // Shadows lift towards a sea-green paper.
+    // Shadows lift towards an olive paper, greener than it is red or blue.
     const [fr, fg, fb] = spec.artifacts.fadeColor;
     expect(fg).toBeGreaterThan(fr);
     expect(fg).toBeGreaterThan(fb);
