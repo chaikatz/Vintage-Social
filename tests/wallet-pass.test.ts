@@ -242,7 +242,7 @@ describe("pass.json", () => {
           {
             key: "house",
             label: "The house",
-            value: "One of the first hundred keys. It is yours alone: bring it, or this card, when you come. The card cannot be shared.",
+            value: "One of the first hundred keys. It is yours alone: show this card when you come.",
           },
           { key: "contact", label: "Contact", value: "vintagesocial.app" },
         ],
@@ -251,7 +251,9 @@ describe("pass.json", () => {
       webServiceURL: "https://proj.supabase.co/functions/v1/wallet",
       authenticationToken: "a".repeat(64),
     });
-    expect(HOUSE_LINE).not.toMatch(/door/i);
+    expect(HOUSE_LINE).toBe("One of the first hundred keys. It is yours alone: show this card when you come.");
+    // Keys are digital only: nothing to bring, and no door.
+    expect(HOUSE_LINE).not.toMatch(/door|bring/i);
   });
 
   it("is voided only when the key is no longer live", () => {
@@ -727,6 +729,18 @@ describe("KEYS.md, the owner's runbook", () => {
     expect(doc).toContain("openssl pkey -aes256");
   });
 
+  it("asks for a .p12 password in plain ASCII, never blank, and for the Pass Type ID certificate itself", () => {
+    const step4 = flat.slice(flat.indexOf("4. Export the certificate **with its private key**"), flat.indexOf("Apple's intermediate, \"Worldwide Developer Relations - G4\""));
+    expect(step4).toContain("Make the password plain ASCII: letters, digits and ordinary punctuation");
+    expect(step4).toContain("It must not be blank: a blank secret counts as missing");
+    expect(step4).toContain("export it again with a password");
+    expect(step4).toContain('not an "Apple Development" or "Apple Distribution" one');
+    const row = doc.split("\n").find((l) => l.startsWith("| `WALLET_SIGNER_P12_PASSWORD` |")) ?? "";
+    expect(row).toContain("plain ASCII (letters, digits, ordinary punctuation), and not blank");
+    expect(row).toContain("A blank secret counts as missing");
+    expect(row).toContain("export it again with one");
+  });
+
   it("puts things live in order: the policy words, 0057, wallet, wallet-pass, the secrets, the build", () => {
     const order = [
       "**The Privacy Policy and the App Store privacy label**",
@@ -811,8 +825,14 @@ async function serveFunction(entry: string, env: Record<string, string | undefin
   return handler;
 }
 
-/** A stand-in "WWDR" authority and a pass certificate it signs, made in memory for the run. */
-function testSigner(): { cert: string; key: string; password: string; wwdr: string; p12: string } {
+/**
+ * A stand-in "WWDR" authority and a pass certificate it signs, made in
+ * memory for the run, with the UID (pass type id) and OU (team id) a real
+ * Pass Type ID certificate carries; and, for the refusals, .p12s of
+ * identities the signer must not take: an "Apple Development" one, an
+ * expired one, and one another authority issued.
+ */
+function testSigner(): { cert: string; key: string; password: string; wwdr: string; p12: string; wrongP12: Record<string, string> } {
   const forge = createRequire(import.meta.url)("node-forge");
   const make = () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -820,37 +840,53 @@ function testSigner(): { cert: string; key: string; password: string; wwdr: stri
     return { priv, pub: forge.pki.setRsaPublicKey(priv.n, priv.e) };
   };
   const ca = make();
+  const other = make();
   const pass = make();
-  const cert = (pub: unknown, subject: unknown[], issuer: unknown[], signer: unknown, serial: string) => {
+  const hour = 3600_000;
+  const cert = (subject: unknown[], issuer: unknown[], signer: unknown, serial: string, from = -hour, to = hour, pub: unknown = pass.pub) => {
     const c = forge.pki.createCertificate();
     c.publicKey = pub;
     c.serialNumber = serial;
-    c.validity.notBefore = new Date(Date.now() - 3600_000);
-    c.validity.notAfter = new Date(Date.now() + 3600_000);
+    c.validity.notBefore = new Date(Date.now() + from);
+    c.validity.notAfter = new Date(Date.now() + to);
     c.setSubject(subject);
     c.setIssuer(issuer);
     c.sign(signer, forge.md.sha256.create());
-    return forge.pki.certificateToPem(c);
+    return c;
   };
+  const p12 = (c: unknown) =>
+    forge.util.encode64(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(pass.priv, [c], "run-password", { algorithm: "aes256" })).getBytes());
   const caName = [{ name: "commonName", value: "Test WWDR" }];
+  const UID = "0.9.2342.19200300.100.1.1";
+  const passName = [
+    { type: UID, value: "pass.test.key" },
+    { name: "commonName", value: "Pass Type ID: pass.test.key" },
+    { shortName: "OU", value: "TEAMID0000" },
+  ];
+  const good = cert(passName, caName, ca.priv, "02");
   return {
-    wwdr: cert(ca.pub, caName, caName, ca.priv, "01"),
-    cert: cert(pass.pub, [{ name: "commonName", value: "Pass Type ID: pass.test.key" }], caName, ca.priv, "02"),
+    wwdr: forge.pki.certificateToPem(cert(caName, caName, ca.priv, "01", -hour, hour, ca.pub)),
+    cert: forge.pki.certificateToPem(good),
     key: forge.pki.encryptRsaPrivateKey(pass.priv, "run-password", { algorithm: "aes256" }),
     password: "run-password",
     // The same certificate and key as Keychain Access exports them: one .p12, base64.
-    p12: forge.util.encode64(
-      forge.asn1
-        .toDer(
-          forge.pkcs12.toPkcs12Asn1(
-            pass.priv,
-            [forge.pki.certificateFromPem(cert(pass.pub, [{ name: "commonName", value: "Pass Type ID: pass.test.key" }], caName, ca.priv, "02"))],
-            "run-password",
-            { algorithm: "aes256" },
-          ),
-        )
-        .getBytes(),
-    ),
+    p12: p12(good),
+    wrongP12: {
+      development: p12(
+        cert(
+          [
+            { type: UID, value: "8A3F2B7C91" },
+            { name: "commonName", value: "Apple Development: Ana Duarte (8A3F2B7C91)" },
+            { shortName: "OU", value: "TEAMID0000" },
+          ],
+          caName,
+          ca.priv,
+          "03",
+        ),
+      ),
+      expired: p12(cert(passName, caName, ca.priv, "04", -48 * hour, -24 * hour)),
+      "another authority": p12(cert(passName, [{ name: "commonName", value: "Another Authority" }], other.priv, "05")),
+    },
   };
 }
 
@@ -979,6 +1015,32 @@ describe("the wallet-pass function, run", () => {
         "wallet-pass: the signer certificate or key could not be read",
         "wallet-pass: the signer certificate or key could not be read",
       ]);
+    } finally {
+      said.mockRestore();
+    }
+  });
+
+  it("is not ready when the identity is not the club's Pass Type ID certificate, and says so without it", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const wrong: [string, (e: Record<string, string | undefined>) => void][] = [
+        ...Object.entries(signer.wrongP12).map(([what, p12]): [string, (e: Record<string, string | undefined>) => void] => [what, (e) => (e.WALLET_SIGNER_P12_BASE64 = p12)]),
+        ["another pass type id", (e) => (e.WALLET_PASS_TYPE_ID = "pass.other.key")],
+        ["another team id", (e) => (e.WALLET_TEAM_ID = "OTHERTEAM1")],
+        ["Apple's own WWDR, which did not issue the run's certificate", (e) => (e.WALLET_WWDR_CERT_PEM = undefined)],
+      ];
+      for (const [what, change] of wrong) {
+        reset();
+        change(env);
+        const { status, body } = await answer(await post());
+        expect(status, what).toBe(503);
+        expect(body, what).toEqual({ error: "wallet_not_ready" });
+      }
+      const lines = said.mock.calls.map((c) => c.join(" "));
+      expect(lines).toEqual(wrong.map(() => "wallet-pass: the signer certificate or key could not be read"));
+      // And the run's own identity still makes a card.
+      reset();
+      expect((await post()).status).toBe(200);
     } finally {
       said.mockRestore();
     }

@@ -335,8 +335,14 @@ async function serveFunction(entry: string, env: Record<string, string | undefin
   return handler;
 }
 
-/** A stand-in "WWDR" authority and a pass certificate it signs, made in memory for the run. */
-function testSigner(): { cert: string; key: string; password: string; wwdr: string } {
+/**
+ * A stand-in "WWDR" authority and a pass certificate it signs, made in
+ * memory for the run, with the UID (pass type id) and OU (team id) a real
+ * Pass Type ID certificate carries; and, for the refusals, certificates
+ * for the same key the signer must not take: an "Apple Development" one,
+ * an expired one, and one another authority issued.
+ */
+function testSigner(): { cert: string; key: string; password: string; wwdr: string; wrongCerts: Record<string, string> } {
   const forge = createRequire(import.meta.url)("node-forge");
   const make = () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -344,24 +350,47 @@ function testSigner(): { cert: string; key: string; password: string; wwdr: stri
     return { priv, pub: forge.pki.setRsaPublicKey(priv.n, priv.e) };
   };
   const ca = make();
+  const other = make();
   const pass = make();
-  const cert = (pub: unknown, subject: unknown[], issuer: unknown[], signer: unknown, serial: string) => {
+  const hour = 3600_000;
+  const cert = (pub: unknown, subject: unknown[], issuer: unknown[], signer: unknown, serial: string, from = -hour, to = hour) => {
     const c = forge.pki.createCertificate();
     c.publicKey = pub;
     c.serialNumber = serial;
-    c.validity.notBefore = new Date(Date.now() - 3600_000);
-    c.validity.notAfter = new Date(Date.now() + 3600_000);
+    c.validity.notBefore = new Date(Date.now() + from);
+    c.validity.notAfter = new Date(Date.now() + to);
     c.setSubject(subject);
     c.setIssuer(issuer);
     c.sign(signer, forge.md.sha256.create());
     return forge.pki.certificateToPem(c);
   };
   const caName = [{ name: "commonName", value: "Test WWDR" }];
+  const UID = "0.9.2342.19200300.100.1.1";
+  const passName = [
+    { type: UID, value: TYPE },
+    { name: "commonName", value: `Pass Type ID: ${TYPE}` },
+    { shortName: "OU", value: "TEAMID0000" },
+  ];
   return {
     wwdr: cert(ca.pub, caName, caName, ca.priv, "01"),
-    cert: cert(pass.pub, [{ name: "commonName", value: `Pass Type ID: ${TYPE}` }], caName, ca.priv, "02"),
+    cert: cert(pass.pub, passName, caName, ca.priv, "02"),
     key: forge.pki.encryptRsaPrivateKey(pass.priv, "run-password", { algorithm: "aes256" }),
     password: "run-password",
+    wrongCerts: {
+      development: cert(
+        pass.pub,
+        [
+          { type: UID, value: "8A3F2B7C91" },
+          { name: "commonName", value: "Apple Development: Ana Duarte (8A3F2B7C91)" },
+          { shortName: "OU", value: "TEAMID0000" },
+        ],
+        caName,
+        ca.priv,
+        "03",
+      ),
+      expired: cert(pass.pub, passName, caName, ca.priv, "04", -48 * hour, -24 * hour),
+      "another authority": cert(pass.pub, passName, [{ name: "commonName", value: "Another Authority" }], other.priv, "05"),
+    },
   };
 }
 
@@ -543,6 +572,30 @@ describe("the wallet function, run", () => {
       answers.wallet_key_by_serial = { data: null, error: { code: "57014" } };
       expect((await ask("GET", `/v1/passes/${TYPE}/${SERIAL}`, { auth: `ApplePass ${token}` })).status).toBe(500);
       for (const l of said.mock.calls.map((c) => c.join(" "))) expect(l).not.toMatch(new RegExp(`${DEVICE}|f00d|${CODE}|Ana|${SECRET}`));
+    } finally {
+      said.mockRestore();
+    }
+  });
+
+  it("is not ready (503, empty) to send a card while the signer is not the club's Pass Type ID identity", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const wrong: [string, (e: Record<string, string | undefined>) => void][] = [
+        ...Object.entries(signer.wrongCerts).map(([what, pem]): [string, (e: Record<string, string | undefined>) => void] => [what, (e) => (e.WALLET_SIGNER_CERT_PEM = pem)]),
+        ["another team id", (e) => (e.WALLET_TEAM_ID = "OTHERTEAM1")],
+        ["Apple's own WWDR, which did not issue the run's certificate", (e) => (e.WALLET_WWDR_CERT_PEM = undefined)],
+      ];
+      for (const [what, change] of wrong) {
+        reset();
+        change(env);
+        const res = await ask("GET", `/v1/passes/${TYPE}/${SERIAL}`, { auth: `ApplePass ${token}` });
+        expect(res.status, what).toBe(503);
+        expect(await res.text(), what).toBe("");
+      }
+      expect(said.mock.calls.map((c) => c.join(" "))).toEqual(wrong.map(() => "wallet: the signer certificate or key could not be read"));
+      // And the run's own identity still sends the card.
+      reset();
+      expect((await ask("GET", `/v1/passes/${TYPE}/${SERIAL}`, { auth: `ApplePass ${token}` })).status).toBe(200);
     } finally {
       said.mockRestore();
     }

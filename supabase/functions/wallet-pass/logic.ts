@@ -284,9 +284,8 @@ export function passKeyFrom(data: unknown): PassKey | null {
   };
 }
 
-/** The back of the card's line about the house. */
-export const HOUSE_LINE =
-  "One of the first hundred keys. It is yours alone: bring it, or this card, when you come. The card cannot be shared.";
+/** The back of the card's line about the house. Keys are digital only: the card is what a member shows. */
+export const HOUSE_LINE = "One of the first hundred keys. It is yours alone: show this card when you come.";
 
 /**
  * The card's pass.json. A generic card: the Nº in front, the member's name
