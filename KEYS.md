@@ -1,20 +1,28 @@
-# The first hundred keys: Wallet and Reception
+# The members' keys: Wallet and Reception
 
-Build 76 brings the keys into the app. Keys are digital: there is no
-physical key and nothing is handed over in person. An admin issues them
-in the app (Admin → Keys) to the first hundred members, all at once with
-**Issue keys to the first hundred**, each member's own number as their
-key's Nº (the owner's choice), or one at a time by name. A member who
-holds one sees **YOUR KEY · Nº 014 ›** on their profile, and on the key
-screen they can add a card for it to Apple Wallet. The card shows the Nº
-and their name, and a QR code. An admin opens **Reception** at an evening
-and reads that QR with the iPhone's camera to admit them.
+Every accepted member holds a key. Keys are digital: there is no
+physical key and nothing is handed over in person. Since build 78 (0058)
+the club gives each member theirs itself, the moment they are accepted:
+their own member number is its Nº, and Activity tells them: "You’ve
+received your Vintage Key." A member finds it as **YOUR KEY**, right
+above the invitation card on Invitations; on the key screen they can add
+a card for it to Apple Wallet. The card shows the Nº and their name, and
+a QR code. An admin opens **Reception** at an evening and reads that QR
+with the iPhone's camera to admit them. **Admin → Keys** lists every
+key, marks one lost or revoked, and issues a key by hand: to a member
+whose key was lost or revoked (the club never gives a member a second
+key on its own), or to an account with no member number, such as the App
+Review account.
+
+Builds 76 and 77 brought the keys in: an admin issued them by hand, to
+the first hundred at once or one at a time. Build 78 has no bulk issue
+and no key line on the profile.
 
 This file is the owner's runbook for the server side: Apple's pass
 certificate, the secrets, the order things go live in, a smoke test, the
-way back, App Review, and the certificate's renewal. No secret value is
-written here or anywhere in the repository; secrets go to Supabase only,
-by name.
+way back, App Review, the certificate's renewal, and build 78's card and
+0058 (sections 10 and 11). No secret value is written here or anywhere
+in the repository; secrets go to Supabase only, by name.
 
 What the parts are:
 
@@ -24,6 +32,11 @@ What the parts are:
   card's QR (`door_code`: `VK1` and 64 hex characters), never the member
   number. The code leaves the database only inside the member's own signed
   card.
+- **0058** (`supabase/migrations/0058_every_member_a_key.sql`): every
+  accepted member given their key by the club, their own member number
+  its Nº, the moment they are let in, and every member approved when it
+  runs given theirs at once (section 11). A Nº is any whole number from 1.
+  Admin → Keys refuses a Nº that is another member's number.
 - **`wallet-pass`** (`supabase/functions/wallet-pass`): makes and signs the
   member's card, for their own live key only. The app calls it.
 - **`wallet`** (`supabase/functions/wallet`): Apple's web service for the
@@ -172,31 +185,34 @@ call nothing new.
 
 ## 5. Smoke test (staging, TestFlight)
 
-1. **Admin → Keys.** Find a test member, tap their Issue button, type
-   14, then Issue. (A member who shows their number in Settings finds it
-   written in, to keep or change.) Their profile now shows
-   **YOUR KEY · Nº 014 ›**.
-2. **Issue keys to the first hundred**, on staging, with a few approved
-   test members numbered 1 to 100 who hold no key, and one more whose key
-   was issued by name and then revoked (tap its Nº, Revoke). The
-   confirmation says how many keys it will issue, and that 1 can't have
-   theirs: their key was revoked. Issue: the button counts
-   **Issuing… n of m** and can't be tapped again; leave Admin → Keys and
-   come back while it runs, and it still counts. At the end an alert says
-   how many were issued (and why any weren't), and each of those members'
-   profiles shows their own member number as their key's Nº. Tap it
-   again: **Nothing to issue**, saying who was left out and why.
-3. As the member from step 1, open the key. **Add to Apple Wallet**,
-   then Add on Apple's sheet. The key screen says **In Wallet**. In
-   Wallet, the card shows the Nº, the name and the QR; its back shows
+1. **A member let in.** On staging, after 0058 (section 11), approve a
+   test applicant, or take up a test invitation. In Activity they are
+   told "You’ve received your Vintage Key.", and on Invitations
+   **YOUR KEY** sits right above the invitation card. Tap it: their gold
+   key, their member number as its Nº.
+2. **Admin → Keys** lists the new key under its Nº, with the member and
+   "Since" today. Find the member under **Issue a key by hand**: their
+   row says "holds Nº 014", with no Issue button.
+3. As the member, open the key. **Add to Apple Wallet**, then Add on
+   Apple's sheet. The key screen says **In Wallet**. In Wallet, the card
+   shows the whole key, the Nº, the name and the QR; its back shows
    "Keyholder since", the house line and the contact.
 4. As an admin, **Admin → Reception**, New evening (today), then hold the
    card's QR in the frame: the member's portrait, first name, and "In at
    21:14".
 5. Read the same card again: **"Already in since 21:14"**, in amber.
 6. As the member, **Report lost** on the key screen. Read the card again
-   at Reception: **"Reported lost on …"**. The profile line is gone.
-7. In the function logs, `wallet-pass` and `wallet` say which database key
+   at Reception: **"Reported lost on …"**. YOUR KEY is gone from
+   Invitations, and approving or reinstating them gives them no new key.
+7. **Issued again by hand.** Admin → Keys, find the member: "Nº 014
+   lost", and **Issue Nº 014…**. Tap it and type another member's number
+   first: **"Nº 015 is another member’s number."** Tap it again, keep
+   their own number, Issue: they are told again, and YOUR KEY is back.
+8. **The review account.** Find it: with no member number, the prompt
+   asks for a Nº far above the members' own and shows the highest. Type
+   one just above it: the confirmation says the member later given that
+   number would receive no key of their own. Cancel (section 7).
+9. In the function logs, `wallet-pass` and `wallet` say which database key
    they use, and nothing else about a member.
 
 ## 6. The way back
@@ -212,32 +228,44 @@ call nothing new.
 - **Never unset or make again `WALLET_AUTH_SECRET`**, even when rolling
   back: every card already in Wallet is checked against it for good, and
   a new one would leave them all unable to be updated or voided (build 77).
+- **0058 only:** section 11.
 - **Everything:** delete both functions
   (`npx supabase functions delete wallet-pass --project-ref <ref>`, then
-  `wallet`), then run `supabase/tests/0057_rollback.sql` in the SQL
-  Editor. Build 76 then shows no key line, as before 0057. Every key,
-  evening and admission is gone with it, so export what should be kept
-  first.
+  `wallet`), then run 0058's way back (section 11), then
+  `supabase/tests/0057_rollback.sql`, in the SQL Editor. Builds 76 to 78
+  then show no key, as before 0057. Every key, evening and admission is
+  gone with it, so export what should be kept first.
 
 ## 7. App Review
 
-The review account holds no key unless one is issued to it by name, so
-the reviewer sees no key line, no key screen and no Wallet button.
-**Issue keys to the first hundred** leaves it out: it has no membership
-number. That is the expected state, and the review notes can say so:
+The review account has no member number, so the club gives it no key:
+the reviewer sees no YOUR KEY on Invitations, no key screen and no
+Wallet button, unless an admin issues it a key by hand. That is the
+expected state, and the review notes can say so:
 
-> Keys are digital: the club's admins issue them in the app to its first
-> hundred members (there is no physical key, and nothing is handed over
-> in person). A member who holds one sees "YOUR KEY" on their profile and
-> can add a membership card for it to Apple Wallet; admins admit members
-> at the club's evenings by reading that card's QR code ("Reception",
-> Admin). The review account holds no key. The camera is used for
-> photographs and, for admins, to read a member's card at Reception.
+> Keys are digital: every member accepted into the club receives one in
+> the app (there is no physical key, and nothing is handed over in
+> person). A member finds theirs as "YOUR KEY" above the invitation
+> card on Invitations, and can add a membership card for it to Apple
+> Wallet; admins admit members at the club's evenings by reading that
+> card's QR code ("Reception", Admin). The review account holds no key.
+> The camera is used for photographs and, for admins, to read a
+> member's card at Reception.
 
 Whether to issue the review account a key, so the reviewer can see the
-key screen and add the card, is the owner's call: Admin → Keys can issue
-it any free Nº (Wallet then needs the secrets set on production).
-Revoking it afterwards frees the Nº.
+key screen and add the card, is the owner's call. If it is issued one,
+the note's "The review account holds no key." becomes "The review
+account holds a key: YOUR KEY, above the invitation card on
+Invitations." (Wallet then needs the secrets set on production.)
+
+Its Nº: Admin → Keys refuses any member's number, and the prompt asks
+for one far above the members' own, showing the highest (for example
+9001 while the highest is No. 00312). A Nº just above the highest is the
+next members' own: the member later given it would be let in with no
+key of their own. The confirmation says so before it is issued, and if
+it ever happens, 0058 leaves a warning naming that member (by id) in the
+database's log; revoke the review account's key, then issue the member
+their own number. Revoking it afterwards frees the Nº.
 
 ## 8. Renewing the certificate
 
@@ -303,3 +331,56 @@ Smoke test, on staging after the deploy: add a card for a member
 numbered 1 to 100 and one numbered past 100. Each shows the whole key at
 the top right, its Nº and the member's name; on the back, the first says
 "One of the first hundred keys", the second "Your key to VINTAGE".
+
+## 11. Build 78: a key for every member (0058)
+
+From 0058 the club gives every accepted member their key itself; nobody
+issues keys to the first hundred any more.
+
+- **Every member approved when it runs**, with a member number and not
+  a house account, who never held a key, is given theirs at once, in
+  member number order: their own member number as its Nº, issued by the
+  club (no admin's name on it). Members who already hold one (issued by
+  hand in build 77), or whose key was lost or revoked, are left as they
+  are.
+- **Each of them is told, once, as it runs**: "You’ve received your
+  Vintage Key." in Activity, and its push. On production that is a
+  notice to every member already approved, all at the same moment:
+  choose when to run it.
+- **From then on**, every member let in (an application approved, a
+  link or an invitation taken up) is given theirs the moment they are
+  let in, with the same note. A key that cannot be given never stops
+  them being let in.
+- A member whose key was reported lost or revoked is never given another
+  on their own: an admin issues it again, in Admin → Keys (section 5,
+  step 7). The App Review account and house accounts are given none.
+
+The order, after section 10's deploy:
+
+1. **Deploy `wallet`, then `wallet-pass`** on that project (section 10),
+   before 0058: build 77's functions cannot make a card for a Nº past
+   100.
+2. **0058 on staging**, in the SQL Editor, as one script. It says
+   "0058: n members given their key". A WARNING line, if any, names by
+   id a member not given theirs because a live key already holds their
+   number; settle each in Admin → Keys (section 7). What it does is
+   tested against PostgreSQL by `supabase/tests/38_keys_0058.sql`, and
+   0057 with 0058 over it by `supabase/tests/37_keys_0057.sql`
+   (`npm run test:rls`).
+3. **The smoke test** (section 5) on staging, with build 78 from
+   TestFlight.
+4. **0058 on production**, the same way, at the moment chosen for every
+   member's notice.
+
+Builds 76 and 77 keep working with 0058: a member given their key sees
+it as one issued by hand, and Admin → Keys refuses, in its own words, a
+Nº that is another member's number.
+
+The way back: `supabase/tests/0058_rollback.sql`, pasted whole into the
+SQL Editor (one transaction, safe to run again). While any key is
+numbered above 100 it changes nothing and says so, as 0057 allows only
+1 to 100. Otherwise it removes the trigger and 0058's two functions, and
+puts back 0057's two admin functions and its check. The keys already
+given stay, as if issued by hand, with their notes; a member let in from
+then on is given none until an admin issues one. To undo 0057 too, run
+this first (section 6).

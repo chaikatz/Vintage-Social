@@ -12,6 +12,10 @@
 --      ("A key’s number is a whole number from 1."), and the Nº in their
 --      refusals, written whole past 999 ("Nº 1204 is already issued.", not
 --      "Nº 120"), as the app and the Wallet card write it (keyNumberText).
+--      admin_issue_key refuses one Nº more: another member's number ("Nº 012
+--      is another member’s number."), kept for that member even while no
+--      key holds it (theirs lost or revoked), so a key issued by hand never
+--      takes a number a member has.
 --   3. private.give_member_key(p_member): gives a member their key: Nº
 --      their member number, issued now, by the club (issued_by null, as no
 --      admin issued it), with a new door code; and files the Activity note
@@ -21,8 +25,10 @@
 --      account; only to a member who never held a key (a member whose key
 --      was reported lost or revoked is the admins' to issue again, in
 --      Admin → Keys); and only while no live key (made or issued) holds
---      that Nº (a key issued by hand under it is the admins' to settle).
---      True when it gave one; false, with no note, otherwise.
+--      that Nº (a key issued by hand under it, before the member was given
+--      that number, is the admins' to settle: a warning in the database's
+--      log names the member's id). True when it gave one; false, with no
+--      note, otherwise.
 --   4. A trigger on public.profiles, profiles_member_gets_their_key: after
 --      a profile is inserted, or its status or member_no updated, when the
 --      row is now an approved member with a number and not a house account
@@ -38,7 +44,10 @@
 --      each told by the same note. 0017's activity trigger pushes the notes:
 --      the owner wants every member told.
 -- The App Review account (approved, with no member number) is given none,
--- as before; Admin → Keys can still issue it one by name.
+-- as before; Admin → Keys can still issue it one by name, under a Nº that
+-- is no member's number. A Nº above every member's number is a later
+-- member's own: that member would be given none, so Admin → Keys (build 78)
+-- says so before it is issued, and asks for a Nº far above the members'.
 --
 -- Why. The owner, after build 77 (17 December 2026): every accepted member
 -- should get a key, without anyone handing it out: "it should just be part
@@ -52,12 +61,14 @@
 -- two admin functions take and answer what they did. Builds 76 and 77: a
 -- member given their key sees it as one issued by hand (the key line, the
 -- key screen, the Wallet card); Admin → Keys lists it, issued by nobody;
--- its "Issue keys to the first hundred" finds nothing left to issue; and
+-- its "Issue keys to the first hundred" finds nothing left to issue;
 -- issuing by name still refuses a number above 100 on the phone, before
--- asking. Builds 75 and earlier know nothing of keys: they show the note in
--- Activity as an admin's note, and its notice, tapped, opens the app at
--- home (/key is an address they do not know, and such an address goes
--- home: app/+not-found.tsx, since before 1.1).
+-- asking; and a Nº that is another member's number is refused, in the
+-- database's words, as any refusal is shown. Builds 75 and earlier know
+-- nothing of keys: they show the note in Activity as an admin's note, and
+-- its notice, tapped, opens the app at home (/key is an address they do not
+-- know, and such an address goes home: app/+not-found.tsx, since before
+-- 1.1).
 --
 -- What is kept. Nothing new: a key's row as 0057 keeps it, issued_by and
 -- status_changed_by empty for a key the club gave. The Nº is the member's
@@ -81,17 +92,17 @@
 -- Races. A member let in while this file runs: the trigger, once made,
 -- holds a lock on profiles until the file commits, so the admission waits,
 -- then gives the key itself; none is missed between the trigger and the
--- members given theirs below. Two gives for one member at one moment, or
--- a give and an admin issuing that member a key by name: the live-holder
+-- members given theirs below. Two gives for one member at one moment, or a
+-- give and an admin issuing that member a key by name: the live-holder
 -- index decides, and the give that loses returns false, with no note. An
 -- admin issuing by name, at the moment a member is let in, the Nº that is
 -- the member's number: the live-Nº index decides; if the admin wins, the
--- member is given none (the admins settle it, in Admin → Keys); if the
--- give wins, the admin is told "Nº 014 is already issued.". A key that
--- cannot be given for any other reason never stops a member being let in:
--- the trigger's function lets the admission through without the key,
--- with a warning in the database's log, and Admin → Keys shows the member
--- holding none.
+-- member is given none (a warning in the database's log names them, and the
+-- admins settle it, in Admin → Keys); if the give wins, the admin is told
+-- "Nº 014 is already issued.". A key that cannot be given for any other
+-- reason never stops a member being let in: the trigger's function lets the
+-- admission through without the key, with a warning in the database's log,
+-- and Admin → Keys shows the member holding none.
 --
 -- Order. After 0057. Deploy build 78's wallet-pass and wallet functions
 -- first: their card says "One of the first hundred keys." only for Nº 1
@@ -130,8 +141,10 @@ alter table public.member_keys add constraint member_keys_key_no_check check (ke
 -- ---------------------------------------------------------------------------
 -- 2. the admins: a key issued by name, and a key's status
 -- ---------------------------------------------------------------------------
--- 0057's, as it was, but for the number it takes (a whole number from 1)
--- and the Nº in its refusals (written whole past 999). A key issued to a
+-- 0057's, as it was, but for the number it takes (a whole number from 1),
+-- the Nº in its refusals (written whole past 999), and one refusal more: a
+-- Nº that is another member's number ("Nº 012 is another member’s
+-- number."), kept for them even while no key holds it. A key issued to a
 -- member at the handover, by its Nº, which the admin gives (the member's
 -- own number when the owner chooses so). Only an approved member, never a
 -- house account; a member number is not needed (the App Review account
@@ -170,6 +183,11 @@ begin
    where k.holder_id = p_member and k.status = 'issued';
   if v_held is not null then
     raise exception 'They already hold %.', 'Nº ' || lpad(v_held::text, greatest(3, char_length(v_held::text)), '0');
+  end if;
+  -- A Nº that is another member's number is theirs alone (every member's
+  -- key is their own number), even while no key holds it.
+  if exists (select 1 from public.profiles p where p.member_no = p_key_no and p.id <> p_member) then
+    raise exception '% is another member’s number.', 'Nº ' || lpad(p_key_no::text, greatest(3, char_length(p_key_no::text)), '0');
   end if;
 
   -- The two partial unique indexes decide between two admins at one moment;
@@ -260,7 +278,9 @@ grant execute on function public.admin_set_key_status(integer, text) to authenti
 -- and the note that tells them. Nothing, and false, for anyone but an
 -- approved member with a number who is not a house account; for a member
 -- who ever held a key (lost or revoked: the admins issue it again); and
--- while a live key holds the Nº. Two gives at one moment: the partial
+-- while a live key holds the Nº, which says so in the database's log, by
+-- the member's id (a Nº issued by hand before they were given that
+-- number: the admins' to settle). Two gives at one moment: the partial
 -- unique indexes decide, and the one that loses gives nothing and tells
 -- nobody.
 create or replace function private.give_member_key(p_member uuid)
@@ -283,6 +303,7 @@ begin
     return false;
   end if;
   if exists (select 1 from public.member_keys k where k.key_no = v_no and k.status in ('made', 'issued')) then
+    raise warning 'No key given to member %: a live key holds their number. Settle it in Admin → Keys.', p_member;
     return false;
   end if;
 
@@ -291,6 +312,11 @@ begin
                                     status_changed_at, status_changed_by, pass_updated_at)
     values (v_no, p_member, 'issued', private.new_door_code(), now(), null, now(), null, now());
   exception when unique_violation then
+    -- Theirs given at the same moment: nothing to say. Their Nº issued by
+    -- hand at that moment: said, as above.
+    if not exists (select 1 from public.member_keys k where k.holder_id = p_member and k.status = 'issued') then
+      raise warning 'No key given to member %: a live key holds their number. Settle it in Admin → Keys.', p_member;
+    end if;
     return false;
   end;
 

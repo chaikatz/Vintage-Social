@@ -262,16 +262,17 @@ describe("Admin → Keys", () => {
     // Never issued straight from the suggestion: the prompt always opens, with it written in, so any free Nº can be given.
     const ask = keys.slice(keys.indexOf("const askIssue = (member: ProfileRow) => {"), keys.indexOf("const askMarkLost"));
     expect(ask).toContain("const suggested = suggestedKeyNo(member, keys.data);");
-    expect(ask).toMatch(
-      /showPrompt\(\s*`Which key for \$\{holderName\(member\)\}\?`,\s*suggested !== null \? "Their member number, or any other that isn’t issued\." : "Any whole number from 1 that isn’t issued\.",\s*\(value\) => \{/,
-    );
+    // What it says beneath (src/utils/keys.ts, issuePromptWords): their own number, the key that holds it, or, with no
+    // number, a Nº far above the members' own.
+    expect(ask).toMatch(/showPrompt\(\s*`Which key for \$\{holderName\(member\)\}\?`,\s*issuePromptWords\(member, keys\.data\),\s*\(value\) => \{/);
     expect(ask).toMatch(/suggested !== null \? String\(suggested\) : undefined,\s*\);\s*\};\s*$/);
     expect(ask.match(/confirmIssue\(/g)).toHaveLength(1);
     expect(ask).toContain("const keyNo = typedKeyNo(value);");
     expect(ask).toContain('if (keyNo === null) return showAlert("Not a number we can use", "Enter a whole number from 1.");');
     expect(ask).toContain("confirmIssue(keyNo, member);");
-    expect(keys).toContain(
-      'showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "They’re told at once, and can add it to Apple Wallet.", [',
+    // Asked first, and told when the Nº is above every member's number: a later member's own (laterMemberWords).
+    expect(keys).toMatch(
+      /showAlert\(\s*`Issue \$\{keyNumberText\(keyNo\)\} to \$\{holderName\(member\)\}\?`,\s*\["They’re told at once, and can add it to Apple Wallet\.", laterMemberWords\(keyNo, member, keys\.data\)\]\.filter\(Boolean\)\.join\(" "\),\s*\[\s*\{ text: "Issue", onPress: \(\) => issue\.mutate\(\{ keyNo, member \}\) \},/,
     );
     expect(keys).toContain('showAlert("Issued", `${keyNumberText(keyNo)} is ${whose(holderName(member))}. They’ve been told.`);');
     expect(keys).toContain('showAlert("Couldn’t issue the key", errorMessage(err, "No key was issued. Try again in a moment."))');
@@ -483,24 +484,71 @@ describe("the admin pages", () => {
 describe("KEYS.md, on keys being digital", () => {
   const doc = readFileSync(path.join(root, "KEYS.md"), "utf8");
   const flat = doc.replace(/\s+/g, " ");
-  const section = (n: number) => flat.slice(flat.indexOf(`## ${n}. `), flat.indexOf(`## ${n + 1}. `));
+  const section = (n: number) => {
+    const from = flat.indexOf(`## ${n}. `);
+    const to = flat.indexOf(`## ${n + 1}. `);
+    return flat.slice(from, to < 0 ? undefined : to);
+  };
+  /** The App Review note, as it is pasted: its quoted lines, joined. */
+  const reviewNote = doc
+    .split("\n")
+    .filter((l) => l.startsWith("> "))
+    .map((l) => l.slice(2))
+    .join(" ");
 
-  it("says in its opening and in the App Review note that keys are issued in the app, with no physical key", () => {
+  it("says in its opening that every accepted member receives a key from the club, digital, on Invitations", () => {
     const intro = flat.slice(0, flat.indexOf("## 1. "));
     expect(intro).toContain("Keys are digital: there is no physical key and nothing is handed over in person.");
-    expect(intro).toContain("**Issue keys to the first hundred**");
-    const review = section(7);
-    expect(review).toContain("> Keys are digital: the club's admins issue them in the app to its first > hundred members");
-    expect(review).not.toMatch(/physical gold keys|hands to its first hundred/);
+    expect(intro).toContain("Every accepted member holds a key.");
+    expect(intro).toContain("Since build 78 (0058) the club gives each member theirs itself, the moment they are accepted");
+    expect(intro).toContain("**YOUR KEY**, right above the invitation card on Invitations");
+    expect(intro).toContain("**Admin → Keys** lists every key, marks one lost or revoked, and issues a key by hand");
+    // Build 77's bulk issue and the profile's key line are gone.
+    expect(intro).not.toContain("**Issue keys to the first hundred**");
+    expect(intro).not.toContain("YOUR KEY · Nº");
     expect(flat).not.toMatch(/gold keys the club hands/);
   });
 
-  it("smoke-tests Issue keys to the first hundred: who it leaves out, the count, the page opened again", () => {
+  it("tells App Review that every member receives one in the app, found on Invitations, and the review account none", () => {
+    expect(reviewNote).toContain("Keys are digital: every member accepted into the club receives one in the app");
+    expect(reviewNote).toContain('A member finds theirs as "YOUR KEY" above the invitation card on Invitations');
+    expect(reviewNote).toContain("The review account holds no key.");
+    expect(reviewNote).not.toMatch(/admins issue them|first hundred|on their profile|physical gold keys|hands to its first hundred/);
+    const review = section(7);
+    // A Nº for the review account: never a member's, far above theirs.
+    expect(review).toContain("Admin → Keys refuses any member's number");
+    expect(review).toContain("the member later given it would be let in with no key of their own");
+  });
+
+  it("smoke-tests build 78: a member let in, their key on Invitations, issued again by hand, the review account's Nº", () => {
     const smoke = section(5);
-    expect(smoke).toContain("**Issue keys to the first hundred**");
-    expect(smoke).toContain("**Issuing… n of m**");
-    expect(smoke).toContain("their key was revoked");
-    expect(smoke).toContain("**Nothing to issue**");
+    expect(smoke).toContain("**A member let in.**");
+    expect(smoke).toContain("**YOUR KEY** sits right above the invitation card");
+    expect(smoke).toContain("**Issue Nº 014…**");
+    expect(smoke).toContain("**\"Nº 015 is another member’s number.\"**");
+    expect(smoke).toContain("**The review account.**");
+    expect(smoke).not.toMatch(/Issue keys to the first hundred|Issuing… n of m|Nothing to issue|YOUR KEY · Nº/);
+  });
+
+  it("runs 0058 after the functions, on staging then production, with its tests, its notices to every member, and its way back", () => {
+    const run = section(11);
+    expect(run).toContain("## 11. Build 78: a key for every member (0058)");
+    const order = [
+      "**Deploy `wallet`, then `wallet-pass`**",
+      "**0058 on staging**",
+      "supabase/tests/38_keys_0058.sql",
+      "supabase/tests/37_keys_0057.sql",
+      "**0058 on production**",
+    ].map((s) => run.indexOf(s));
+    for (const at of order) expect(at).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(run).toContain("**Each of them is told, once, as it runs**");
+    expect(run).toContain("a notice to every member already approved");
+    expect(run).toContain("supabase/tests/0058_rollback.sql");
+    // 0058's way back before 0057's, in the way back for everything.
+    const back = section(6);
+    expect(back.indexOf("0058's way back")).toBeGreaterThan(0);
+    expect(back.indexOf("0058's way back")).toBeLessThan(back.indexOf("supabase/tests/0057_rollback.sql"));
   });
 });
 

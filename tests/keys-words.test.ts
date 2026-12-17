@@ -10,8 +10,10 @@ import {
   eveningDate,
   eveningDay,
   eveningLine,
+  highestMemberNo,
   holderName,
   isDoorCode,
+  issuePromptWords,
   isFirstHundred,
   keyLabel,
   keyNumberText,
@@ -19,6 +21,7 @@ import {
   keyRows,
   keysDashboardLine,
   keysSummary,
+  laterMemberWords,
   memberKeyWords,
   nameParts,
   notOurCard,
@@ -270,6 +273,58 @@ describe("the keys in Admin → Keys", () => {
     expect(memberKeyWords("u2", [anaLostOld, ben])).toEqual({ holds: 120, line: "holds Nº 120" });
     expect(memberKeyWords("u3", [anaLostOld, ben])).toEqual({ holds: null, line: null });
     expect(memberKeyWords("u1", null)).toEqual({ holds: null, line: null });
+  });
+});
+
+describe("a key issued by hand, and the members' numbers (0058)", () => {
+  const ana = record({ id: "a", key_no: 14 });
+  const benLost = record({ id: "b", key_no: 120, holder: BEN, status: "lost" });
+  const orphan = record({ id: "o", key_no: 9001, holder: null });
+  const review = { id: "r", username: "review", full_name: "App Review", avatar_url: null, member_no: null, status: "approved" };
+  const reviewKey = record({ id: "r1", key_no: 9001, holder: review });
+
+  it("know the highest member number from the keys' holders, a key lost or revoked too, never a key's Nº", () => {
+    expect(highestMemberNo([ana, benLost])).toBe(120);
+    expect(highestMemberNo([ana])).toBe(14);
+    // A key held by the review account (no number), or by nobody, says nothing of the members' numbers.
+    expect(highestMemberNo([ana, reviewKey, orphan])).toBe(14);
+    expect(highestMemberNo([])).toBeNull();
+    expect(highestMemberNo(null)).toBeNull();
+    expect(highestMemberNo([record({ holder: { ...ANA, member_no: 2.5 } })])).toBeNull();
+  });
+
+  it("ask for a member's own number while it is free, as every member's key has it", () => {
+    expect(issuePromptWords({ member_no: 120 }, [ana, benLost])).toBe("Their member number, as every member’s key has it.");
+    expect(issuePromptWords({ member_no: 7 }, null)).toBe("Their member number, as every member’s key has it.");
+  });
+
+  it("say when their number is held by another key: that one is revoked first, as any other member's number is refused", () => {
+    expect(issuePromptWords({ member_no: 9001 }, [ana, reviewKey])).toBe("Nº 9001, their member number, is held by another key. Revoke that one first.");
+  });
+
+  it("steer a member without a number far above the members' own, showing the highest", () => {
+    expect(issuePromptWords({ member_no: null }, [ana, benLost])).toBe(
+      "They have no member number. Choose a Nº far above the members’ own (the highest is No. 00120): a member later given it would receive no key.",
+    );
+    expect(issuePromptWords({ member_no: null }, [])).toBe(
+      "They have no member number. Choose a Nº far above the members’ own: a member later given it would receive no key.",
+    );
+  });
+
+  it("warn before a Nº above every member's number is issued, unless it is the member's own", () => {
+    const records = [ana, benLost];
+    expect(laterMemberWords(121, { member_no: null }, records)).toBe(
+      "No member is numbered this high yet: the member later given No. 00121 would receive no key of their own.",
+    );
+    expect(laterMemberWords(9001, { member_no: null }, records)).toMatch(/given No\. 09001 would receive no key of their own\.$/);
+    expect(laterMemberWords(123456, { member_no: 14 }, records)).toMatch(/given No\. 123456 would/);
+    // At or below the highest: a member's (refused by the database) or a number nobody will be given again.
+    expect(laterMemberWords(120, { member_no: null }, records)).toBeNull();
+    expect(laterMemberWords(3, { member_no: null }, records)).toBeNull();
+    // Their own number, however high.
+    expect(laterMemberWords(500, { member_no: 500 }, records)).toBeNull();
+    // With no member's number known, any Nº may be a later member's.
+    expect(laterMemberWords(1, { member_no: null }, [])).not.toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { Admission, ClubEvent, KeyHolder, KeyRecord, KeyRow } from "@/types/keys";
+import { memberNumberText } from "@/utils/membership";
 import { signatureDate } from "@/utils/time";
 
 /**
@@ -131,6 +132,8 @@ export function eveningDate(typed: string): string | null {
 }
 
 const isLive = (k: KeyRecord) => k.status === "made" || k.status === "issued";
+/** A number that can be a key's Nº: a whole number from 1 to KEY_NO_MAX. */
+const isKeyNo = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= KEY_NO_MAX;
 
 /**
  * Every Nº on record, in order, each with its live key (made or issued),
@@ -215,13 +218,62 @@ export function memberKeyWords(
 /**
  * The Nº to write in when an admin issues a member a key by hand: their
  * own member number, as every member's key has it (0058), while no live
- * key holds that Nº. Only ever written in: the admin can give any free Nº
- * instead. None for a member without a number.
+ * key holds that Nº. Only ever written in: the admin can give another free
+ * Nº instead, though never another member's number (admin_issue_key
+ * refuses it). None for a member without a number.
  */
 export function suggestedKeyNo(member: { member_no: number | null }, records: readonly KeyRecord[] | null | undefined): number | null {
   const n = member.member_no;
-  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1 || n > KEY_NO_MAX) return null;
+  if (!isKeyNo(n)) return null;
   return (records ?? []).some((k) => k.key_no === n && isLive(k)) ? null : n;
+}
+
+/**
+ * The highest member number Admin → Keys knows: its keys' holders'. Every
+ * member receives their key when they're accepted (0058), and a key lost
+ * or revoked keeps its holder on record. Null when no holder has one.
+ */
+export function highestMemberNo(records: readonly KeyRecord[] | null | undefined): number | null {
+  let top: number | null = null;
+  for (const k of records ?? []) {
+    const n = k.holder?.member_no;
+    if (isKeyNo(n) && (top === null || n > top)) top = n;
+  }
+  return top;
+}
+
+/**
+ * What the prompt says beneath "Which key for …?" when an admin issues a
+ * member a key by hand. Their own member number, written in, while it is
+ * free. Held by another key: that key is revoked first, as any other
+ * member's number is refused (admin_issue_key, 0058). No member number
+ * (the App Review account): a Nº far above the members' own, as the member
+ * later given that number would receive no key of their own.
+ */
+export function issuePromptWords(member: { member_no: number | null }, records: readonly KeyRecord[] | null | undefined): string {
+  if (suggestedKeyNo(member, records) !== null) return "Their member number, as every member’s key has it.";
+  const n = member.member_no;
+  if (isKeyNo(n)) return `${keyNumberText(n)}, their member number, is held by another key. Revoke that one first.`;
+  const top = highestMemberNo(records);
+  const highest = top !== null ? ` (the highest is ${memberNumberText(top)})` : "";
+  return `They have no member number. Choose a Nº far above the members’ own${highest}: a member later given it would receive no key.`;
+}
+
+/**
+ * Said before a key is issued by hand under a Nº above every member number
+ * Admin → Keys knows, unless it is the member's own: the member later
+ * given that number would receive no key of their own, as 0058 gives a
+ * member theirs only while no live key holds their Nº. Null for any other.
+ */
+export function laterMemberWords(
+  keyNo: number,
+  member: { member_no: number | null },
+  records: readonly KeyRecord[] | null | undefined,
+): string | null {
+  if (keyNo === member.member_no) return null;
+  const top = highestMemberNo(records);
+  if (top !== null && keyNo <= top) return null;
+  return `No member is numbered this high yet: the member later given ${memberNumberText(keyNo)} would receive no key of their own.`;
 }
 
 /**

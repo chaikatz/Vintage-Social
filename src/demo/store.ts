@@ -697,6 +697,11 @@ function assignMemberNo(userId: string): number {
   return profile.member_no;
 }
 
+/** Whose member number `n` is, by id, or null: as admin_issue_key (0058) asks before a key is issued by hand. */
+export function demoMemberNumberHolder(n: number): string | null {
+  return state.profiles.find((p) => p.member_no === n)?.id ?? null;
+}
+
 /** A moderation note in someone's activity, as the definer functions write. */
 function note(recipientId: string, message: string, actorId: string | null = null): void {
   state.activity.push({

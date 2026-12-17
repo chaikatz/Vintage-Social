@@ -389,9 +389,11 @@ describe("the demo", () => {
     demo.demoSetSuspension(DEMO_IDS.clara, true, "test");
     await expect(issueKey(9, DEMO_IDS.clara)).rejects.toThrow("Only an approved member can hold a key.");
 
-    // Nº 004 was lost: it can be issued again, as a new key with a new code.
-    const issued = await issueKey(4, DEMO_IDS.arthur);
-    expect(issued).toMatchObject({ key_no: 4, status: "issued", holder: { id: DEMO_IDS.arthur }, issued_by: "vintage" });
+    // Nº 004, June's own number, was lost: it is hers again, and nobody else's (0058), as a new key with a new code.
+    await expect(issueKey(4, DEMO_IDS.arthur)).rejects.toThrow("Nº 004 is another member’s number.");
+    await expect(issueKey(9, DEMO_IDS.arthur)).rejects.toThrow("Nº 009 is another member’s number.");
+    const issued = await issueKey(4, DEMO_IDS.june);
+    expect(issued).toMatchObject({ key_no: 4, status: "issued", holder: { id: DEMO_IDS.june }, issued_by: "vintage" });
     expect(demoDoorCode(4)).toMatch(DOOR_CODE);
     const keys = (await fetchKeys()) ?? [];
     expect(keys.filter((k) => k.key_no === 4).map((k) => k.status)).toEqual(["issued", "lost"]);

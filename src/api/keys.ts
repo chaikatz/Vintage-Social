@@ -424,6 +424,8 @@ function demoIssueKey(keyNo: number, memberId: string): KeyRecord {
   if (demoKeys.some((k) => k.key_no === keyNo && k.status === "issued")) throw new Error(`${keyNumberText(keyNo)} is already issued.`);
   const held = issuedTo(memberId);
   if (held) throw new Error(`They already hold ${keyNumberText(held.key_no)}.`);
+  const whose = demo.demoMemberNumberHolder(keyNo);
+  if (whose !== null && whose !== memberId) throw new Error(`${keyNumberText(keyNo)} is another member’s number.`);
   const now = new Date().toISOString();
   const by = demoMe()?.id ?? null;
   // A Nº made on the server and not yet issued is the same key, issued now; otherwise a new key, with a new code.

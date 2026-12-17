@@ -230,13 +230,15 @@ insert into tests.results (name, expected, actual) values
 insert into tests.results (name, expected, actual)
 select 'the four tables: ' || w.who || ' may not ' || s.verb || ' any of them',
        'NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE,NO PRIVILEGE',
-       string_agg(tests.k57_val(w.uid, format(s.stmt, t.tbl)), ',' order by t.n)
+       string_agg(tests.k57_val(w.uid, format(s.stmt, t.tbl, t.col)), ',' order by t.n)
   from (values (1, 'a signed-out visitor', null), (2, 'a member', :'ben'), (3, 'an admin', :'admin')) w(o, who, uid)
  cross join (values (1, 'select', 'select count(*)::text from public.%s'),
                     (2, 'insert', 'insert into public.%s default values'),
-                    (3, 'update', 'update public.%s set created_at = now()'),
+                    (3, 'update', 'update public.%1$s set %2$s = now()'),
                     (4, 'delete', 'delete from public.%s')) s(o, verb, stmt)
- cross join (values (1, 'member_keys'), (2, 'club_events'), (3, 'event_entries'), (4, 'wallet_registrations')) t(n, tbl)
+ -- With a time column each has (an admission keeps entered_at), so the update is refused for its privilege alone.
+ cross join (values (1, 'member_keys', 'created_at'), (2, 'club_events', 'created_at'), (3, 'event_entries', 'entered_at'),
+                    (4, 'wallet_registrations', 'created_at')) t(n, tbl, col)
  group by w.o, w.who, s.o, s.verb
  order by w.o, s.o;
 
@@ -644,9 +646,10 @@ insert into tests.results (name, expected, actual) values
 -- ---------------------------------------------------------------------------
 -- 8. the service role: the card, and Apple Wallet's web service
 -- ---------------------------------------------------------------------------
--- Cal: approved, Nº 3, admitted by hand at the second evening, then suspended.
+-- Cal: approved, Nº 33 (no member's number: 0058 refuses one), admitted by
+-- hand at the second evening, then suspended.
 insert into k57_said (what, said) values
-  ('issue 3 to cal', tests.k57_json(:'admin', format('select public.admin_issue_key(3, %L)', :'cal')));
+  ('issue 33 to cal', tests.k57_json(:'admin', format('select public.admin_issue_key(33, %L)', :'cal')));
 insert into k57_said (what, said) values
   ('cal hand', tests.k57_json(:'admin', format('select public.reception_admit_member(%L, %L)', :'ev2', :'cal')));
 select id as cal_key, door_code as cal_code from public.member_keys where holder_id = :'cal' and status = 'issued' \gset
@@ -662,10 +665,10 @@ insert into k57_said (what, said) values
   ('serial cal', tests.k57_json('service', format('select public.wallet_key_by_serial(%L)', :'cal_key')));
 
 insert into tests.results (name, expected, actual) values
-  ('Cal by hand, holding Nº 3', 'admitted|k57.cal|3|issued|timed|in|2',
+  ('Cal by hand, holding Nº 33', 'admitted|k57.cal|33|issued|timed|in|2',
    (select pg_temp.k57_adm(said) from k57_said where what = 'cal hand')),
   ('suspended: his card and his name say his membership is on hold, and nothing is recorded',
-   'not_a_member|k57.cal|3|issued|timed|not in|2,not_a_member|k57.cal|3|issued|timed|not in|2',
+   'not_a_member|k57.cal|33|issued|timed|not in|2,not_a_member|k57.cal|33|issued|timed|not in|2',
    (select pg_temp.k57_adm(said) from k57_said where what = 'cal card suspended') || ',' ||
    (select pg_temp.k57_adm(said) from k57_said where what = 'cal hand suspended')),
   ('Ana''s card: her issued key, her code, her names, live', '14|true|[k57.ana]|Ana Duarte|true|true',
@@ -684,7 +687,7 @@ insert into tests.results (name, expected, actual) values
    tests.k57_val('service', format('select public.wallet_key_for_member(%L)::text', :'nobody')) || '|' ||
    tests.k57_val('service', 'select public.wallet_key_for_member(null)::text')),
   ('by serial: live while issued to a member; void when lost, revoked, or its holder suspended; each with its own code',
-   '14|true|[k57.ana]|Ana Duarte|true,14|false|[k57.ana]|Ana Duarte|true,30|false|[k57.ben]|no name|true,3|false|[k57.cal]|Cal Moreno|true',
+   '14|true|[k57.ana]|Ana Duarte|true,14|false|[k57.ana]|Ana Duarte|true,30|false|[k57.ben]|no name|true,33|false|[k57.cal]|Cal Moreno|true',
    (select pg_temp.k57_pass(said) || '|' || ((said ->> 'door_code') = :'ana_code2')::text from k57_said where what = 'serial ana') || ',' ||
    (select pg_temp.k57_pass(said) || '|' || ((said ->> 'door_code') = :'ana_code')::text from k57_said where what = 'serial ana lost') || ',' ||
    (select pg_temp.k57_pass(said) || '|' || ((said ->> 'door_code') = :'made_code')::text from k57_said where what = 'serial ben revoked') || ',' ||

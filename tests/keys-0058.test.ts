@@ -40,6 +40,7 @@ const MIGRATION = "supabase/migrations/0058_every_member_a_key.sql";
 const ROLLBACK = "supabase/tests/0058_rollback.sql";
 const MIGRATION_57 = "supabase/migrations/0057_the_first_hundred_keys.sql";
 const HARNESS_57 = "supabase/tests/37_keys_0057.sql";
+const HARNESS_58 = "supabase/tests/38_keys_0058.sql";
 
 const text = read(MIGRATION);
 const header = text.slice(0, text.indexOf("set local lock_timeout"));
@@ -63,15 +64,27 @@ function fn(sql: string, name: string): string {
 /** The Nº as the refusals write it: three digits at least, the whole number past 999. */
 const wholeNo = (v: string) => `lpad(${v}::text, greatest(3, char_length(${v}::text)), '0')`;
 
-/** 0057's admin function, as 0058 has it: the number it takes, and the Nº in its refusals. */
+/** 0058's one refusal more, in admin_issue_key, after "They already hold" (its comment aside): another member's number. */
+const ANOTHER_MEMBERS =
+  "  if exists (select 1 from public.profiles p where p.member_no = p_key_no and p.id <> p_member) then\n" +
+  `    raise exception '% is another member’s number.', 'Nº ' || ${wholeNo("p_key_no")};\n` +
+  "  end if;\n";
+
+/**
+ * 0057's admin function, as 0058 has it: the number it takes, the Nº in its
+ * refusals, and (admin_issue_key) another member's number refused, under a
+ * comment of two lines.
+ */
 function as0058(statement57: string): string {
+  const held = `    raise exception 'They already hold %.', 'Nº ' || ${wholeNo("v_held")};\n  end if;\n`;
   return statement57
     .replace(
       "if p_key_no is null or p_key_no not between 1 and 100 then\n    raise exception 'A key’s number is from 1 to 100.';",
       "if p_key_no is null or p_key_no < 1 then\n    raise exception 'A key’s number is a whole number from 1.';",
     )
     .replaceAll("lpad(p_key_no::text, 3, '0')", wholeNo("p_key_no"))
-    .replaceAll("lpad(v_held::text, 3, '0')", wholeNo("v_held"));
+    .replaceAll("lpad(v_held::text, 3, '0')", wholeNo("v_held"))
+    .replace(held, `${held}  \n  \n${ANOTHER_MEMBERS}`);
 }
 
 const ADMIN = [
@@ -89,6 +102,9 @@ const WAY_BACK = [
   "drop function if exists private.member_gets_their_key();",
   "drop function if exists private.give_member_key(uuid);",
 ];
+
+/** What the log says of a member given no key because a live key holds their number. */
+const HELD_WARNING = "No key given to member %: a live key holds their number. Settle it in Admin → Keys.";
 
 const TRIGGER = `create trigger profiles_member_gets_their_key
   after insert or update of status, member_no on public.profiles
@@ -117,6 +133,10 @@ describe("0058's header", () => {
     expect(headerWords).toContain(`"You’ve received your Vintage Key."`);
     expect(headerWords).toContain("a member whose key was reported lost or revoked is the admins' to issue again, in Admin → Keys");
     expect(headerWords).toContain("The App Review account (approved, with no member number) is given none");
+    // A key issued by hand never takes a member's number; one a member is given later is said, in the log and the app.
+    expect(headerWords).toContain("admin_issue_key refuses one Nº more: another member's number");
+    expect(headerWords).toContain("a warning in the database's log names the member's id");
+    expect(headerWords).toContain("A Nº above every member's number is a later member's own: that member would be given none");
     // The order things go live in: the card's words for a Nº past 100 first, and 0058 before 0057's way back.
     expect(headerWords).toContain("After 0057. Deploy build 78's wallet-pass and wallet functions first");
     expect(headerWords).toContain("To undo 0057 after this file, undo this file first.");
@@ -207,7 +227,7 @@ describe("a key's Nº: any whole number from 1", () => {
     expect(body57).toContain("create table if not exists public.member_keys (");
   });
 
-  it("the two admin functions are 0057's, but for the number they take and the Nº in their refusals", () => {
+  it("the two admin functions are 0057's, but for the number they take, the Nº in their refusals, and another member's number", () => {
     for (const [name, args] of ADMIN) {
       const was = fn(body57, name);
       const now = fn(body, name);
@@ -223,11 +243,23 @@ describe("a key's Nº: any whole number from 1", () => {
     expect(fn(body, "public.admin_issue_key")).toContain(`values (p_member, 'moderation', '${KEY_NOTE}');`);
   });
 
+  it("refuses an admin another member's number, even with no key under it: every member's key is their own number", () => {
+    const issue = fn(body, "public.admin_issue_key");
+    expect(issue).toContain(ANOTHER_MEMBERS);
+    expect(fn(body57, "public.admin_issue_key")).not.toContain("is another member’s number");
+    // After the member's own checks, before anything is written; admin_set_key_status is untouched by it.
+    expect(issue.indexOf(ANOTHER_MEMBERS)).toBeGreaterThan(issue.indexOf("raise exception 'They already hold %.'"));
+    expect(issue.indexOf(ANOTHER_MEMBERS)).toBeLessThan(issue.indexOf("insert into public.member_keys"));
+    expect(fn(body, "public.admin_set_key_status")).not.toContain("member_no");
+    // Its words, as the app and the demo say them.
+    for (const n of [12, 1204]) expect(`${keyNumberText(n)} is another member’s number.`).toMatch(/^Nº (012|1204) is another member’s number\.$/);
+  });
+
   it("the Nº in a refusal is written as the app and the Wallet card write it, whole past 999", () => {
     // lpad(s, greatest(3, length(s)), '0') is padStart(3, '0'): lpad alone would cut 1204 to 120.
     const sqlLike = (n: number) => "Nº " + "0".repeat(Math.max(0, Math.max(3, String(n).length) - String(n).length)) + String(n);
     for (const n of [1, 7, 14, 99, 100, 101, 999, 1000, 1204, 123456]) expect(sqlLike(n)).toBe(keyNumberText(n));
-    expect(body.match(/'Nº ' \|\| lpad\((p_key_no|v_held)::text, greatest\(3, char_length\(\1::text\)\), '0'\)/g)).toHaveLength(5);
+    expect(body.match(/'Nº ' \|\| lpad\((p_key_no|v_held)::text, greatest\(3, char_length\(\1::text\)\), '0'\)/g)).toHaveLength(6);
   });
 
   it("every refusal is one the app knows, in its words", () => {
@@ -238,6 +270,7 @@ describe("a key's Nº: any whole number from 1", () => {
       `raise exception '% is already issued.', 'Nº ' || ${wholeNo("p_key_no")};`,
       `raise exception 'They already hold %.', 'Nº ' || ${wholeNo("v_held")};`,
       `raise exception '% isn’t issued.', 'Nº ' || ${wholeNo("p_key_no")};`,
+      `raise exception '% is another member’s number.', 'Nº ' || ${wholeNo("p_key_no")};`,
       "raise exception 'A key is marked lost or revoked.';",
     ];
     for (const s of sentences) expect(body, s).toContain(s);
@@ -257,17 +290,27 @@ describe("a member given their key", () => {
     );
   });
 
-  it("never to a member who ever held a key (lost or revoked are the admins'), nor while a live key holds the Nº", () => {
+  it("never to a member who ever held a key (lost or revoked are the admins'), nor while a live key holds the Nº, which the log says", () => {
     // Any row of theirs, whatever its status.
     expect(flatGive).toContain("if exists (select 1 from public.member_keys k where k.holder_id = p_member) then return false; end if;");
     expect(flatGive).toContain(
-      "if exists (select 1 from public.member_keys k where k.key_no = v_no and k.status in ('made', 'issued')) then return false; end if;",
+      `if exists (select 1 from public.member_keys k where k.key_no = v_no and k.status in ('made', 'issued')) then raise warning '${HELD_WARNING}', p_member; return false; end if;`,
     );
+  });
+
+  it("names in its warning the member's id alone, never their name or number", () => {
+    const warnings = [...give.matchAll(/raise warning '((?:[^']|'')*)',([^;]*);/g)];
+    expect(warnings).toHaveLength(2);
+    for (const [, words, args] of warnings) {
+      expect(words).toBe(HELD_WARNING);
+      expect(args.trim()).toBe("p_member");
+    }
   });
 
   it("issued now by the club (no admin), with a new door code; the indexes decide a race, and the loser tells nobody", () => {
     expect(flatGive).toContain(
-      "begin insert into public.member_keys (key_no, holder_id, status, door_code, issued_at, issued_by, status_changed_at, status_changed_by, pass_updated_at) values (v_no, p_member, 'issued', private.new_door_code(), now(), null, now(), null, now()); exception when unique_violation then return false; end;",
+      "begin insert into public.member_keys (key_no, holder_id, status, door_code, issued_at, issued_by, status_changed_at, status_changed_by, pass_updated_at) values (v_no, p_member, 'issued', private.new_door_code(), now(), null, now(), null, now()); exception when unique_violation then " +
+        `if not exists (select 1 from public.member_keys k where k.holder_id = p_member and k.status = 'issued') then raise warning '${HELD_WARNING}', p_member; end if; return false; end;`,
     );
     // The note only after the key is in, and true only then.
     const note = give.indexOf("insert into public.activity");
@@ -408,5 +451,75 @@ describe("0057's harness, with 0058 after it", () => {
     expect(harness).toContain("format('select public.admin_issue_key(-1, %L)::text', :'ben')");
     expect(harness).not.toContain("A key’s number is from 1 to 100.");
     expect(harness).not.toMatch(/admin_issue_key\(101,|values \(101,/);
+  });
+});
+
+describe("0058's own harness (supabase/tests/38_keys_0058.sql)", () => {
+  const harness = read(HARNESS_58);
+  const code = sqlCode(harness);
+
+  it("runs after 0057's, before the staging runbook, in one transaction that rolls back, ending in its verdict", () => {
+    const runner = read("supabase/tests/run.mjs");
+    expect(runner).toContain('for (const file of ["38_keys_0058.sql"]) {');
+    expect(runner.indexOf('"38_keys_0058.sql"')).toBeGreaterThan(runner.indexOf('"37_keys_0057.sql"'));
+    expect(runner.indexOf('"38_keys_0058.sql"')).toBeLessThan(runner.indexOf("The staging runbook is SQL a person pastes by hand"));
+    expect(harness).toMatch(/^begin;$/m);
+    expect(harness.trimEnd().endsWith("rollback;")).toBe(true);
+    expect(harness).toContain("raise exception '% 0058 keys checks FAILED', v_failed;");
+    expect(harness).toContain("raise notice '0058 keys checks passed';");
+  });
+
+  it("lets members in by every way in the app has, and loses, revokes, suspends and reinstates as the app does", () => {
+    for (const call of [
+      "public.decide_application(",
+      "public.join_with_invite(",
+      "public.redeem_invitation(",
+      "public.report_my_key_lost()",
+      "public.admin_set_key_status(",
+      "public.admin_set_suspension(",
+      "public.admin_issue_key(",
+    ]) {
+      expect(code, call).toContain(call);
+    }
+  });
+
+  it("asks each thing the header promises", () => {
+    for (const name of [
+      "each holds one key, live, their own number as its Nº, given by the club, with one note",
+      "the status written again, another column, the link again: still one key and one note each",
+      "approved again, each with the key they had and no other, and no new note (the admins issue it again)",
+      "no number, no key: the App Review account, and a house account (numbered never)",
+      "the give fails: Fay is let in all the same, with her number and her welcome, and no key or note is left",
+      "Col is let in, given that number, and no key: it is held; no note",
+      "another member''s number is refused, theirs lost or with no key under it",
+      "0058 again: Pre is given theirs, and Fay hers (she never held one); Ned, suspended, none; nobody else anything",
+      "0058 a third time: no key and no note",
+      "Ned reinstated, never having held one: given his own, with its note",
+      "every key the club gave: issued, no admin''s, its holder''s own number; nobody holds two",
+    ]) {
+      expect(harness, name).toContain(`('${name}'`);
+    }
+  });
+
+  it("makes the give fail by refusing the key's note alone (the welcome still goes), for that one admission", () => {
+    const made = harness.indexOf("create trigger k58_refuse_key_note before insert on public.activity");
+    const fay = harness.indexOf("('fay approved'");
+    const dropped = harness.indexOf("drop trigger k58_refuse_key_note on public.activity;");
+    expect(made).toBeGreaterThan(0);
+    expect(fay).toBeGreaterThan(made);
+    expect(dropped).toBeGreaterThan(fay);
+    expect(harness).toContain(`if new.message = '${KEY_NOTE}' then`);
+  });
+
+  it("applies 0058 twice more, reads the next member number without drawing it, and never touches the sequence", () => {
+    expect(harness.match(/\\ir \.\.\/migrations\/0058_every_member_a_key\.sql/g)).toHaveLength(2);
+    expect(code).toContain("select (last_value + case when is_called then 1 else 0 end) as next_no from public.member_no_seq");
+    expect(code).not.toMatch(/nextval|setval|assign_member_no|alter sequence/);
+    // The trigger off for two admissions only, as before 0058, and on again before 0058 runs.
+    const off = harness.indexOf("alter table public.profiles disable trigger profiles_member_gets_their_key;");
+    const on = harness.indexOf("alter table public.profiles enable trigger profiles_member_gets_their_key;");
+    expect(off).toBeGreaterThan(0);
+    expect(on).toBeGreaterThan(off);
+    expect(on).toBeLessThan(harness.indexOf("\\ir ../migrations/0058_every_member_a_key.sql"));
   });
 });

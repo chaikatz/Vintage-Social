@@ -14,7 +14,18 @@ import { useDebounced } from "@/hooks/useDebounced";
 import { showAlert, showPrompt } from "@/utils/alert";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatMemberNumber } from "@/utils/membership";
-import { holderName, keyNumberText, keyRowWords, keyRows, keysSummary, memberKeyWords, suggestedKeyNo, typedKeyNo } from "@/utils/keys";
+import {
+  holderName,
+  issuePromptWords,
+  keyNumberText,
+  keyRowWords,
+  keyRows,
+  keysSummary,
+  laterMemberWords,
+  memberKeyWords,
+  suggestedKeyNo,
+  typedKeyNo,
+} from "@/utils/keys";
 import type { KeyRow } from "@/types/keys";
 import type { ProfileRow } from "@/types/db";
 import { colors, radii, spacing, type } from "@/theme";
@@ -37,10 +48,13 @@ const whose = (name: string) => `${name}’s`;
  * key was lost or revoked (never given one again on its own), or to one
  * without a member number. The member is found by name, then the Nº typed,
  * any that is free; their own member number is written in when it is
- * free, never given without the admin seeing it and keeping it. The
- * database decides each change (admin_issue_key, admin_set_key_status) and
- * refuses one in its own words: a Nº already issued, a member who already
- * holds one.
+ * free, never given without the admin seeing it and keeping it. A Nº above
+ * every member's number is a later member's own, who would then receive
+ * none: the prompt steers a member without a number far above them, and
+ * the confirmation says so. The database decides each change
+ * (admin_issue_key, admin_set_key_status) and refuses one in its own
+ * words: a Nº already issued, a member who already holds one, another
+ * member's number.
  */
 export default function AdminKeys() {
   const router = useRouter();
@@ -94,17 +108,22 @@ export default function AdminKeys() {
       .catch((err) => showAlert("Couldn’t refresh the keys", errorMessage(err, "Nothing changed. Try again in a moment.")));
   };
 
+  // A Nº above every member's number (not their own) is a later member's: said before it is issued (0058).
   const confirmIssue = (keyNo: number, member: ProfileRow) =>
-    showAlert(`Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`, "They’re told at once, and can add it to Apple Wallet.", [
-      { text: "Issue", onPress: () => issue.mutate({ keyNo, member }) },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    showAlert(
+      `Issue ${keyNumberText(keyNo)} to ${holderName(member)}?`,
+      ["They’re told at once, and can add it to Apple Wallet.", laterMemberWords(keyNo, member, keys.data)].filter(Boolean).join(" "),
+      [
+        { text: "Issue", onPress: () => issue.mutate({ keyNo, member }) },
+        { text: "Cancel", style: "cancel" },
+      ],
+    );
   // Always asked, so any free Nº can be given: the member's own number is only written in.
   const askIssue = (member: ProfileRow) => {
     const suggested = suggestedKeyNo(member, keys.data);
     showPrompt(
       `Which key for ${holderName(member)}?`,
-      suggested !== null ? "Their member number, or any other that isn’t issued." : "Any whole number from 1 that isn’t issued.",
+      issuePromptWords(member, keys.data),
       (value) => {
         const keyNo = typedKeyNo(value);
         if (keyNo === null) return showAlert("Not a number we can use", "Enter a whole number from 1.");
